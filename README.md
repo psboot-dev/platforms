@@ -121,7 +121,7 @@ The reboot parameter does the same: `sudo systemctl reboot entry=ID` (`menu=N`, 
 ## The platform kernel
 
 An image without a PS5 kernel (fedora-bootc, Bazzite… as they come) boots on the platform kernel: psboot's kernel
-bundle ([Another kernel](https://github.com/psboot-dev/psboot#another-kernel)) in the root's
+bundle ([Another kernel](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md)) in the root's
 `/var/lib/psboot/kernel`, for an image whose kernel does not set `CONFIG_X86_PS5`. Nothing is written into the image;
 the bundle does not roll back with it, but an update keeps the one that ran before ("Previous kernel" among the
 entry's versions in psboot's menu). `psboot.kernel=bundle` boots it for every entry, `entry` never.
