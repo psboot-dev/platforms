@@ -223,9 +223,10 @@ pub fn init(yes: bool) -> Res {
     Ok(())
 }
 
-/// [`init`] without the root, on an SSD with no Linux partition, for a person to divide: the ESP is formatted.
-pub fn init_empty() -> Res {
-    init_as(true, true, false)?;
+/// [`init`] without the root, on an SSD with no Linux partition, for a person to divide: asked as init asks, and the
+/// ESP is formatted.
+pub fn init_empty(yes: bool) -> Res {
+    init_as(yes, true, false)?;
     let esp = esp()?;
     wait_for(DEVICE_WAIT, || Path::new(&esp).exists());
     let o = Command::new("mkfs.vfat").arg(&esp).output().map_err(|e| format!("mkfs.vfat: {e}"))?;

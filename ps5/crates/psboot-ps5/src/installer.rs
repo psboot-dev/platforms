@@ -221,7 +221,8 @@ impl psboot::install::Installer for Menu {
 
     fn partition(&self, drive: &str, erase: bool) -> Result<Child, String> {
         let mut c = Command::new(installer());
-        c.args(["partition", drive]).args(erase.then_some("--erase"));
+        // The menu has asked.
+        c.args(["partition", drive]).args(erase.then_some(["--erase", "--yes"]).into_iter().flatten());
         spawn(c)
     }
 

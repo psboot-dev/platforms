@@ -68,13 +68,13 @@ pub fn target(conf: &str) -> Res<Box<dyn Target>> {
 
 /// `partition DRIVE [--erase] [-- PROGRAM ARGS...]`: psboot-install's; with `erase`, the M.2 SSD first gets a table
 /// with only an ESP, unless it has a Linux partition.
-pub fn command(drive: &str, erase: bool, program: &[&str]) -> Res {
+pub fn command(drive: &str, erase: bool, yes: bool, program: &[&str]) -> Res {
     let disk = disk_path()?;
     if drive != disk && format!("/dev/{drive}") != disk {
         return Err(format!("{drive} is not the M.2 SSD; not changing it"));
     }
     if erase {
-        m2::init_empty()?;
+        m2::init_empty(yes)?;
     }
     // stage-1 has no modprobe.
     load_modules("partition.list");
