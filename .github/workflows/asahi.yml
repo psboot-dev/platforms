@@ -173,7 +173,7 @@ jobs:
             asahi/site/latest.zip
             asahi/site/install.sh
       - name: The Asahi kernel bundles, with Fedora's kernel and with EL 10's
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: |
           r=psboot/target/aarch64-unknown-linux-musl/release
           for p in kernel-16k:psboot-asahi-platform kernel-16k-el10:psboot-asahi-platform-el10; do
