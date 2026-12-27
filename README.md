@@ -186,7 +186,7 @@ others SELinux. The sources are kernel.org's tarball and one patch, and the buil
 Service, made by `kernel/packages/obs/setup.sh`, builds them; with the secret `OBS_TOKEN` (`osc token --create
 --operation runservice`) CI tells it of new ones. `boot.yml` makes
 a bundle of each distribution's (`kernel/obs.sh`): `latest-debian-13`, `latest-ubuntu-26.04`,
-`latest-arch`, `latest-fedora-45` and `latest-fedora-45-ogc` have the kernel that the headers package in that
+`latest-arch`, `latest-fedora-45`, `latest-fedora-45-ogc` and `latest-el10` have the kernel that the headers package in that
 distribution's repository is for. No system gets one by itself yet: `sudo PSBOOT_KERNEL_BUNDLE=<reference>
 /run/psboot-kernel/update kernel` takes it, and its updates after that, whose signature is checked.
 
