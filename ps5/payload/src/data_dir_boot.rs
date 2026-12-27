@@ -111,8 +111,8 @@ fn update_in(
 
 /// Beside /data's boot files: the psboot-ps5 artifact they are from and its [`registry::digests`].
 const GOT: &str = "psboot-ps5.txt";
-/// The line after it in [`GOT`]. Boot files without it can be old: a psboot that does not hand over to the one on the
-/// M.2 SSD's ESP, which its Linux updates, and an installer without a runtime of its own.
+/// The line after it in [`GOT`]. Boot files without it can be old: a psboot that does not hand over to a newer one on
+/// the M.2 SSD's ESP, which its Linux updates, and an installer without a runtime of its own.
 const HANDS_OVER: &str = "hands over\n";
 
 /// The [`GOT`] line of /data's boot files, and whether they can be old ([`HANDS_OVER`]).
@@ -207,23 +207,21 @@ pub fn follow() -> Result<(), String> {
 
 pub fn update(r: &str) -> Result<(), String> {
     let fat = disk::fat_dir_to_write()?;
+    let in_data = has_boot_files(&data_dir());
+    if fat.is_none() && !in_data {
+        return Err(format!("no USB drive and nothing in {} to update", data_dir_str()));
+    }
     let now = got(r)?;
     let files = boot_files(r)?;
-    let mut places = 0;
     if let Some(dir) = fat {
         update_in(&dir, &files, |as_they_are| Ok(as_they_are.to_vec()))?;
         write_in(&dir, INSTALL_IMG, &[&files[ART_INSTALL]])?;
         log(&format!("updated the boot files in {}", dir.display()));
-        places += 1;
     }
-    if has_boot_files(&data_dir()) {
+    if in_data {
         update_in(&data_dir(), &files, |_| from_conf().map(String::into_bytes))?;
         note(&now);
         log(&format!("updated the boot files in {}", data_dir().display()));
-        places += 1;
-    }
-    if places == 0 {
-        return Err(format!("no USB drive and nothing in {} to update", data_dir_str()));
     }
     crate::toast("Boot files updated.");
     Ok(())

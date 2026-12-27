@@ -11,7 +11,7 @@ Installs Linux on a USB drive or on the PS5's M.2 SSD, and starts it with psboot
   divide the SSD yourself: "Keep the Linux on the M.2 SSD", then Start Linux with the boot menu on the TV, and "Install
   from bootc" there.
 - Start Linux: from the boot files on a USB drive, else from those in `/data/ps5-linux/`, which go on in the psboot on
-  the M.2 SSD. When that one does not come up: Boot, "The boot menu of the psboot in /data/ps5-linux/"
+  the M.2 SSD unless that one is older. When it does not come up: Boot, "The boot menu of the psboot in /data/ps5-linux/"
   (`psboot.ps5.chained=1`).
 - Offline installs: "Download to the USB drive for an offline install" stores an image on another USB drive, which
   the installer takes instead of the network
@@ -40,8 +40,9 @@ The page names psboot's own list of images (`crates/lib/psboot-images/src/known`
 
 The boot files are those `boot=` names (a tag of `ghcr.io/<owner>/psboot-ps5`, or a reference); with none, those the
 payload was built with (`PSBOOT_BOOT_FILES`, by their digest: `ps5-payload.yml` names what `latest` is at that time), checked
-against that digest as they download. Those in `data_dir` stay: they only start the psboot on the M.2 SSD, which its
-Linux updates. With `boot_follow=1` the payload replaces them as it starts when they are not those any more (only
+against that digest as they download. Those in `data_dir` stay: of the psboot there and the one on the M.2 SSD, which
+its Linux updates, the newer goes on, and `data_dir`'s `cmdline.txt` counts whole when that is `data_dir`'s. With
+`boot_follow=1` the payload replaces them as it starts when they are not those any more (only
 without a USB drive with boot files), and the log and the page say from what to what. Files that can be too old to start
 that psboot (`psboot-ps5.txt` beside them has no line `hands over`) are replaced so once, unless `boot_follow=0`.
 

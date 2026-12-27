@@ -64,7 +64,7 @@
   </ol>
   <label>From <select id="from" onchange="show()"><option value="">The boot order</option><option value="usb">The USB drive</option><option value="data_dir"></option></select></label>
   <label>Boot <select id="entry" onchange="show()"><option value="">Default: what cmdline.txt boots</option><option value="rollback">Its previous deployment (rollback)</option><option value="menu">The boot menu on the TV</option><option value="data_dir_menu"></option></select></label>
-  <div class="dim note">For this start only.<span id="entry-info" hidden> For when the psboot on the M.2 SSD, which a start from <span class="data-dir"></span> goes on in, does not come up.</span></div>
+  <div class="dim note">For this start only.<span id="entry-info" hidden> For when the psboot on the M.2 SSD, which a start from <span class="data-dir"></span> goes on in unless it is older, does not come up.</span></div>
   <button id="linux" onclick="startLinux()">Start Linux</button>
 </section>
 
@@ -136,8 +136,8 @@
     </section>
     <section>
       <h2>Boot files</h2>
-      <div class="dim note">Kernel, stage-1 and installer from <span id="boot-repo"></span>. No tag: those this psboot was built with; latest is from main, pr-N from a pull request. The ones in <span class="data-dir"></span> stay unless the box below is ticked: they start the psboot on the M.2 SSD, which its Linux updates. Ones too old for that are replaced once, when the payload starts. The USB drive's follow the Linux on it. Updating now writes them to both; cmdline.txt and vram.txt stay.</div>
-      <label>Tag <input id="boot-ref" placeholder="this psboot's"></label>
+      <div class="dim note">Kernel, stage-1 and installer from <span id="boot-repo"></span>. No tag: those this psboot was built with; latest is from main, pr-N from a pull request. The ones in <span class="data-dir"></span> stay unless the box below is ticked: of the psboot in there and the one on the M.2 SSD, which its Linux updates, the newer goes on. Ones too old for that are replaced once, when the payload starts. The USB drive's follow the Linux on it. Updating now writes them to both; cmdline.txt and vram.txt stay.</div>
+      <label>Tag <input id="boot-ref" placeholder="this psboot's" onchange="saveBoot()"></label>
       <label><input type="checkbox" id="boot-follow" onchange="saveBootFollow()">Replace the ones in <span class="data-dir"></span> when the payload starts</label>
       <button id="boot-files" onclick="bootFiles()">Update boot files</button>
       <label>Folder without a USB drive <input id="data-dir" autocomplete="off"></label>
@@ -156,7 +156,7 @@
         <option value="usb/cmdline.txt">cmdline.txt on the USB drive</option>
       </select>
       <textarea id="cmdline"></textarea>
-      <div class="dim note">Of the one in <span class="data-dir"></span>, the psboot on the M.2 SSD, where there is one, takes the <code>psboot.*</code> options only; the other arguments are those of the cmdline.txt beside it, on the SSD's ESP.</div>
+      <div class="dim note">Of the one in <span class="data-dir"></span>, the psboot on the M.2 SSD, where there is one that is not older, takes the <code>psboot.*</code> options only; the other arguments are those of the cmdline.txt beside it, on the SSD's ESP. Else this one counts whole.</div>
       <div class="dim note" id="cmdline-info"></div>
       <button id="cmdline-save" onclick="save(v('which'), v('cmdline')).then(loadCmdline)">Save</button>
     </section>
@@ -360,6 +360,7 @@
       ? 'ERASE ALL of ' + d.dev + ' (' + gib(d.bytes) + ')? Everything on this USB drive is lost.\n\nLinux starts now and installs ' + image + ' as ' + fs + ' on ' + backend + ' on it' + (data ? ', beside a data partition of ' + data + ' GiB' : '') + '.'
       : 'ERASE Linux on ' + s.usb.dev + ' and install ' + image + ' as ' + fs + ' on ' + backend + '?';
     if (!image) return alert('Pick an image.');
+    if (s.install.boot) ask += '\n\nThe boot files: ' + s.install.boot + ' (Advanced, Boot files).';
     if (confirm(ask)) run('reinstall', { image: imageValue(), filesystem: fs, backend: backend, drive: drive, erase_ok: true });
   }
   // USB drives PS5 OS has mounted, but not the one with Linux, whose FAT partition the installer writes.
@@ -402,6 +403,9 @@
   function saveLanToken() {
     post('/api/settings', { lan_token: $('lan-token').checked }).then(function () { status(); });
   }
+  function saveBoot() {
+    return post('/api/settings', { boot: v('boot-ref') }).then(function (j) { status(); return j; });
+  }
   function saveBootFollow() {
     post('/api/settings', { boot_follow: $('boot-follow').checked }).then(function () { status(); });
   }
@@ -409,7 +413,7 @@
     post('/api/settings', { data_dir: v('data-dir').trim() }).then(function () { status(); loadCmdline(); });
   }
   function bootFiles() {
-    post('/api/settings', { boot: v('boot-ref') }).then(function (j) { if (!j.error) run('boot-files', { ref: v('boot-ref') }); });
+    saveBoot().then(function (j) { if (!j.error) run('boot-files', { ref: v('boot-ref') }); });
   }
   function save(name, text) { return post('/api/file?name=' + name, { text: text }); }
   // The picked file's text, editable once it is there; only the last load counts, as another file may be picked meanwhile.

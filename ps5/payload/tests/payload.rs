@@ -1182,7 +1182,10 @@ fn updating_the_boot_files() {
     assert!(!payload.log().contains("boot-files: start"), "nothing new: nothing got");
     fs::remove_dir_all(p("usb-out")).unwrap();
     fs::remove_dir_all(p("fs/data/ps5-linux")).unwrap();
+    let asked = || payload.log().matches("getting the boot files of").count();
+    let before = asked();
     assert!(!payload.job("boot-files", "{}"), "nowhere to update");
+    assert_eq!(asked(), before, "and nothing downloaded for it");
 }
 
 #[test]
