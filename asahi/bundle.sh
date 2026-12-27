@@ -53,7 +53,9 @@ done
 # Its output on stderr: stdout is newest's lines alone.
 ${PODMAN:-podman} run --rm --pull=never --arch arm64 -e NEWEST="$newest" -e COPR="$copr" -e CHROOT="$chroot" -e KEY="$key" \
     -v "$w:/out" -v "$here/fairydust:/fairydust:ro" "$base" sh -euc '
-    dnf -y -q install cpio curl dnf-plugins-core elfutils-libelf-devel findutils gawk gcc gnupg2 kmod make >/dev/null
+    # A mirror that trickles is left for the next one: by itself dnf stays from 1000 bytes a second on.
+    dnf -y --setopt=minrate=100k --setopt=timeout=10 install cpio curl dnf-plugins-core elfutils-libelf-devel findutils \
+        gawk gcc gnupg2 kmod make
     copr=https://download.copr.fedorainfracloud.org/results/$COPR
     cat > /etc/yum.repos.d/asahi-kernel.repo <<EOF
 [asahi-kernel]
