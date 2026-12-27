@@ -15,6 +15,7 @@
 # REPO_BASE=<url>            where <site> is published (default https://platforms.psboot.dev/asahi)
 set -eu
 # Where the shell has it (dash 0.5.12, bash, busybox): a pipeline fails when any part of it does.
+# shellcheck disable=SC3040
 (set -o pipefail) 2> /dev/null && set -o pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$1/os"
@@ -82,7 +83,7 @@ else
 fi
 [ "$(git -C "$p" rev-parse HEAD)" = "$rev" ] || { echo "$p is not at psboot.rev $rev" >&2 && exit 1; }
 # The Asahi installer install runs: installer.rev's version, which it checks against the sha256 there.
-iv= is=
+iv='' is=''
 [ ! -f "$here/installer.rev" ] || read -r iv is < "$here/installer.rev"
 case $iv in "" | *[!A-Za-z0-9._-]*) is= ;; esac
 case $is in *[!0-9a-f]*) is= ;; esac

@@ -51,7 +51,7 @@ arch)
 esac
 
 release="$(ls "$W/root/usr/lib/modules")"
-rm -rf "$OUT/lib"
+rm -rf "${OUT:?}/lib"
 mkdir -p "$OUT/lib/modprobe.d"
 cp -a "$W/root/usr/lib/modules" "$OUT/lib/"
 cp "$W/root/usr/lib/modprobe.d/moal-$release.conf" "$OUT/lib/modprobe.d/moal.conf"

@@ -27,7 +27,7 @@ permissions:
 # A cancelled check is a red X on its commit, so main's runs queue. GitHub keeps one waiting run a group: a third push
 # cancels the second's, whose commit then has no artifact.
 concurrency:
-  group: ps5-${{ github.event.pull_request.number || inputs.commit || github.ref_name }}
+  group: ps5-${{ github.event.pull_request.number || inputs.commit && format('channel-{0}', inputs.channel) || github.ref_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -307,9 +307,11 @@ jobs:
           retention-days: 1
 
   # The bundle on a distribution's own build of the platform kernel (kernel/packages), as the Open Build Service has it
-  # now: modules built with that distribution's headers package fit it. Not in boot-ok: that service may be away.
+  # now: modules built with that distribution's headers package fit it. Not in boot-ok: that service may be away. On main
+  # the run is a success without it, which ps5-payload asks for, and the job channel warns of the bundle that is missing.
   distribution:
     name: distribution (${{ matrix.tag }})
+    continue-on-error: ${{ github.ref == 'refs/heads/main' }}
     needs: [platform, boot, stock]
     # Not a fork's.
     if: needs.boot.outputs.tags || (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
