@@ -21,6 +21,16 @@ fn write_in(dir: &Path, name: &str, parts: &[&[u8]]) -> Result<(), String> {
     ps5_platform::replace(&dst, &parts.concat()).map_err(|e| format!("{}: {e}", dst.display()))
 }
 
+/// `boot=` in the settings: what [`boot_files`] and [`got`] take.
+fn boot(conf: &str) -> &str {
+    get(conf, "boot").unwrap_or("")
+}
+
+/// The boot files that `boot=` in the settings names.
+pub fn set_boot_files() -> Result<HashMap<String, Vec<u8>>, String> {
+    boot_files(boot(&conf()))
+}
+
 /// The boot files `boot=` names: a tag or a reference; none, those this payload was built with. Those named by a digest
 /// are checked against it as they are downloaded, before anything is written.
 fn boot_ref(r: &str) -> String {
@@ -31,7 +41,7 @@ fn boot_ref(r: &str) -> String {
     }
 }
 
-pub fn boot_files(r: &str) -> Result<HashMap<String, Vec<u8>>, String> {
+fn boot_files(r: &str) -> Result<HashMap<String, Vec<u8>>, String> {
     let r = boot_ref(r);
     log(&format!("getting the boot files of {r}"));
     let files: HashMap<_, _> = registry::files(&r, &[ART_SHIM, ART_UKI, ART_INSTALL])?.into_iter().collect();
@@ -161,9 +171,8 @@ pub fn replaced() -> Option<String> {
 pub fn behind() -> bool {
     has_boot_files(&data_dir()) && disk::fat_dir().is_none() && {
         let conf = conf();
-        let r = get(&conf, "boot").unwrap_or("").to_string();
         let (have, old) = noted();
-        match got(&r) {
+        match got(boot(&conf)) {
             Ok(now) if have.as_deref() == Some(&now) => false,
             Ok(now) if !settings::replaces_boot_files(&conf, old) => {
                 let what = change(have.as_deref(), Some(&now));
@@ -183,10 +192,10 @@ pub fn behind() -> bool {
 /// log say what they were and are.
 pub fn follow() -> Result<(), String> {
     let conf = conf();
-    let r = get(&conf, "boot").unwrap_or("").to_string();
+    let r = boot(&conf);
     let before = noted().0;
-    let now = got(&r)?;
-    update_in(&data_dir(), &boot_files(&r)?, |_| from_conf().map(String::into_bytes))?;
+    let now = got(r)?;
+    update_in(&data_dir(), &boot_files(r)?, |_| from_conf().map(String::into_bytes))?;
     note(&now);
     let what = format!("replaced the boot files in {}: {}", data_dir_str(), change(before.as_deref(), Some(&now)));
     let why = if settings::boot_follow(&conf) { "boot_follow=1 in" } else { "once, without boot_follow= in" };
@@ -244,9 +253,9 @@ pub enum M2 {
 
 /// The boot files from psboot-ps5 for `m2`.
 pub fn run(m2: M2) -> Result<(), String> {
-    let r = get(&conf(), "boot").unwrap_or("").to_string();
-    let now = got(&r)?;
-    let files = boot_files(&r)?;
+    let conf = conf();
+    let now = got(boot(&conf))?;
+    let files = boot_files(boot(&conf))?;
     let (image, fit): (_, fn(&str) -> String) = match m2 {
         M2::Install => {
             let (conf, image) = install_conf()?;

@@ -220,7 +220,7 @@ fn erase(drive: &Path, image: &str, fs: &str, backend: &str) -> Result<(), Strin
     };
     log(&format!("looking up {image}"));
     crate::registry::find_layer(image)?;
-    let mut files = crate::data_dir_boot::boot_files("")?;
+    let mut files = crate::data_dir_boot::set_boot_files()?;
     let settings = crate::settings::installer(
         &format!("image={image}\nfilesystem={fs}\nbackend={backend}\n{data}"),
         crate::settings::InstallTarget::Usb(Some(d.size)),
@@ -241,7 +241,7 @@ fn erase(drive: &Path, image: &str, fs: &str, backend: &str) -> Result<(), Strin
 /// PS5 OS cannot make these: the installer in stage-1 does, at the next start, from the FAT in `fat`.
 fn in_linux(root: &Root, fat: Option<PathBuf>, image: &str, fs: &str, backend: &str) -> Result<(), String> {
     let dir = fat.ok_or("the USB drive's FAT partition is not mounted")?;
-    let files = crate::data_dir_boot::boot_files("")?;
+    let files = crate::data_dir_boot::set_boot_files()?;
     let cmdline = std::fs::read_to_string(dir.join(ps5_platform::CMDLINE_TXT)).unwrap_or_default();
     if let Some(r) = cmdline::get(&cmdline, cmdline::ROOT).filter(|r| *r != format!("LABEL={USB_ROOT}")) {
         log(&format!(
