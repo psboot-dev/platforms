@@ -13,7 +13,7 @@
 const REGISTRIES = new Map([["ghcr.io", "ghcr.io"], ["quay.io", "quay.io"], ["docker.io", "registry-1.docker.io"]]);
 const PATH = /^\/v2\/[a-z0-9._\/-]+\/(manifests|blobs|tags)\/[A-Za-z0-9._:+-]+$/;
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-const PASSED = ["content-type", "content-length", "content-range", "docker-content-digest"];
+const PASSED = ["content-type", "content-length", "content-range", "docker-content-digest", "retry-after"];
 // Pull tokens by registry and repository, the newest last: at most TOKENS.
 const tokens = new Map();
 const TOKENS = 500;

@@ -25,17 +25,18 @@ async function verify(digest, data) {
   if ((await sha256(data)) !== digest) throw new Wrong(`${digest}: the registry sent something else`);
 }
 
-// A 429 or 503 that names a time to wait (the proxy's does) is asked again after it, at most WAITS times.
+// A 429 or 503 that names a time to wait, the proxy's or the registry's, is asked again after it, at most WAITS
+// times; not at all when the time is longer than all of them.
 const WAITS = 3;
 const MAX_WAIT_S = 90;
 async function patient(url, options, log) {
   for (let waits = 0; ; waits++) {
     const res = await fetch(url, options);
     const asked = Number(res.headers.get("retry-after"));
-    if (![429, 503].includes(res.status) || !(asked > 0) || waits === WAITS) return res;
+    if (![429, 503].includes(res.status) || !(asked > 0) || asked > WAITS * MAX_WAIT_S || waits === WAITS) return res;
     await res.body?.cancel();
     const s = Math.min(asked, MAX_WAIT_S);
-    log(`the registry proxy asks to wait ${s} s`);
+    log(`the registry or its proxy asks to wait ${s} s`);
     await new Promise((ok) => {
       const t = setTimeout(ok, s * 1000);
       options.signal?.addEventListener("abort", () => (clearTimeout(t), ok()), { once: true });
@@ -62,6 +63,9 @@ export function normalRef(ref) {
   return `${r.registry}/${r.repo}${r.ref.includes(":") ? "@" : ":"}${r.ref}`;
 }
 
+// The media types unpacked() reads.
+const LAYER = /(gzip|zstd|tar)$/;
+
 /** The linux/arm64 image of `ref`: its digest and layers, and where its blobs are. `log` hears of a wait. */
 export async function manifest(proxy, ref, log = () => {}) {
   const r = parseRef(ref);
@@ -86,6 +90,8 @@ export async function manifest(proxy, ref, log = () => {}) {
     m = await get(p.digest);
   }
   if (!m.json.layers || !m.json.config?.digest) throw new Error(`${ref}: not an image manifest`);
+  const other = m.json.layers.find((l) => !LAYER.test(l.mediaType));
+  if (other) throw new Error(`${ref} is not a container image (${other.mediaType})`);
   // Without an index, only its config says what an image is for.
   const res = await patient(`${base}/blobs/${m.json.config.digest}`, {}, log);
   if (!res.ok) throw new Error(`${ref}: the registry answered ${res.status} for the image's config`);
@@ -165,8 +171,7 @@ function unpacked(layer, body) {
       flush: () => d.push(new Uint8Array(0), true),
     }));
   }
-  if (/tar$/.test(layer.mediaType)) return body;
-  throw new Error(`${layer.digest}: a ${layer.mediaType} layer`);
+  return body;
 }
 
 const number = (b, at, n) =>
