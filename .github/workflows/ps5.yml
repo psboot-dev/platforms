@@ -428,7 +428,7 @@ jobs:
         run: |
           mkdir psboot
           chmod 0755 out/ps5-install
-          sudo out/ps5-install kernel --to psboot
+          sudo out/ps5-install kernel --to "$PWD/psboot"
 
   # A commit of main in a channel: main's own in pre, once published, or the one a run by hand names.
   channel:
