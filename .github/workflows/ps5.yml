@@ -9,7 +9,7 @@ name: ps5
 on:
   push:
     branches: [main]
-    paths: ["ps5/**", psboot.rev, .github/push-boot.sh, .github/channel.sh, .github/signing-config.json, .github/workflows/ps5.yml, "!**.md"]
+    paths: ["ps5/**", psboot.rev, .github/kernel-ref.sh, .github/push-artifact.sh, .github/push-boot.sh, .github/channel.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/ps5.yml, "!**.md"]
   pull_request:
   # With a commit, no build: its boot files and bundles go into the channel (the job channel).
   workflow_dispatch:
@@ -43,7 +43,7 @@ jobs:
       pull-requests: read
     with:
       # As on.push.paths.
-      paths: ps5/*|psboot.rev|.github/push-boot.sh|.github/channel.sh|.github/signing-config.json|.github/workflows/ps5.yml
+      paths: ps5/*|psboot.rev|.github/kernel-ref.sh|.github/push-artifact.sh|.github/push-boot.sh|.github/channel.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/ps5.yml
 
   # Tagged by what it is compiled from (kernel/key.sh): a change elsewhere reuses the kernel built for it.
   kernel:
@@ -64,29 +64,7 @@ jobs:
           PR: ${{ github.event.number }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          key="$(kernel/key.sh kernel/psboot.config)"
-          kernel="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-kernel"
-          ref="$kernel:$key"
-          # Logged in: a new package starts private.
-          echo "$GITHUB_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          have() { skopeo inspect --raw "docker://$1" >/dev/null 2>&1; }
-          # Only main writes :<key>, which main reuses; a pull request or another branch takes main's or builds its own
-          # under a tag of its own.
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$GITHUB_REF" != refs/heads/main ]; then
-            if ! have "$ref"; then
-              scope="pr-$PR"
-              [ "$GITHUB_EVENT_NAME" = pull_request ] || scope="branch-$(tr -c 'A-Za-z0-9_.\n-' - <<<"$GITHUB_REF_NAME" | cut -c1-80)"
-              ref="$kernel:$scope-$key"
-            fi
-          fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          if have "$ref"; then
-            echo "have=true" >> "$GITHUB_OUTPUT"
-          elif [ "$FORK" = true ]; then
-            echo "::error::a pull request from a fork cannot push $ref, which the boot job takes: its kernel/ changes run from a branch of this repository"
-            exit 1
-          fi
+        run: ../.github/kernel-ref.sh kernel/psboot.config psboot-ps5-kernel >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: steps.key.outputs.have != 'true'
         with:
@@ -139,26 +117,9 @@ jobs:
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          key="$(kernel/key.sh kernel/os.config)"
-          kernel="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-os-kernel"
-          ref="$kernel:$key"
-          echo "$GITHUB_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          have() { skopeo inspect --raw "docker://$1" >/dev/null 2>&1; }
-          # As psboot's kernel: only main writes :<key>.
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$GITHUB_REF" != refs/heads/main ]; then
-            if ! have "$ref"; then
-              scope="pr-$PR"
-              [ "$GITHUB_EVENT_NAME" = pull_request ] || scope="branch-$(tr -c 'A-Za-z0-9_.\n-' - <<<"$GITHUB_REF_NAME" | cut -c1-80)"
-              ref="$kernel:$scope-$key"
-            fi
-          fi
-          { echo "ref=$ref"; echo "$KERNEL=$ref"; } >> "$GITHUB_OUTPUT"
-          if have "$ref"; then
-            echo "have=true" >> "$GITHUB_OUTPUT"
-          elif [ "$FORK" = true ]; then
-            echo "::error::a pull request from a fork cannot push $ref, which the boot job takes: its kernel/ changes run from a branch of this repository"
-            exit 1
-          fi
+          out="$(../.github/kernel-ref.sh kernel/os.config psboot-ps5-os-kernel)"
+          echo "$out" >> "$GITHUB_OUTPUT"
+          sed -n "s/^ref=/$KERNEL=/p" <<<"$out" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: steps.key.outputs.have != 'true'
         with:
@@ -237,17 +198,13 @@ jobs:
           grep -H . out/platform*/release
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-      # psboot's docs/contracts.md, "Kernel bundle"; checked as an install checks it.
       - name: The bundles' signatures
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
-          s=SHA256SUMS.sigstore.json
           # out/platform is latest, out/platform-<kind> latest-<kind>.
           for d in out/platform*; do
-            cosign sign-blob --yes --signing-config ../.github/signing-config.json --bundle "$RUNNER_TEMP/$s" "$d/SHA256SUMS"
-            sudo install -m 0644 "$RUNNER_TEMP/$s" "$d/$s"
-            out/ps5-install signed "$d" "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest${d#out/platform}" \
-              "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
+            ../.github/sign.sh "$d/SHA256SUMS" out/ps5-install \
+              "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest${d#out/platform}"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -282,10 +239,9 @@ jobs:
           [ "$GITHUB_EVENT_NAME" != pull_request ] || tags+=" pr-$PR"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for t in $tags; do
-            sudo ../.github/push-boot.sh out "$image" "$t"
-            echo "bundle=$image-platform:$t" >> "$GITHUB_OUTPUT"
-          done
+          [ -n "$tags" ] || exit 0
+          sudo ../.github/push-boot.sh out "$image" "$tags"
+          echo "bundle=$image-platform:${tags##* }" >> "$GITHUB_OUTPUT"
       - name: Stage-1 with a stub kexec
         run: sudo bash tests/stage1-test.sh out/initrd.img out/test/psboot-ps5
       - name: What the installer carries runs
@@ -368,21 +324,15 @@ jobs:
       - name: Its signature
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
-          s=SHA256SUMS.sigstore.json
-          cosign sign-blob --yes --signing-config ../.github/signing-config.json --bundle "$RUNNER_TEMP/$s" bundle/SHA256SUMS
-          sudo install -m 0644 "$RUNNER_TEMP/$s" "bundle/$s"
-          out/ps5-install signed bundle "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest-$TAG" \
-            "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
+          ../.github/sign.sh bundle/SHA256SUMS out/ps5-install \
+            "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest-$TAG"
       - name: Push
         env:
           TAGS: ${{ needs.boot.outputs.tags }}
         run: |
+          read -ra tags <<<"${TAGS:-"${GITHUB_SHA::12} latest"}"
           cd bundle
-          for t in ${TAGS:-"${GITHUB_SHA::12}" latest}; do
-            ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:$t-$TAG"
-            sudo podman artifact add "$ref" *
-            sudo podman artifact push "$ref"
-          done
+          ../../.github/push-artifact.sh "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform" "${tags[*]/%/-$TAG}" *
 
   # An image as it comes on the platform kernel's bundle, with the Fedora before's kernel in it: QEMU is no PS5.
   stock:
@@ -423,9 +373,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for t in "${GITHUB_SHA::12}" latest; do
-            sudo ../.github/push-boot.sh out "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5" "$t"
-          done
+          sudo ../.github/push-boot.sh out "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5" "${GITHUB_SHA::12} latest"
       - name: latest as a PS5 takes it, by the signer in ps5-install
         run: |
           mkdir psboot

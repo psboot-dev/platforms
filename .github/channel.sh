@@ -6,7 +6,6 @@
 set -euo pipefail
 
 installer="$(realpath "$1")" artifact="$2" commit="${3::12}" channel="$4"
-config="$(realpath "$(dirname "$0")/signing-config.json")"
 workflow="$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
 header='# psboot kernel bundle '
 
@@ -23,9 +22,7 @@ for tag in $tags; do
     [ "${was%:*}" = "$artifact" ] || { echo "::error::$artifact:$tag is signed as $was" && exit 1; }
     "$installer" signed "$d" "$was" "$workflow"
     sed -i "1s|.*|$header$to|" "$d/SHA256SUMS"
-    rm "$d/SHA256SUMS.sigstore.json"
-    cosign sign-blob --yes --signing-config "$config" --bundle "$d/SHA256SUMS.sigstore.json" "$d/SHA256SUMS"
-    "$installer" signed "$d" "$to" "$workflow"
+    "$(dirname "$0")/sign.sh" "$d/SHA256SUMS" "$installer" "$to"
     (cd "$d" && sudo podman artifact add "$to" * >/dev/null)
     sudo podman artifact push -q "$to"
     sudo podman artifact rm "$to" "$artifact:$tag" >/dev/null
