@@ -229,7 +229,7 @@ jobs:
           retention-days: 90
 
       - name: The PS5's directory of the site
-        if: steps.v.outputs.skip != 'true' && github.event_name != 'pull_request'
+        if: steps.v.outputs.skip != 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -238,7 +238,7 @@ jobs:
 
   site:
     needs: build
-    if: needs.build.outputs.skip != 'true' && github.event_name != 'pull_request'
+    if: needs.build.outputs.skip != 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/site.yml
     permissions:
       packages: read
