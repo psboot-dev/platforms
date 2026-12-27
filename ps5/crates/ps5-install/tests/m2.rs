@@ -345,7 +345,8 @@ fn write_ssd_table(img: &Path, table: &[Entry]) {
 /// The size of the SSD's image.
 const SSD: u64 = 8 << 30;
 
-/// `partition --erase`: a table with only the ESP, and a FAT on that; refused on another drive and with Linux on the
+/// `partition --erase`: asked first; a table with only the ESP, and a FAT on that; refused on another drive and with
+/// Linux on the
 /// SSD. The kernel has no partitions of an image file, so the command fails once that is done.
 #[test]
 #[ignore = "needs root"]
@@ -359,10 +360,20 @@ fn partition_erases() {
     write_at(&ssd, 0, &head);
     write_at(&ssd, SSD - tail.len() as u64, &tail);
     let env = [("PSBOOT_INSTALL_DISK", path.as_str())];
-    let erase = |drive: &str| output(BIN, &w, &env, &["partition", drive, "--erase", "--", "true"]);
+    let erase = |drive: &str| output(BIN, &w, &env, &["partition", drive, "--erase", "-y", "--", "true"]);
 
     let (ok, out) = erase("sda");
     assert!(!ok && out.contains("sda is not the M.2 SSD; not changing it"), "{out}");
+    assert!(gpt::table(&ssd, 512).is_empty());
+
+    // The question not answered: nothing is written.
+    let mut asked = std::process::Command::new(BIN);
+    asked.args(["partition", &path, "--erase", "--", "true"]).envs(env).current_dir(&w.0);
+    let (code, out) = output_of({
+        asked.stdin(std::process::Stdio::null());
+        asked
+    });
+    assert!(code != Some(0) && out.contains("Type ERASE") && out.contains("nothing written"), "{out}");
     assert!(gpt::table(&ssd, 512).is_empty());
 
     erase(&path);

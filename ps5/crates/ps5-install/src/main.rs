@@ -19,7 +19,8 @@ Usage:
   ps5-install partitioner        download the partitioning tool into RAM
   ps5-install partition DRIVE [--erase] [-- PROGRAM ARGS...]
                                  run it, or PROGRAM, on the SSD's free space and Linux partitions (PSBOOT_DISKS:
-                                 their nodes); with --erase, the SSD, which has no Linux yet, erased first
+                                 their nodes); with --erase, the SSD, which has no Linux yet, is erased first
+                                 (asks, as init does)
   ps5-install install [IMAGE]    install IMAGE (default: the image this install follows) and boot from the SSD
   ps5-install method ARGS...     the runtime's own commands (psboot's docs/contracts.md);
                                  --target m2|usb in ARGS names the drive
@@ -105,7 +106,7 @@ impl Program for Ps5Install {
             ["plain"] => as_root().and_then(|()| plain::command(a.switch("--undo"), a.yes)),
             ["partitioner"] => as_root().and_then(|()| get_partitioner()),
             ["partition", drive, program @ ..] => {
-                as_root().and_then(|()| ps5_install::partition(drive, a.switch("--erase"), program))
+                as_root().and_then(|()| ps5_install::partition(drive, a.switch("--erase"), a.yes, program))
             }
             ["install", image @ ..] if image.len() < 2 => as_root().and_then(|()| {
                 let (fs, backend) = (a.value("--filesystem").unwrap_or(""), a.value("--backend").unwrap_or(""));
