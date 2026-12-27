@@ -116,9 +116,10 @@ with the GPU's driver) is packages the image does not have: the bundle names the
 `sysext-packages.d/50-psboot-asahi.toml` for [rpm-sysext](https://github.com/eseiker/rpm-sysext) (0.7.0 or later), which
 makes a layer of them over the image. The bundle's `hook` (`platform/hook`) has it done: for a new install before the
 first boot, or on a system that is there by `sudo /var/lib/psboot/kernel/hook setup /`, after a restart and once there
-is a network. A server image (fedora-bootc, almalinux-bootc, centos-bootc) comes without Wi-Fi and needs a wired adapter
-for that. AlmaLinux 10.3 has no LLVM for that Mesa and stays without the GPU; CentOS Stream 10 and AlmaLinux Kitten have
-it.
+is a network. The bundle's rpm-sysext then follows the bundle: `psboot-asahi-sysext.service` puts a newer one in place
+once the system has come up on that bundle. A server image (fedora-bootc, almalinux-bootc, centos-bootc) comes without
+Wi-Fi and needs a wired adapter for that. AlmaLinux 10.3 has no LLVM for that Mesa and stays without the GPU; CentOS
+Stream 10 and AlmaLinux Kitten have it.
 
 A system whose bundle is 0.2.0-pre.0's gets no more updates by itself: it takes only what the workflow of the former
 repository psboot-asahi signed. Once, then restart (not yet tried on a Mac):

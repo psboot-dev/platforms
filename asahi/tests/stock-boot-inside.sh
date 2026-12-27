@@ -23,14 +23,18 @@ done
 say "speakersafetyd $(systemctl is-enabled speakersafetyd.service) $(systemctl is-active speakersafetyd.service)"
 [ ! -e /usr/lib64/dri/asahi_dri.so ] || say "asahi_dri.so"
 say "modules $(findmnt -n -o SOURCE /usr/lib/modules) $(modprobe -n -v dummy)"
-journalctl -b -o cat | grep 'avc:  denied' | grep -v 'permissive=1' | sort -u | sed "s/^/STOCK avc /"
-# It may come after the target this waits for.
-for _ in $(seq 100); do
-    case $(systemctl show -P ActiveState psboot-update.service) in active | failed) break ;; esac
-    sleep 3
+# They may come after the target this waits for.
+for u in psboot-update psboot-asahi-sysext; do
+    for _ in $(seq 100); do
+        case $(systemctl show -P ActiveState $u.service) in active | failed) break ;; esac
+        sleep 3
+    done
+    say "$u $(systemctl show -P ActiveState $u.service) $(systemctl show -P Result $u.service)"
+    journalctl -b -o cat -u $u.service | tail -20 | sed "s/^/STOCK update /"
 done
-say "psboot-update $(systemctl show -P ActiveState psboot-update.service) $(systemctl show -P Result psboot-update.service)"
-journalctl -b -o cat -u psboot-update.service | tail -20 | sed "s/^/STOCK update /"
+! cmp /var/lib/rpm-sysext/bin/rpm-sysext /var/lib/psboot/kernel/rpm-sysext || say "sysext the bundle's"
+! rpm -q speakersafetyd >/dev/null || say "sysext layer"
+journalctl -b -o cat | grep 'avc:  denied' | grep -v 'permissive=1' | sort -u | sed "s/^/STOCK avc /"
 systemctl list-units --failed --no-legend --plain | while read -r u _; do
     say "at first $u"
     journalctl -b -o cat -u "$u" | tail -8 | sed "s/^/STOCK its journal: /"

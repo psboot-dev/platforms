@@ -1,0 +1,17 @@
+# rpm-sysext runs from /var/lib/rpm-sysext/bin, where an install or `hook setup` put it: an update of the bundle brings
+# a newer one only beside the kernel. From the bundle this system came up on, as psboot-update.service has it, and after
+# rpm-sysext's own work on the layer.
+[Unit]
+Description=Update rpm-sysext from the kernel bundle
+DefaultDependencies=no
+ConditionPathExists=/var/lib/rpm-sysext/bin/rpm-sysext
+RequiresMountsFor=/var/lib/psboot /var/lib/rpm-sysext
+After=default.target psboot-kernel-good.service rpm-sysext-units.service rpm-sysext-rebuild.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecCondition=/bin/sh /run/psboot-kernel/came-up.sh
+ExecStart=/bin/sh /var/lib/psboot/kernel/hook update

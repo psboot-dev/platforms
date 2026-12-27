@@ -2,7 +2,7 @@
 # A stock bootc image on a Mac's kernel bundle: psboot-install puts it in the free space of a disk laid out as a
 # Mac's, rpm-sysext makes the layer of the bundle's packages file over it, psboot boots it there in QEMU (emulated) on
 # the bundle's kernel, and the system says what it came up with. The ESP has an older psboot than the bundle and another
-# boot.bin, which the system updates.
+# boot.bin, and the system an older rpm-sysext, which the system updates.
 # Usage: sudo tests/stock-boot.sh <psboot's artifact's files> <bundle> <image> <the ESP's boot.bin> <log> [ostree|composefs]
 set -euo pipefail
 PSBOOT=$(realpath "$1") BUNDLE=$(realpath "$2") IMAGE=$3 FORMER=$(realpath "$4")
@@ -86,6 +86,13 @@ ln -s ../stock-boot.service "$W/t/usr/lib/psboot-kernel/run/systemd/system/multi
 (cd "$W/t" && find . -mindepth 1 | cpio -o -H newc -R 0:0 --quiet) | zstd -q >>"$kernel/bundle.img"
 # As psboot-install has it done, before the first boot.
 "$BUNDLE/hook" install "$W/m"
+# The program that put there, as version 0.0.0: in the file as it is, which keeps its SELinux label.
+v=$(sed 's/^v\([0-9.]*\) .*/\1/' "$(dirname "$0")/../rpm-sysext.rev")
+sysext=$var/lib/rpm-sysext/bin/rpm-sysext
+sed "s/${v//./\\.}/${v//[0-9]/0}/g" "$BUNDLE/rpm-sysext" >"$W/rpm-sysext"
+cmp "$sysext" "$BUNDLE/rpm-sysext"
+! cmp -s "$W/rpm-sysext" "$BUNDLE/rpm-sysext" || { echo "::error::rpm-sysext does not say $v"; exit 1; }
+cat "$W/rpm-sysext" >"$sysext"
 for e in "$entries"/*.conf; do
     # No first user is asked for: nobody answers. This tree's bundle stays, not the published one.
     sed -i 's/^options .*/& console=ttyAMA0 systemd.firstboot=no systemd.mask=psboot-kernel-update.timer/' "$e"
@@ -125,6 +132,9 @@ check "package speakersafetyd-" "no speakersafetyd in the layer"
 check "package asahi-battery-" "no asahi-battery in the layer"
 check "speakersafetyd enabled" "speakersafetyd is not enabled"
 check "psboot-update active success" "psboot-update.service did not succeed"
+check "psboot-asahi-sysext active success" "psboot-asahi-sysext.service did not succeed"
+check "sysext the bundle's" "rpm-sysext is not the bundle's"
+check "sysext layer" "rpm-sysext's layer is not merged after its update"
 check "done" "did not get to the end"
 LOOP=$(losetup -P --show -r -f "$W/disk.img")
 udevadm settle || sleep 1
