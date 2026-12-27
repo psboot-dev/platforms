@@ -35,7 +35,8 @@ fn store(w: &Work, env: &[(&str, String); 2], to: &str) -> (bool, String) {
 /// the partition is the test's root.img, which is no device in the runtime. Not a file in the runtime's /tmp: the
 /// loop device lets go of it a moment after /target is unmounted, and /tmp, a mount, is busy until then.
 fn runtime(w: &Work) -> Vec<u8> {
-    let method = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 3; exit 0; }\necho \"method: $*\"\n\
+    let method = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 4; exit 0; }\n\
+                  [ \"$1\" = backends ] && { printf 'ostree\\ncomposefs\\n'; exit 0; }\necho \"method: $*\"\n\
                   [ -f /run/psboot-install/source/index.json ] && ! touch /run/psboot-install/source/x 2>/dev/null &&\n\
                   echo 'method: the layout is there, read-only'\n\
                   mke2fs -q -F -t ext4 -d /tree /root.img 16M && mkdir -p /target /run/psboot-install &&\n\
@@ -159,7 +160,7 @@ fn install_from_a_store() {
     assert!(ok, "{out}");
     sized(&w.p("root.img"), 64 << 20);
     let (ok, out) = output(BIN, &w, &offline, &["install", IMAGE, "--yes"]);
-    assert!(!ok && out.contains("speaks method contract 1, this ps5-install 4 and 3"), "{out}");
+    assert!(!ok && out.contains("speaks method contract 1, this ps5-install 4"), "{out}");
     assert!(out.contains(&format!("; it is from the image store on {} (psboot/images/runtime-", usb.0)), "{out}");
     assert!(out.contains("store the image again (ps5-install store, or the payload's download)"), "{out}");
 }

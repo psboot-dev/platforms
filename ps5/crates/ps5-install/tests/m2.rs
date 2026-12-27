@@ -182,7 +182,8 @@ const RUNTIME: &str = "ghcr.io/test/psboot-install-runtime:1";
 /// A runtime whose method makes ext4 on the root of the tree in the test's tree/, mounted on /target, as the image
 /// list's method installs an image.
 fn runtime(w: &Work) -> Vec<u8> {
-    let method = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 3; exit 0; }\necho \"method: $*\"\n\
+    let method = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 4; exit 0; }\n\
+                  [ \"$1\" = backends ] && { printf 'ostree\\ncomposefs\\n'; exit 0; }\necho \"method: $*\"\n\
                   while [ $# -gt 0 ]; do [ \"$1\" = --part ] && part=\"$2\"; shift; done\n\
                   mke2fs -q -F -t ext4 -d /tree \"$part\" && mkdir -p /target /run/psboot-install &&\n\
                   mount \"$part\" /target && echo /target > /run/psboot-install/tree\n";
@@ -296,7 +297,8 @@ fn m2_erased_by_auto() {
     let w = Work::new("ps5-install-m2-auto");
     let p = |rel: &str| w.p(rel);
     // A method that installs into a file of its own: the root.img the installer names is not in its chroot.
-    let method = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 3; exit 0; }\necho \"method: $*\"\n\
+    let method = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 4; exit 0; }\n\
+                  [ \"$1\" = backends ] && { printf 'ostree\\ncomposefs\\n'; exit 0; }\necho \"method: $*\"\n\
                   mke2fs -q -F -t ext4 -d /tree /root.img 16M && mkdir -p /target /run/psboot-install &&\n\
                   mount /root.img /target && echo /target > /run/psboot-install/tree\n";
     fs::create_dir_all(p("tree")).unwrap();

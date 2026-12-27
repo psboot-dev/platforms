@@ -30,6 +30,8 @@ Usage:
                                  directory one is mounted on, for an install without the network
   ps5-install kernel [ROOT]      the platform kernel, which an image without a PS5 kernel boots, into the /var of
                                  ROOT (an install's root, mounted), else of this system; nothing when it is current
+  ps5-install kernel --channel NAME [ROOT]
+                                 the same from the channel latest, beta or pre, now and by later updates
   ps5-install kernel --to DIR    the same into psboot's directory on the FAT, DIR, for other systems' installer images
   ps5-install switch [IMAGE]     this ps5-* system onto the image it is made from (or IMAGE), on the platform kernel:
                                  the bundle, then bootc switch, for the next start
