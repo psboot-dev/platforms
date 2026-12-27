@@ -1,9 +1,12 @@
 #!/bin/bash
-# Usage: .github/push-site.sh <directory> <ps5|asahi>
-# A platform's directory of the Pages site, as ghcr.io/<owner>/psboot-site:<platform>, from where site.yml deploys all.
+# Usage: [SITE=<image>] .github/push-site.sh <directory> <ps5|asahi|web>
+# A platform's directory of the Pages site, as ghcr.io/<owner>/psboot-site:<platform>, signed by the workflow that runs:
+# get-site.sh, by which site.yml deploys all, takes no other. For root's podman, logged in.
 set -euo pipefail
 
-site="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-site:$2"
-tar -C "$1" -cf "$RUNNER_TEMP/site.tar" .
-sudo podman artifact add "$site" "$RUNNER_TEMP/site.tar"
+site="${SITE:-ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-site}:$2" d="$(mktemp -d)"
+tar -C "$1" -cf "$d/site.tar" .
+"$(dirname "$0")/sign.sh" "$d/site.tar"
+sudo podman artifact add "$site" "$d/site.tar" "$d/site.tar.sigstore.json"
 sudo podman artifact push "$site"
+rm -rf "$d"

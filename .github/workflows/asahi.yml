@@ -232,15 +232,44 @@ jobs:
           old="$(curl -sSfL "$REPO_BASE/installer_data.json" | jq -r '.os_list[0].package')" || true
           [[ $old =~ ^psboot-[0-9]{12}\.zip$ && ! -e site/os/$old ]] || exit 0
           curl -sSfL -o "site/os/$old" "$REPO_BASE/os/$old"
-      - name: The Mac's directory of the site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.ref == 'refs/heads/main'
-        run: ../.github/push-site.sh site asahi
+        with:
+          name: site
+          path: asahi/site
+          compression-level: 0
+          retention-days: 1
+
+  push-site:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: site
+      - name: The directory of the site
+        working-directory: .
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          .github/push-site.sh site asahi
 
   site:
-    needs: build
+    needs: push-site
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/site.yml
     permissions:
+      contents: read
       packages: read
       pages: write
       id-token: write
@@ -282,7 +311,7 @@ jobs:
 
   asahi-ok:
     if: always()
-    needs: [changes, pins, build, site, channel]
+    needs: [changes, pins, build, push-site, site, channel]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

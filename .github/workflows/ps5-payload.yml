@@ -51,10 +51,10 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: write
       pages: read
     outputs:
       skip: ${{ steps.v.outputs.skip }}
+      artifact: ps5-linux-loader-${{ steps.v.outputs.version }}-sdk-${{ env.SDK }}
     env:
       PS5_LINUX_LOADER_SRC: ${{ github.workspace }}/loader
     steps:
@@ -228,19 +228,38 @@ jobs:
           path: site/
           retention-days: 90
 
-      - name: The PS5's directory of the site
-        if: steps.v.outputs.skip != 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+  # Apart from the build, whose programs get no token that can push or sign.
+  push-site:
+    needs: build
+    if: needs.build.outputs.skip != 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: site
+      - name: The directory of the site
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          self/.github/push-site.sh site ps5
+          .github/push-site.sh site ps5
 
   site:
-    needs: build
-    if: needs.build.outputs.skip != 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: push-site
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/site.yml
     permissions:
+      contents: read
       packages: read
       pages: write
       id-token: write
