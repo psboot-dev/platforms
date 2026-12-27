@@ -2,9 +2,9 @@
 //! its uboot-shim, what the loader handed over in front of its UKI, its cmdline.txt.
 //!
 //! From /data, the psboot on the disk of the root found takes over before the menu, with this one's options
-//! ([`hand_over`]). An entry on a disk with an ESP other than the FAT this psboot was started from boots through that
-//! ESP's ([`boot`]), directly: psboot.root=, psboot.entry= and psboot.ps5.chained=1, under which it goes nowhere
-//! further.
+//! ([`hand_over`]), unless it is older. An entry on a disk with an ESP other than the FAT this psboot was started
+//! from boots through that ESP's ([`boot`]), directly: psboot.root=, psboot.entry= and psboot.ps5.chained=1, under
+//! which it goes nowhere further.
 use crate::firmware::{IW620, in_front};
 use crate::{fat, opt};
 use ps5_platform::gpt::ESP;
@@ -23,9 +23,11 @@ use std::path::{Path, PathBuf};
 const MOUNT_C: &CStr = c"/run/psboot-ps5-esp";
 const MOUNT: &str = crate::text(MOUNT_C);
 const WORK: &str = "/run/psboot-ps5-trampoline";
+/// What a psboot.efi for the PS5 says it is for (mkinitramfs.sh's .psbmach).
+const MACHINE: &str = "ps5";
 
-/// Goes on in the psboot on the ESP of the disk of `dev`, the root found, when this one is /data's; returns when it
-/// does not. `picture` readies the screen for the kexec.
+/// Goes on in the psboot on the ESP of the disk of `dev`, the root found, when this one is /data's and that one is
+/// the PS5's and not older; returns when it does not. `picture` readies the screen for the kexec.
 pub fn hand_over(dev: &Path, plugins: &[&'static dyn Plugin], picture: impl FnOnce()) {
     let from_data = psboot::kernel_option(opt::STARTED_FROM).as_deref() == Some(ps5_platform::arg::NO_FAT);
     if !from_data || opt::kernel_on(opt::CHAINED) || psboot::kexec::locked_down() {
@@ -33,10 +35,10 @@ pub fn hand_over(dev: &Path, plugins: &[&'static dyn Plugin], picture: impl FnOn
     }
     let Some(esp) = esp_of(dev) else { return };
     let Some(uuid) = probe(&esp).map(|f| f.uuid).filter(|u| !u.is_empty()) else { return };
-    let Some(dir) = fat::mount_with_boot_files(&esp, MOUNT_C) else { return };
+    let Some(dir) = to_give_way(&esp) else { return };
     log!("started from /data: on in {}'s psboot", esp.display());
     let held = psboot::ui::key_down();
-    let staged = stage(&Path::new(MOUNT).join(dir), |line| handed_over(line, &psboot::kernel_cmdline(), &uuid, held));
+    let staged = stage(&dir, |line| handed_over(line, &psboot::kernel_cmdline(), &uuid, held));
     umount(MOUNT_C);
     match staged {
         Ok(s) => {
@@ -72,8 +74,8 @@ pub fn boot(b: &Boot, plugins: &[&'static dyn Plugin]) {
     if fat::started_from().as_deref() == Some(&*esp) {
         return;
     }
-    let Some(dir) = fat::mount_with_boot_files(&esp, MOUNT_C) else { return };
-    let staged = as_on_disk(b).then(|| stage(&Path::new(MOUNT).join(dir), |line| args(line, &b.spec, &b.id)));
+    let Some(dir) = to_give_way(&esp) else { return };
+    let staged = as_on_disk(b).then(|| stage(&dir, |line| args(line, &b.spec, &b.id)));
     umount(MOUNT_C);
     match staged {
         Some(Ok(s)) => {
@@ -83,6 +85,18 @@ pub fn boot(b: &Boot, plugins: &[&'static dyn Plugin]) {
         Some(Err(e)) => gone(format!("{}: its psboot not staged ({e}): booting {} here", esp.display(), b.id)),
         None => gone(format!("{} is edited for this boot: booted here, not by {}'s psboot", b.id, esp.display())),
     }
+}
+
+/// The boot files' folder on `esp`, mounted on [`MOUNT`], when their psboot is the PS5's and not older than this one:
+/// psboot gives way to no other, and says so.
+fn to_give_way(esp: &Path) -> Option<PathBuf> {
+    let dir = Path::new(MOUNT).join(fat::mount_with_boot_files(esp, MOUNT_C)?);
+    if boot_files(&dir).is_some_and(|(_, uki)| psboot::not_older(&uki, MACHINE)) {
+        return Some(dir);
+    }
+    umount(MOUNT_C);
+    log!("{}'s psboot is older than this one, or not the PS5's: going on here", esp.display());
+    None
 }
 
 /// The shim, the initrd and the command line of [`stage`].
