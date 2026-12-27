@@ -15,7 +15,11 @@ W="$(mkdir -p "${KERNEL_WORK:-$K/../work/packages${OGC:+-ogc}}" && cd "${KERNEL_
 L="$W/linux"
 rm -rf "${OUT:?}"/*
 
-inputs=("$HERE" ":(exclude)$HERE/obs" "$K"/{linux,ps5-linux-patches,ps5-linux-image,nxp-mwifiex,ps5-linux-mwifiex}.rev "$K/source.sh" "$K/mwifiex.sh" "$K/patches" "$K/os.config" ${OGC:+"$K/ogc"})
+inputs=()
+# kernel/: where it was before this repository had more than the PS5.
+for k in ps5/kernel kernel; do
+    inputs+=(":(top)$k/packages" ":(top,exclude)$k/packages/obs" ":(top)$k"/{linux,ps5-linux-patches,ps5-linux-image,nxp-mwifiex,ps5-linux-mwifiex}.rev ":(top)$k/source.sh" ":(top)$k/mwifiex.sh" ":(top)$k/patches" ":(top)$k/os.config" ${OGC:+":(top)$k/ogc"})
+done
 [ "$(git -C "$K" rev-parse --is-shallow-repository)" = false ] || { echo "a shallow clone cannot count commits" >&2; exit 1; }
 N="$(git -C "$K" rev-list --count HEAD -- "${inputs[@]}")"
 DATE="$(git -C "$K" log -1 --format=%ct -- "${inputs[@]}")"
