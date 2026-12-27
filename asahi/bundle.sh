@@ -160,3 +160,5 @@ PSBOOT_BUNDLE_NATIVE=CONFIG_DRM_ASAHI PSBOOT_BUNDLE_ESP=vendorfw/firmware.cpio P
     PSBOOT_BUNDLE_FILES="$(echo "$w"/files/*)" \
     "$build" bundle "$w/modules" "$out"
 chmod 0755 "$out/hook" "$out/rpm-sysext"
+# What runs platform/hook in a system that came up on the bundle, and platform/run has a drop-in for.
+grep -qx psboot-kernel-hook.service "$out/units" || { echo "$build: no psboot-kernel-hook.service" >&2 && exit 1; }
