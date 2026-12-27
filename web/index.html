@@ -21,6 +21,15 @@
   button.plain { background: none; color: var(--accent); }
   button { font: inherit; padding: 6px 16px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
+  h2 { font-size: 15px; margin: 0; }
+  #pulled { margin-bottom: 12px; }
+  #pulled header, #pulled li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+  #pulled header { min-height: 32px; }
+  #pulled ul { list-style: none; margin: 0; padding: 0; }
+  #pulled li { padding: 6px 0; border-top: 1px solid var(--line); }
+  #pulled span { overflow-wrap: anywhere; }
+  #pulled small { color: var(--dim); margin-right: auto; }
+  #pulled button { padding: 2px 10px; }
   #status { min-height: 1.5em; color: var(--dim); }
   #screen { width: 100%; aspect-ratio: 16 / 10; background: #000; border-radius: 6px; display: block; outline: none; }
   #screen:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -35,21 +44,24 @@
 <body>
 <main>
   <h1>psboot <small>in a browser</small></h1>
-  <p>psboot in <a href="https://github.com/pithings/unkernel">unkernel</a>, Linux compiled to WebAssembly: it finds the boot entries on the disks and the network, shows its menu and boots the one picked, all in this tab. An arm64 container image is pulled onto a disk kept in this browser and boots on unkernel's kernel: a bootc image with its own initramfs, any other (debian, alpine) by its init, or its shell when it has none. It is pulled through the project's proxy, <span id="proxy">proxy.psboot.dev</span>, from ghcr.io, quay.io or Docker Hub. It stays in this browser, and is the one psboot boots when its name is typed again.
+  <p>psboot in <a href="https://github.com/pithings/unkernel">unkernel</a>, Linux compiled to WebAssembly: it finds the boot entries on the disks and the network, shows its menu and boots the one picked, all in this tab. An arm64 container image is pulled onto a disk kept in this browser and boots on unkernel's kernel: a bootc image with its own initramfs, any other (debian, alpine) by its init, or its shell when it has none. It is pulled through the project's proxy, <span id="proxy">proxy.psboot.dev</span>, from ghcr.io, quay.io or Docker Hub. It stays in this browser, listed below, and is the one psboot boots when its name is typed again.
     <a href="https://psboot.dev">psboot.dev</a> <a id="source">Source</a> <a id="licenses">Licenses</a></p>
   <noscript><p>This page needs JavaScript.</p></noscript>
   <form id="form">
     <label><input type="checkbox" id="samples" checked> Sample disks</label>
     <label>Disk images from this computer <input type="file" id="files" multiple></label>
     <label>Container image <input id="image" size="34" placeholder="quay.io/fedora/fedora-bootc:45"></label>
-    <span id="setup" title="What the page changes in a container image as it pulls it; one pulled before keeps what it got">
+    <span id="setup" title="What the page changes in a container image as it pulls it; one pulled before keeps what it got until it is pulled again">
       <label><input type="checkbox" value="nopassword" checked> Root without a password</label>
       <label><input type="checkbox" value="autologin" checked> Root logs in on the consoles</label>
       <label><input type="checkbox" value="gnome" checked> GNOME fixes for the page's GPU</label>
     </span>
-    <button id="forget" type="button" class="plain" hidden>Forget pulled images</button>
     <button id="boot" type="submit" disabled>Boot</button>
   </form>
+  <section id="pulled" aria-labelledby="pulled-title" hidden>
+    <header><h2 id="pulled-title">Pulled images</h2> <button id="forget" type="button" class="plain">Forget all</button></header>
+    <ul id="images"></ul>
+  </section>
   <div id="status" role="status"></div>
   <canvas id="screen" width="1024" height="640" tabindex="0" aria-label="The booted system's screen" hidden></canvas>
   <p id="keys">The keys go to the screen while it has the focus; Escape twice gives them back to the page.</p>
