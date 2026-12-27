@@ -1,5 +1,6 @@
 //! What the loader put into the initramfs, kept in the deployment's /var:
 //! Linux cannot read /data. The Viola GPU firmware goes on to amdgpu too.
+use crate::reboot::COMMAND;
 use ps5_platform::VIOLA_FIRMWARE;
 use ps5_platform::pci;
 use ps5_platform::root::PSBOOT_EFI;
@@ -69,13 +70,14 @@ fn has_bundle(var: &Path) -> bool {
 }
 
 /// On the root `top`, else composefs' on the one `root` mounts; only psboot-ps5's image's, or one with its bundle.
-/// An ostree deployment, which `ostree=` names, has stage-1 in its tree; composefs' tree is in an EROFS image, not
-/// looked into, so its /var has [`IMAGE_MARK`].
+/// An ostree deployment, which `ostree=` names, has stage-1 and [`COMMAND`] in its tree; composefs' tree is in an EROFS
+/// image, not looked into, so its /var has [`IMAGE_MARK`].
 fn var_on(top: &Path, options: &[String], root: impl FnOnce() -> Option<PathBuf>) -> Option<Var> {
     let var = psboot_bootc_layout::var(options)?;
     let args: Vec<&str> = options.iter().map(String::as_str).collect();
     if let Some(tree) = Bootc.tree(&args) {
-        let ours = top.join(tree.trim_start_matches('/')).join(PSBOOT_EFI).is_file();
+        let tree = top.join(tree.trim_start_matches('/'));
+        let ours = [PSBOOT_EFI, COMMAND].iter().all(|f| tree.join(f).is_file());
         return kept_in(top.join(var), |_| ours);
     }
     let there = |r: &Path| kept_in(r.join(&var), |v| v.join(IMAGE_MARK).is_file());
@@ -355,13 +357,21 @@ mod tests {
         for d in ["ostree/deploy/default/var", "ostree/deploy/fedora/var", "ostree/boot.1/fedora/cd/0"] {
             fs::create_dir_all(ostree.join(d)).unwrap();
         }
-        let efi = ostree.join("ostree/boot.1/default/ab/0").join(PSBOOT_EFI);
-        fs::create_dir_all(efi.parent().unwrap()).unwrap();
-        fs::write(efi, "").unwrap();
+        // fedora and bazzite have psboot's own package, whose psboot.efi is not the PS5's.
+        let in_tree = [
+            ("default/ab", PSBOOT_EFI),
+            ("default/ab", COMMAND),
+            ("fedora/cd", PSBOOT_EFI),
+            ("bazzite/ef", PSBOOT_EFI),
+        ];
+        for (tree, file) in in_tree {
+            let file = ostree.join("ostree/boot.1").join(tree).join("0").join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "").unwrap();
+        }
         let units = ostree.join("ostree/deploy/bazzite/var").join(kernel_bundle::DIR).join(kernel_bundle::UNITS);
         fs::create_dir_all(units.parent().unwrap()).unwrap();
         fs::write(units, BUNDLE_UNIT).unwrap();
-        fs::create_dir_all(ostree.join("ostree/boot.1/bazzite/ef/0")).unwrap();
         fs::create_dir_all(cfs.join("state/os/default/var/lib/psboot-ps5")).unwrap();
         fs::write(cfs.join("state/os/default/var").join(IMAGE_MARK), "").unwrap();
         fs::create_dir_all(other.join("state/os/default/var/lib/psboot-ps5")).unwrap();

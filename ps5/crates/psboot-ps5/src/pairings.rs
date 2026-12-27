@@ -11,9 +11,9 @@ use std::thread::sleep;
 use std::time::Duration;
 
 const BLUEZ: &str = "/var/lib/bluetooth";
-/// A digest a line of each pairing handed over last: one made in the OS since is not replaced by the one before it.
-/// An older version's is one digest, of the whole file.
-const IMPORTED: &str = "/var/lib/psboot-ps5/pairings.imported";
+/// In /var, a digest a line of each pairing handed over last: one made in the OS since is not replaced by the one
+/// before it. An older version's is one digest, of the whole file.
+const IMPORTED: &str = "lib/psboot-ps5/pairings.imported";
 
 /// A pairing as ps5-linux-loader hands it over.
 struct Device {
@@ -188,22 +188,30 @@ fn adapter() -> Result<String, String> {
 /// Imports what stage-1 handed on, each pairing once; `psboot-ps5 load` hands it to the next psboot from there. A copy stage-1 kept in
 /// /var, for the ps5-* image this system was before, goes.
 pub fn run() -> Result<(), String> {
-    let handed = Path::new("/run").join(HANDED_ON);
-    let json = fs::read(&handed).map_err(|e| format!("{}: {e}", handed.display()))?;
-    let was = fs::read_to_string(IMPORTED).ok();
+    take(&Path::new("/run").join(HANDED_ON), Path::new("/var"), |new| {
+        let n = import(Path::new(BLUEZ), &adapter()?, new).map_err(|e| format!("{BLUEZ}: {e}"))?;
+        log!("{n} of the PS5's Bluetooth pairings imported");
+        Ok(())
+    })
+}
+
+/// The file `handed`, its pairings that [`IMPORTED`] in `var` does not have to `import`.
+fn take(handed: &Path, var: &Path, import: impl FnOnce(&[Device]) -> Result<(), String>) -> Result<(), String> {
+    let json = fs::read(handed).map_err(|e| format!("{}: {e}", handed.display()))?;
+    match fs::remove_file(var.join(KEPT_PAIRINGS)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(format!("{KEPT_PAIRINGS}: {e}")),
+        _ => {}
+    }
+    let marker = var.join(IMPORTED);
+    let was = fs::read_to_string(&marker).ok();
     let (new, imported) = new_ones(&json, was.as_deref()).map_err(|e| format!("{}: {e}", handed.display()))?;
     if was.as_ref() == Some(&imported) {
         return Ok(());
     }
     if !new.is_empty() {
-        let n = import(Path::new(BLUEZ), &adapter()?, &new).map_err(|e| format!("{BLUEZ}: {e}"))?;
-        log!("{n} of the PS5's Bluetooth pairings imported");
+        import(&new)?;
     }
-    match fs::remove_file(Path::new("/var").join(KEPT_PAIRINGS)) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(format!("{KEPT_PAIRINGS}: {e}")),
-        _ => {}
-    }
-    copy(Path::new("/var"), imported.as_bytes(), Path::new(IMPORTED), 0o600).map_err(|e| format!("{IMPORTED}: {e}"))
+    copy(var, imported.as_bytes(), &marker, 0o600).map_err(|e| format!("{IMPORTED}: {e}"))
 }
 
 #[cfg(test)]
@@ -246,6 +254,26 @@ mod tests {
         }
         assert!(new.contains("[DeviceID]\nVendor=1356\n\n[LinkKey]\nKey=0011") && !new.contains("Key=FF"), "{new}");
         assert_eq!(read("info.before-ps5"), old);
+        fs::remove_dir_all(&t).unwrap();
+    }
+
+    #[test]
+    fn no_copy_stays_in_var() {
+        let t = std::env::temp_dir().join(format!("psboot-ps5-take-{}", std::process::id()));
+        let (var, handed) = (t.join("var"), t.join("handed.json"));
+        let kept = var.join(KEPT_PAIRINGS);
+        fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        fs::write(&handed, JSON).unwrap();
+        for new in [1, 0] {
+            fs::write(&kept, JSON).unwrap();
+            let mut n = 0;
+            take(&handed, &var, |d| {
+                n = d.len();
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!((n, kept.exists()), (new, false));
+        }
         fs::remove_dir_all(&t).unwrap();
     }
 

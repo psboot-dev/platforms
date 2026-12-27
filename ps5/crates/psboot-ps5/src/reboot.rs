@@ -29,7 +29,7 @@ const SHIM: &str = "psboot-shim";
 const OTHER_FAT: &CStr = c"/run/psboot-ps5-fat";
 
 /// This command where an image has it: its psboot is the PS5's.
-const COMMAND: &str = "usr/libexec/ps5/psboot-ps5";
+pub const COMMAND: &str = "usr/libexec/ps5/psboot-ps5";
 
 /// The uboot-shim and psboot.efi beside each other.
 fn pair(efi: PathBuf) -> Option<(PathBuf, PathBuf)> {
