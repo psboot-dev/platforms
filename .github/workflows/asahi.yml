@@ -6,7 +6,7 @@ name: asahi
 on:
   push:
     branches: [main]
-    paths: ["asahi/**", psboot.rev, .github/channel.sh, .github/push-site.sh, .github/signing-config.json, .github/workflows/asahi.yml, "!**.md"]
+    paths: ["asahi/**", psboot.rev, .github/channel.sh, .github/push-artifact.sh, .github/push-site.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/asahi.yml, "!**.md"]
   pull_request:
   # With a commit, no build: its files and bundles go into the channel (the job channel).
   workflow_dispatch:
@@ -39,7 +39,7 @@ jobs:
       pull-requests: read
     with:
       # As on.push.paths.
-      paths: asahi/*|psboot.rev|.github/channel.sh|.github/push-site.sh|.github/signing-config.json|.github/workflows/asahi.yml
+      paths: asahi/*|psboot.rev|.github/channel.sh|.github/push-artifact.sh|.github/push-site.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/asahi.yml
 
   # The *.rev pins, as build.sh, bundle.sh and install read them.
   pins:
@@ -184,16 +184,12 @@ jobs:
           done
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: github.ref == 'refs/heads/main'
-      # psboot's docs/contracts.md, "Kernel bundle"; checked as an install checks it.
       - name: The bundles' signatures
         if: github.ref == 'refs/heads/main'
         run: |
-          s=SHA256SUMS.sigstore.json
           for b in psboot-asahi-platform psboot-asahi-platform-el10; do
-            cosign sign-blob --yes --signing-config ../.github/signing-config.json --bundle "$RUNNER_TEMP/$s" "$b/SHA256SUMS"
-            sudo install -m 0644 "$RUNNER_TEMP/$s" "$b/$s"
-            psboot/target/aarch64-unknown-linux-musl/release/psboot-install signed "$b" \
-              "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$b:latest" "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
+            ../.github/sign.sh "$b/SHA256SUMS" psboot/target/aarch64-unknown-linux-musl/release/psboot-install \
+              "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$b:latest"
           done
       # What a system with an Asahi kernel of its own takes: update-m1n1/'s files, the sources of m1n1 and U-Boot with
       # them, and psboot as on the ESP (psboot.efi, the plugins) for its psbootctl update.
@@ -210,35 +206,8 @@ jobs:
           tags=""
           [ "$GITHUB_REF_NAME" != main ] || tags+=" latest"
           [ "$GITHUB_EVENT_NAME" != pull_request ] || tags+=" pr-$PR"
-          # manifest <image>:<tag>: its manifest, whose sha256 is its digest.
-          manifest() { sudo skopeo inspect --raw "docker://$1" 2>/dev/null; }
-          # signed <bundle>:<tag>: whether the files there are signed as an install asks.
-          signed() {
-            local d="$RUNNER_TEMP/pushed"
-            sudo rm -rf "$d"
-            mkdir "$d"
-            sudo podman artifact rm "$1" >/dev/null 2>&1 || true
-            sudo podman artifact pull -q "$1" >/dev/null
-            sudo podman artifact extract "$1" "$d"
-            sudo "$GITHUB_WORKSPACE/asahi/psboot/target/aarch64-unknown-linux-musl/release/psboot-install" signed "$d" \
-              "${1%:*}:latest" "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
-          }
-          # push <image> <files>...: <image>:<sha12> once; the other tags name its digest.
-          # Main signs its bundles: one a branch pushed for the same commit is not signed, and gives way to main's.
-          push() {
-            local i="$1:${COMMIT::12}" s=SHA256SUMS.sigstore.json there digest
-            shift
-            there="$(manifest "$i")" || there=
-            if [ -z "$there" ] || { [ -e "$s" ] && ! grep -qF "\"$s\"" <<<"$there"; }; then
-              sudo podman artifact add "$i" "$@"
-              sudo podman artifact push "$i"
-            fi
-            digest="$(manifest "$i" | sha256sum | cut -d' ' -f1)"
-            [ ! -e "$s" ] || signed "$i"
-            for t in $tags; do
-              sudo skopeo copy -q --retry-times 3 --preserve-digests "docker://${i%:*}@sha256:$digest" "docker://${i%:*}:$t"
-            done
-          }
+          export ONCE=1 INSTALLER="$PWD/psboot/target/aarch64-unknown-linux-musl/release/psboot-install"
+          push() { "$GITHUB_WORKSPACE/.github/push-artifact.sh" "$1" "${COMMIT::12}$tags" "${@:2}"; }
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           a="$RUNNER_TEMP/artifact"
           mkdir "$a"
