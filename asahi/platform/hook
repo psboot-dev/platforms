@@ -17,4 +17,15 @@ case ${1:-} in
             echo "The packages are added when the system has started again and has a network."
         fi
         ;;
+    # The platform's own, by psboot-asahi-sysext.service. One that is newer (its package's, in the layer) stays, and
+    # one that does not start is replaced.
+    update)
+        there=$(/var/lib/rpm-sysext/bin/rpm-sysext --version) || there=
+        here_is=$(sysext --version)
+        if [ "$there" = "$here_is" ] || [ "$(printf '%s\n' "$there" "$here_is" | sort -V | tail -n 1)" = "$there" ]; then
+            exit
+        fi
+        echo "${there:-rpm-sysext that does not start}: now the bundle's $here_is"
+        sysext self-install
+        ;;
 esac
