@@ -296,12 +296,17 @@ fn send(dir: &Path, from_data_dir: bool, make: impl FnOnce(&[u8]) -> Result<Hand
     if said.rest && !said.silent {
         return Ok(());
     }
-    let how = match said.silent {
-        true => format!("still runs, silent for {} minutes", LOADER_WAIT.as_secs() / 60),
-        false => "ended without rest mode".into(),
+    let (how, then) = match said.silent {
+        true => {
+            let how = format!("still runs, silent for {} minutes", LOADER_WAIT.as_secs() / 60);
+            (how, "; restart the PS5 before another start")
+        }
+        false => ("ended without rest mode".into(), ""),
     };
     let last = if said.last.is_empty() { "nothing".to_string() } else { format!("\"{}\"", said.last) };
-    Err(format!("ps5-linux-loader {how}, its last line {last}; the M.2 SSD stays unmounted until the PS5 restarts"))
+    Err(format!(
+        "ps5-linux-loader {how}, its last line {last}; the M.2 SSD stays unmounted until the PS5 restarts{then}"
+    ))
 }
 
 #[cfg(test)]
