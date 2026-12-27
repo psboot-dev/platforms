@@ -27,6 +27,7 @@ All are built from the psboot commit in `psboot.rev` (`<commit> sha256:<hex>`, t
 | `ps5-packages` | the PS5's kernel as packages of the distributions |
 | `asahi` | the Macs' installer repository, which is their directory of the site, and kernel bundles |
 | `asahi-stock` | stock images on the Macs' bundles in QEMU |
+| `asahi-aurora` | the same with Aurora Silicon's kernel, an experiment |
 | `bundle` | a kernel bundle under a bootc install and eight distributions in QEMU |
 | `install` | the installers' runtime and partitioning tool, and installs through them |
 | `install-bump` | weekly, a pull request for the installers' pins, after an install of every image psboot's menu names |
