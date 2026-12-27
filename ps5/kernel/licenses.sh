@@ -1,11 +1,11 @@
 #!/bin/sh
 # Usage: [OGC=1] kernel/licenses.sh <config>
 # LICENSES' lines for the kernel kernel/build.sh compiles with <config> (and OGC): each part's licence and source.
-# COMMIT=<commit>: this repository's, where git does not say.
+# COMMIT=<commit>: this repository's, where git does not say; GITHUB_REPOSITORY=<owner>/<name>: this repository.
 set -eu
 CONFIG="$(basename "$1")"
 cd "$(dirname "$0")"
-self="https://github.com/psboot-dev/platforms/tree/${COMMIT:-$(git rev-parse HEAD 2>/dev/null || echo main)}/ps5/kernel"
+self="https://github.com/${GITHUB_REPOSITORY:-psboot-dev/platforms}/tree/${COMMIT:-$(git rev-parse HEAD 2>/dev/null || echo main)}/ps5/kernel"
 rev() { awk -v n="$2" '{ print $n; exit }' "$1"; }
 if [ -n "${OGC:-}" ]; then
     tree="$(rev ogc/ogc.rev 1): GPL-2.0-only; https://github.com/OpenGamingCollective/linux/tree/$(rev ogc/ogc.rev 2)"

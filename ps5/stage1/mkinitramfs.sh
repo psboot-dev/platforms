@@ -190,7 +190,7 @@ took /bin/busybox.static
 {
     echo "What psboot-ps5's psboot.efi, ps5-install, psboot-ps5 and psbootctl hold, the licence of each and where its source is."
     echo
-    echo "psboot-ps5: Apache-2.0; https://github.com/psboot-dev/platforms/tree/${COMMIT:-main}/ps5"
+    echo "psboot-ps5: Apache-2.0; https://github.com/${GITHUB_REPOSITORY:-psboot-dev/platforms}/tree/${COMMIT:-main}/ps5"
     sh /src/kernel/licenses.sh psboot.config
     # Alpine says custom of the firmware, whose texts are in licenses/.
     sort -u "$TAKEN" | sh /src/stage1/packages.sh |

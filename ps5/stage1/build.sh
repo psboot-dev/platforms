@@ -123,7 +123,7 @@ else
         cp "$SHIM/uboot-shim" "$shim/"
     fi
 fi
-args+=(-v "$SHIM:/shim:ro")
+args+=(-v "$SHIM:/shim:ro" -e "GITHUB_REPOSITORY=${GITHUB_REPOSITORY:-}")
 # The build in psboot's version, for its menu and psboot.efi's .psbver: this repository's, <commit's UTC time,
 # YYYYMMDDhhmm>g<commit>, as psboot's own builds have psboot's. A shallow checkout has no commit count.
 if build="$(TZ=UTC git -C "$ROOT" log -1 --date=format-local:%Y%m%d%H%M --abbrev=7 --format=%cdg%h 2>/dev/null)"; then
