@@ -41,9 +41,9 @@ check(ok.status === 200 && sent.length === 1 && sent[0].url === "https://registr
 await ask("/quay.io/v2/a/tags/list?n=10&last=x");
 check(sent[0].url === "https://quay.io/v2/a/tags/list?n=10&last=x", "a tag list's query is forwarded");
 
-answer = () => new Response("x", { headers: { "content-type": "t", "content-length": "1", "set-cookie": "s", etag: "e", "docker-content-digest": "d" } });
+answer = () => new Response("x", { headers: { "content-type": "t", "content-length": "1", "set-cookie": "s", etag: "e", "docker-content-digest": "d", "retry-after": "7" } });
 const h = (await ask("/ghcr.io/v2/a/blobs/sha256:1")).headers;
-check([...h.keys()].filter((k) => !k.startsWith("access-control-") && k !== "vary").sort().join() === "content-length,content-type,docker-content-digest",
+check([...h.keys()].filter((k) => !k.startsWith("access-control-") && k !== "vary").sort().join() === "content-length,content-type,docker-content-digest,retry-after",
   "only PASSED of the registry's headers come back");
 answer = () => new Response("x", { headers: { "content-encoding": "gzip", "content-length": "99", "content-type": "t" } });
 check(!(await ask("/ghcr.io/v2/a/tags/list")).headers.has("content-length"), "no Content-Length for a body the fetch decoded");
