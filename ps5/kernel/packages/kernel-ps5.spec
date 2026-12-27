@@ -9,7 +9,7 @@ Version:        @V@
 Release:        @RELEASE@%{?dist}
 Summary:        Linux for the PS5
 License:        GPL-2.0-only AND LicenseRef-AMD-firmware
-URL:            https://github.com/psboot-dev/psboot-ps5
+URL:            https://github.com/psboot-dev/platforms
 Source0:        https://cdn.kernel.org/pub/linux/kernel/v@MAJOR@.x/linux-%{version}.tar.xz#/@ORIG@
 Patch0:         ps5.patch
 ExclusiveArch:  x86_64

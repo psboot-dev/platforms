@@ -1,0 +1,49 @@
+name: site
+
+# The Pages site, one a repository: the PS5's half at its top and the Mac's in asahi/, each as its platform's workflow
+# last pushed it from main (push-site.sh).
+
+on:
+  workflow_call:
+
+permissions: {}
+
+# One at a time, so that the last has both halves' newest.
+concurrency: site
+
+jobs:
+  deploy:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      packages: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Both halves
+        id: halves
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-site"
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tags="$(sudo skopeo list-tags --retry-times 3 "docker://$i" | jq -r '.Tags[]')"
+          for p in ps5 asahi; do
+            grep -qx "$p" <<<"$tags" || { echo "::notice::no $i:$p yet: nothing is deployed"; exit 0; }
+            sudo podman artifact pull -q "$i:$p"
+            sudo podman artifact extract "$i:$p" "$RUNNER_TEMP/$p.tar"
+          done
+          mkdir -p site/asahi
+          tar -C site -xf "$RUNNER_TEMP/ps5.tar"
+          tar -C site/asahi -xf "$RUNNER_TEMP/asahi.tar"
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        if: steps.halves.outputs.deploy
+        with:
+          path: site/
+      - id: deploy
+        if: steps.halves.outputs.deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

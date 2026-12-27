@@ -3,7 +3,7 @@ name: tests
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md"]
+    paths-ignore: ["**.md", "asahi/**"]
   pull_request:
   workflow_dispatch:
 
@@ -15,8 +15,22 @@ concurrency:
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: ps5
+
 jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      paths: ps5/*|psboot.rev|.github/workflows/tests.yml
+
   crates:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -27,10 +41,10 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            target
-            shim/target
-          key: cargo-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'shim/Cargo.lock') }}
-          restore-keys: cargo-
+            ps5/target
+            ps5/shim/target
+          key: ps5-cargo-${{ hashFiles('ps5/rust-toolchain.toml', 'ps5/Cargo.lock', 'ps5/shim/Cargo.lock') }}
+          restore-keys: ps5-cargo-
       - name: The crates; the M.2 and USB drive installer on files and loop devices
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq e2fsprogs fdisk zstd dosfstools mtools >/dev/null
@@ -42,6 +56,8 @@ jobs:
         run: cargo test --locked --manifest-path shim/Cargo.toml
 
   payload:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -50,35 +66,35 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq zstd cpio dosfstools mtools fdisk e2fsprogs >/dev/null
           rustup toolchain install
-        working-directory: payload
+        working-directory: ps5/payload
       - name: The payload on the host, against a stand-in registry, then this repository's psboot-ps5 on ghcr.io
-        working-directory: payload
+        working-directory: ps5/payload
         run: |
           ./deps.sh
           boot="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5:latest"
           skopeo inspect --raw "docker://$boot" >/dev/null 2>&1 || boot=
           GHCR_BOOT="$boot" cargo test --locked --features test-hooks
 
-  changes:
+  m2-changes:
     uses: ./.github/workflows/changes.yml
     permissions:
       contents: read
       pull-requests: read
     with:
-      paths: kernel/*.rev|kernel/source.sh|kernel/patches/*|crates/ps5-install/*|crates/ps5-platform/*|tests/m2-test.sh|.github/workflows/tests.yml
+      paths: ps5/kernel/*.rev|ps5/kernel/source.sh|ps5/kernel/patches/*|ps5/crates/ps5-install/*|ps5/crates/ps5-platform/*|ps5/tests/m2-test.sh|.github/workflows/tests.yml
 
   # The kernel patch for a plain M.2 SSD, on ps5-install's tables.
   m2:
-    needs: changes
-    if: needs.changes.outputs.run == 'true'
+    needs: m2-changes
+    if: needs.m2-changes.outputs.run == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: work/m2-kernel
-          key: m2-kernel-${{ hashFiles('kernel/*.rev', 'kernel/source.sh', 'kernel/patches/*', 'tests/m2-test.sh') }}
+          path: ps5/work/m2-kernel
+          key: m2-kernel-${{ hashFiles('ps5/kernel/*.rev', 'ps5/kernel/source.sh', 'ps5/kernel/patches/*', 'ps5/tests/m2-test.sh') }}
       - name: The M.2 patch in QEMU
         run: |
           sudo apt-get update -qq
@@ -94,26 +110,23 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: The CI scripts psboot's repositories share are the ones .github/shared.sha256 names
+        working-directory: .
         run: sha256sum --strict -c .github/shared.sha256
-      - name: The three lock files and psboot.digest pin one psboot revision
+      - name: The three lock files are at psboot.rev, "<commit> <psboot's artifact's manifest digest>"
         run: |
           pin="$(stage1/psboot-rev.sh Cargo.lock shim/Cargo.lock payload/Cargo.lock 2>&1)" || { echo "::error::$pin"; exit 1; }
           echo "psboot $pin"
-          { read -r line; read -r digest more || true; } < psboot.digest
-          if [ "$(wc -l < psboot.digest)" != 2 ] || [ -n "$more" ] || ! [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::psboot.digest is not two lines: <url> <commit> as the lock files pin them, then sha256:<psboot's artifact's manifest digest>"
-            exit 1
-          fi
-          [ "$line" = "$pin" ] || { echo "::error::psboot.digest is for $line, the lock files pin $pin"; exit 1; }
+          [[ $(< ../psboot.rev) =~ ^${pin#* }\ sha256:[0-9a-f]{64}$ ]] || { echo "::error::psboot.rev is $(< ../psboot.rev)"; exit 1; }
 
   tests-ok:
     if: always()
-    needs: [crates, payload, changes, m2, pins]
+    needs: [changes, crates, payload, m2-changes, m2, pins]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+        working-directory: .
         run: |
           echo "$RESULTS"
           ! grep -qE 'failure|cancelled' <<<"$RESULTS"

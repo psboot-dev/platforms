@@ -4,7 +4,7 @@
 [Asahi Linux](https://asahilinux.org)'s installer at `installer.rev` (its version and sha256):
 
 ```sh
-curl -sSfL https://asahi.psboot.dev/install | sh
+curl -sSfL https://ps5.psboot.dev/asahi/install | sh
 ```
 
 It makes a new macOS boot volume with Asahi's m1n1 (stage 1) and a 1 GB FAT ESP beside it, which holds:
@@ -12,7 +12,7 @@ It makes a new macOS boot volume with Asahi's m1n1 (stage 1) and a 1 GB FAT ESP 
 - `m1n1/boot.bin`: Asahi's m1n1 at `m1n1.rev` (stage 2, as released), psboot's logo, the Macs' device trees
   from the Asahi kernel at `linux.rev` with `dts/fairydust.patch` ([Displays on USB-C](#displays-on-usb-c)), and
   Asahi's U-Boot at `u-boot.rev` with `u-boot.config`'s lines and `bootcmd.cmd`, its boot command.
-- `EFI/BOOT/BOOTAA64.EFI` and `psboot/plugins/`: psboot at `psboot.rev`, built here on the Asahi kernel at
+- `EFI/BOOT/BOOTAA64.EFI` and `psboot/plugins/`: psboot at `../psboot.rev`, built here on the Asahi kernel at
   `linux.rev` with psboot's kernel config, `kernel.config`'s options and the kernel patches in `patches/series`;
   each says why it is needed. Its initramfs has psboot's own installer, psboot-install, with `install.conf`, and
   psboot's logo, which psboot draws where m1n1 did, behind its log, from its start to the system it boots.
@@ -31,18 +31,16 @@ fetches a new bundle gets psboot with it, and `psboot-update.service` puts a new
 its plugins and `boot.bin` (the one before stays as `m1n1/boot.bin.old`); `sudo systemctl mask psboot-update` stops that.
 The settings at the end of the `boot.bin` it replaces (`display=`, `chosen.*=` and m1n1's others) go into the new one;
 a `boot.bin` with a newer m1n1, or whose parts are not all known, stays as it is.
-Without such a system, take **Update psboot** in Settings, in psboot's Advanced menu: with a network, it
-downloads the files that changed from [esp/](https://asahi.psboot.dev/esp/SHA256SUMS), checks them and writes them on
-the ESP it was started from. Or unzip [latest.zip](https://asahi.psboot.dev/latest.zip) over its ESP (the EFI
-partition the installer made for psboot, not another OS's) once it matches
-[SHA256SUMS](https://asahi.psboot.dev/SHA256SUMS), for example from Linux with the ESP mounted at `/mnt`:
+Without such a system, unzip [latest.zip](https://ps5.psboot.dev/asahi/latest.zip) over psboot's ESP (the EFI
+partition the installer made for it, not another OS's) once it matches
+[SHA256SUMS](https://ps5.psboot.dev/asahi/SHA256SUMS), for example from Linux with the ESP mounted at `/mnt`:
 
 ```sh
-curl -sSfL -O https://asahi.psboot.dev/latest.zip -O https://asahi.psboot.dev/SHA256SUMS
+curl -sSfL -O https://ps5.psboot.dev/asahi/latest.zip -O https://ps5.psboot.dev/asahi/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS && sudo unzip -o latest.zip -d /mnt
 ```
 
-When the Mac no longer gets to psboot after `psboot-update.service` put in a new `boot.bin` (the other two ways keep no
+When the Mac no longer gets to psboot after `psboot-update.service` put in a new `boot.bin` (unzipping keeps no
 old one), hold the power button, start macOS and put the one before it back, in Terminal. `diskutil list` shows psboot's
 ESP, the 1 GB EFI partition "EFI - PSBOO…", here `disk0s4`:
 
@@ -58,16 +56,16 @@ next newer psboot brings its own `boot.bin` again.
 EFI variables survive reboots in the ESP's `ubootefi.var`, as on the other machines psboot starts under U-Boot.
 
 A Linux with Asahi's `update-m1n1` can make `boot.bin` itself, from
-[update-m1n1/m1n1.bin](https://asahi.psboot.dev/update-m1n1/m1n1.bin) (m1n1 with psboot's logo) as `M1N1=`,
-[update-m1n1/u-boot-nodtb.bin](https://asahi.psboot.dev/update-m1n1/u-boot-nodtb.bin) as `U_BOOT=` and, as `DTBS=`,
-[update-m1n1/dtbs.bin](https://asahi.psboot.dev/update-m1n1/dtbs.bin), the device trees here, or its own kernel's; all are in
+[update-m1n1/m1n1.bin](https://ps5.psboot.dev/asahi/update-m1n1/m1n1.bin) (m1n1 with psboot's logo) as `M1N1=`,
+[update-m1n1/u-boot-nodtb.bin](https://ps5.psboot.dev/asahi/update-m1n1/u-boot-nodtb.bin) as `U_BOOT=` and, as `DTBS=`,
+[update-m1n1/dtbs.bin](https://ps5.psboot.dev/asahi/update-m1n1/dtbs.bin), the device trees here, or its own kernel's; all are in
 `SHA256SUMS`, and in the OCI artifact `ghcr.io/<owner>/psboot-asahi:<commit's first 12 digits>` (`latest` for main),
-with `psboot.efi` and its plugins, which images take for `psbootctl update`.
-[update-m1n1/LICENSES](https://asahi.psboot.dev/update-m1n1/LICENSES) names the licence and source of each of the three
+with `psboot.efi` and its plugins, for `psbootctl update`.
+[update-m1n1/LICENSES](https://ps5.psboot.dev/asahi/update-m1n1/LICENSES) names the licence and source of each of the three
 and has the licences' texts; the artifact has the release's `LICENSES`, which is `psboot/LICENSES` on the ESP. The
 sources of m1n1 (with its crates) and U-Boot as built, with what this repository adds to them, are beside the binaries
 in both places: `m1n1_<tag>-source.tar.xz` and `u-boot_<tag>-source.tar.xz`.
-A newer psboot from the kernel bundle, "Update psboot" and unzipping `latest.zip` put psboot's own `boot.bin` back until
+A newer psboot from the kernel bundle and unzipping `latest.zip` put psboot's own `boot.bin` back until
 `update-m1n1` runs again.
 
 ## macOS in the menu
@@ -112,7 +110,7 @@ An image without an Asahi kernel (fedora-bootc, a Fedora or EL image as it comes
 EL 10 image the CentOS Hyperscale SIG's (`psboot-asahi-platform-el10`), which is often some releases behind but built with
 EL's compiler, for the kernel modules a system builds. "Install from bootc" puts it there for such an image; a daily timer
 keeps it at the kernel-16k that `kernel-16k.rev` or `kernel-16k-el10.rev` names on main. Both take it only as
-`pages.yml` on main signed it (cosign, without a key). What is not the
+`asahi.yml` on main signed it (cosign, without a key). What is not the
 kernel's (the speakers' speakersafetyd and asahi-audio, the Touch Bar's tiny-dfr, the battery's charge limit, on EL Mesa
 with the GPU's driver) is packages the image does not have: the bundle names them, and where they come from, in
 `sysext-packages.d/50-psboot-asahi.toml` for [rpm-sysext](https://github.com/eseiker/rpm-sysext) (0.7.0 or later), which
@@ -126,37 +124,34 @@ it.
 
 `boot.bin`'s device trees have what Asahi's experimental
 [fairydust](https://github.com/AsahiLinux/linux/tree/fairydust) branch adds for DisplayPort on one USB-C port of the M1
-and M2 Macs. A display needs that branch's `tps6598x-core` in the system's kernel too. The kernel bundle (`fairydust/`)
-and the [`asahi` images](https://github.com/psboot-dev/images#apple-silicon) have it, off until `sudo systemctl enable
+and M2 Macs. A display needs that branch's `tps6598x-core` in the system's kernel too. The kernel bundle has it
+(`fairydust/`), off until `sudo systemctl enable
 --now asahi-fairydust`; without it the port has no display, as before. Tried on a MacBook Pro 14" (M2 Pro) only, where
 it is the front left port. `update-m1n1` keeps it with `update-m1n1/dtbs.bin` as its `DTBS=`; the kernels' own trees do
 not have it.
 
 ## Build
 
-`./build.sh <site>` writes what the installer reads (`installer_data.json`, `os/psboot-<time>.zip`, `install`),
-`latest.zip` (that ESP's files alone), `esp/` (the same, one by one, for "Update psboot") and `update-m1n1/`, with
-`SHA256SUMS` of them: m1n1 at `m1n1.rev`, the device trees and kernel at `linux.rev` (its own release, not tied to
-psboot's kernel version), Asahi's U-Boot at `u-boot.rev` and psboot at `psboot.rev`, whose version gets this
+`./build.sh <site> <esp>` writes what the installer reads (`installer_data.json`, `os/psboot-<time>.zip`, `install`),
+`latest.zip` (that ESP's files alone) and `update-m1n1/`, with `SHA256SUMS` of them, and into `<esp>` that ESP's files: m1n1 at `m1n1.rev`, the device trees and kernel at `linux.rev` (its own release, not tied to
+psboot's kernel version), Asahi's U-Boot at `u-boot.rev` and psboot at `../psboot.rev`, whose version gets this
 repository's commit after it (`<psboot's version>+<time>g<hash>`). It runs on arm64 Linux with
 psboot's build needs (see its `qemu-arm` job), musl-gcc (`musl-tools`) for psboot-install, Rust with
 `aarch64-unknown-none-softfloat` for m1n1, ImageMagick and zip; `KEPT=<dir>` keeps the kernel, hostap and U-Boot builds
-between runs. The `pages` workflow builds it on main and publishes it on GitHub Pages, and `update-m1n1/`'s files with
+between runs. The `asahi` workflow builds it on main and publishes it as the site's `asahi/`, and `update-m1n1/`'s files with
 psboot as on the ESP (`psboot.efi`, its plugins) as `psboot-asahi` on ghcr.io. `./bundle.sh <psboot-build>
-<psboot-install> <psbootctl> <site>/esp <out>` makes the kernel bundle from the copr's kernel-16k RPMs that `kernel-16k.rev` names by their
+<psboot-install> <psbootctl> <esp> <out>` makes the kernel bundle from the copr's kernel-16k RPMs that `kernel-16k.rev` names by their
 sha256 (podman, a Fedora container), with `fairydust/`'s module built for that kernel and `platform/run/`'s files in the
 system's `/run`, and that ESP's psboot, plugins and `boot.bin`; `PIN=kernel-16k-el10` the one for EL 10, in a CentOS Stream container. The workflow pushes them as
 `psboot-asahi-platform` and `psboot-asahi-platform-el10`, with `platform/hook`, the packages file once more as
 `sysext-packages.toml` and the rpm-sysext that `rpm-sysext.rev` names (Apache-2.0 or MIT). `tests/stock-boot.sh`
-(the `stock` workflow) installs a stock image with it and that layer, boots it in QEMU, and looks whether it updated
+(the `asahi-stock` workflow) installs a stock image with it and that layer, boots it in QEMU, and looks whether it updated
 psboot on the ESP. The `bump` workflow proposes the newest of each `*.rev` in its own pull request; one that changes what a Mac boots or installs is tried on a Mac before
-it is merged, as its text says. The `tests` workflow checks each `*.rev` against what it pins, and that
-`.github/bump-pr.sh`, `.github/changes.sh` and `.github/channel.sh`, which psboot's repositories share, are those
-`.github/shared.sha256` names.
+it is merged, as its text says. The `asahi` workflow checks each `*.rev` against what it pins.
 
 The bundles come in psboot's channels too
 ([Another kernel](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md)): `pre` has each commit of main,
-as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. The `pages` workflow run by hand on main with
+as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. The `asahi` workflow run by hand on main with
 a commit puts that one's bundles, as they were built, into `beta` or `latest`, signed as that.
 
 ## License

@@ -25,7 +25,7 @@ user="$(osc whois | cut -d: -f1)"
 osc meta prj "$PROJECT" -F - <<E2
 <project name="$PROJECT">
   <title>psboot: Linux for the PS5</title>
-  <description>https://github.com/psboot-dev/psboot-ps5, kernel/packages</description>
+  <description>https://github.com/psboot-dev/platforms, ps5/kernel/packages</description>
   <person userid="$user" role="maintainer"/>
   $repositories
 </project>

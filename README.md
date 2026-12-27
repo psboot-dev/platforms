@@ -1,0 +1,34 @@
+# platforms
+
+[psboot](https://github.com/psboot-dev/psboot) on the machines that need more than its own builds:
+
+- [`ps5/`](ps5/README.md): the PlayStation 5, installed by a payload, <https://ps5.psboot.dev>
+- [`asahi/`](asahi/README.md): Apple Silicon Macs, installed from macOS with Asahi Linux's installer,
+  <https://ps5.psboot.dev/asahi/>
+
+Both are built from the psboot commit in `psboot.rev` (`<commit> sha256:<hex>`, the digest of the manifest of
+`ghcr.io/<owner>/psboot:<commit>`), and give a system without a kernel for its machine psboot's
+[kernel bundle](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md).
+
+## CI
+
+| Workflow | |
+|---|---|
+| `ps5` | the PS5's boot files and kernel bundles |
+| `ps5-payload` | the PS5's payload and its half of the site, after `ps5` on main |
+| `ps5-packages` | the PS5's kernel as packages of the distributions |
+| `asahi` | the Macs' installer repository, which is their half of the site, and kernel bundles |
+| `asahi-stock` | stock images on the Macs' bundles in QEMU |
+| `tests` | the PS5's crates and payload, `psboot.rev` against the lock files |
+| `bump` | daily, a pull request for each pin that moved; psboot's moves both platforms |
+| `site` | the two halves (`ghcr.io/<owner>/psboot-site`) on GitHub Pages, called by the workflow that made one anew |
+
+A platform's workflows do nothing in a pull request that leaves its directory, `psboot.rev` and themselves as they are.
+The bundles are signed as `ps5.yml` and `asahi.yml` on main, and installed systems take no other: renaming one of these
+files or the repository means moving each system by hand.
+
+`.github/bump-pr.sh` and `.github/changes.sh` are psboot's too (`.github/shared.sha256`).
+
+## License
+
+Apache-2.0, `ps5/payload/` GPL-3.0-or-later; each README names the rest.

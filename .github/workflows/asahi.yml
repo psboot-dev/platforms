@@ -1,9 +1,12 @@
-name: pages
+name: asahi
+
+# The Mac's: the Asahi installer repository, which is the site's asahi/, psboot-asahi with what a Mac's boot.bin and
+# psboot are made of, and the kernel bundles psboot-asahi-platform and psboot-asahi-platform-el10.
 
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md"]
+    paths: ["asahi/**", psboot.rev, "web/**", .github/channel.sh, .github/push-site.sh, .github/signing-config.json, .github/workflows/asahi.yml, "!**.md"]
   pull_request:
   # With a commit, no build: its files and bundles go into the channel (the job channel).
   workflow_dispatch:
@@ -16,15 +19,89 @@ on:
         options: [beta, latest]
 
 concurrency:
-  group: pages-${{ github.event.pull_request.number || inputs.commit || github.ref }}
+  group: asahi-${{ github.event.pull_request.number || inputs.commit || github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: asahi
+
 jobs:
-  build:
+  changes:
     if: ${{ !inputs.commit }}
+    uses: ./.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      # As on.push.paths.
+      paths: asahi/*|psboot.rev|web/*|.github/channel.sh|.github/push-site.sh|.github/signing-config.json|.github/workflows/asahi.yml
+
+  # The *.rev pins, as build.sh, bundle.sh and install read them.
+  pins:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: linux.rev, u-boot.rev and m1n1.rev are "<tag> <commit>", the commit the tag names upstream
+        run: |
+          for p in linux u-boot m1n1; do
+            f="$p.rev" url="https://github.com/AsahiLinux/$p"
+            read -r tag commit rest < "$f"
+            if [ "$(wc -l < "$f")" != 1 ] || [ -n "$rest" ] || [ -z "$tag" ] || ! [[ $commit =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::$f is not one line: <tag> <commit>"
+              exit 1
+            fi
+            # On its own line: a failed ls-remote fails the step. The commit an annotated tag points at, as build.sh's
+            # clone checks.
+            refs="$(git ls-remote --tags "$url" "refs/tags/$tag" "refs/tags/$tag^{}")"
+            named="$(awk -v r="refs/tags/$tag" '$2 == r { c = $1 } $2 == r "^{}" { p = $1 } END { print (p ? p : c) }' <<<"$refs")"
+            [ "$named" = "$commit" ] || { echo "::error::$f: $url's $tag is ${named:-missing}, not $commit"; exit 1; }
+            echo "$p $tag $commit"
+          done
+      - name: kernel-16k.rev and kernel-16k-el10.rev name the five kernel-16k RPMs of one version by their sha256
+        run: |
+          for f in kernel-16k.rev kernel-16k-el10.rev; do
+            names="$(sed -n 's/^[0-9a-f]\{64\}  \(kernel-16k\(-core\|-modules\|-modules-core\|-modules-extra\|-devel\)-.*\.aarch64\.rpm\)$/\1/p' "$f")"
+            versions="$(sed 's/^kernel-16k\(-core\|-devel\|-modules-core\|-modules-extra\|-modules\)-\(.*\)\.aarch64\.rpm$/\2/' <<<"$names" | sort -u)"
+            if [ "$(wc -l < "$f")" != 5 ] || [ "$(sort -u <<<"$names" | wc -l)" != 5 ] || [ "$(wc -l <<<"$versions")" != 1 ]; then
+              echo "::error::$f is not sha256sum's five lines for kernel-16k-core, -devel, -modules, -modules-core and -modules-extra of one version"
+              exit 1
+            fi
+            echo "$f $versions"
+          done
+      - name: rpm-sysext.rev is "<tag> <sha256>" of a release's rpm-sysext-aarch64
+        run: |
+          read -r tag sha rest < rpm-sysext.rev
+          if [ "$(wc -l < rpm-sysext.rev)" != 1 ] || [ -n "$rest" ] || ! [[ $tag =~ ^v[0-9.]+$ && $sha =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::rpm-sysext.rev is not one line: <tag> <sha256>"
+            exit 1
+          fi
+          # bundle.sh checks the download against it.
+          sums="$(curl -sSfL --retry 3 "https://github.com/eseiker/rpm-sysext/releases/download/$tag/SHA256SUMS")"
+          grep -qx "$sha  rpm-sysext-aarch64" <<<"$sums" || { echo "::error::rpm-sysext $tag's is not $sha"; exit 1; }
+          echo "rpm-sysext $tag $sha"
+      - name: installer.rev is "<version> <sha256>" of an Asahi installer its CDN has
+        run: |
+          read -r v sha rest < installer.rev
+          if [ "$(wc -l < installer.rev)" != 1 ] || [ -n "$rest" ] || ! [[ $v =~ ^[A-Za-z0-9._-]+$ && $sha =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::installer.rev is not one line: <version> <sha256>"
+            exit 1
+          fi
+          # install checks the download against it.
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/installer.tar.gz" "https://cdn.asahilinux.org/installer/installer-$v.tar.gz"
+          [ "$(sha256sum < "$RUNNER_TEMP/installer.tar.gz" | cut -d' ' -f1)" = "$sha" ] ||
+            { echo "::error::installer-$v.tar.gz on the CDN is not $sha"; exit 1; }
+          echo "installer $v $sha"
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     permissions:
@@ -36,12 +113,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: psboot
-        run: echo "rev=$(cat psboot.rev)" >> "$GITHUB_OUTPUT"
+        run: echo "rev=$(cut -d' ' -f1 ../psboot.rev)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ github.repository_owner }}/psboot
           ref: ${{ steps.psboot.outputs.rev }}
-          path: psboot
+          path: asahi/psboot
       - id: pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Tools
@@ -57,22 +134,22 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: kept
         with:
-          path: kept
-          key: kept-${{ github.run_id }}
-          restore-keys: kept-
+          path: asahi/kept
+          key: asahi-kept-${{ github.run_id }}
+          restore-keys: asahi-kept-
       # Compiler output by its inputs, for the builds kept/ has to redo: a new patch recompiles only what it touches.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ccache
-          key: ccache-${{ github.run_id }}
-          restore-keys: ccache-
+          path: asahi/ccache
+          key: asahi-ccache-${{ github.run_id }}
+          restore-keys: asahi-ccache-
       - env:
           PSBOOT_SRC: psboot
-          REPO_BASE: ${{ steps.pages.outputs.base_url }}
+          REPO_BASE: ${{ steps.pages.outputs.base_url }}/asahi
         run: |
           export PATH=/usr/lib/ccache:$PATH CCACHE_DIR=$PWD/ccache CCACHE_BASEDIR=/tmp CCACHE_NOHASHDIR=1 CCACHE_MAXSIZE=2G
           ccache -z
-          KEPT=kept ./build.sh site
+          KEPT=kept ./build.sh site esp
           ccache -s
       # What a branch is tried on a Mac with (bump.yml's texts).
       - if: github.ref != 'refs/heads/main'
@@ -80,15 +157,15 @@ jobs:
         with:
           name: site
           path: |
-            site/latest.zip
-            site/install
+            asahi/site/latest.zip
+            asahi/site/install
       - name: The Asahi kernel bundles, with Fedora's kernel and with EL 10's
         run: |
           r=psboot/target/aarch64-unknown-linux-musl/release
           for p in kernel-16k:psboot-asahi-platform kernel-16k-el10:psboot-asahi-platform-el10; do
             sudo PIN="${p%:*}" PSBOOT_BUNDLE_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${p#*:}:latest" \
-              PSBOOT_BUNDLE_SIGNER="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/pages.yml@refs/heads/main" \
-              ./bundle.sh "$r/psboot-build" "$r/psboot-install" "$r/psbootctl" site/esp "${p#*:}"
+              PSBOOT_BUNDLE_SIGNER="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/asahi.yml@refs/heads/main" \
+              ./bundle.sh "$r/psboot-build" "$r/psboot-install" "$r/psbootctl" esp "${p#*:}"
           done
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: github.ref == 'refs/heads/main'
@@ -98,19 +175,19 @@ jobs:
         run: |
           s=SHA256SUMS.sigstore.json
           for b in psboot-asahi-platform psboot-asahi-platform-el10; do
-            cosign sign-blob --yes --signing-config .github/signing-config.json --bundle "$RUNNER_TEMP/$s" "$b/SHA256SUMS"
+            cosign sign-blob --yes --signing-config ../.github/signing-config.json --bundle "$RUNNER_TEMP/$s" "$b/SHA256SUMS"
             sudo install -m 0644 "$RUNNER_TEMP/$s" "$b/$s"
             psboot/target/aarch64-unknown-linux-musl/release/psboot-install signed "$b" \
               "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$b:latest" "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
           done
-      # What images, which pins a commit of this repository, takes: update-m1n1/'s files, the sources of m1n1 and
-      # U-Boot with them, and psboot as on the ESP (psboot.efi, the plugins) for the image's psbootctl update.
+      # What a system with an Asahi kernel of its own takes: update-m1n1/'s files, the sources of m1n1 and U-Boot with
+      # them, and psboot as on the ESP (psboot.efi, the plugins) for its psbootctl update.
       # psboot-asahi:<sha12>, latest on main.
       - name: Push
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         env:
           PR: ${{ github.event.number }}
-          # A pull request's run is of its merge, tagged with the commit images can pin: its head.
+          # A pull request's run is of its merge, tagged with its head.
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -128,10 +205,10 @@ jobs:
             sudo podman artifact rm "$1" >/dev/null 2>&1 || true
             sudo podman artifact pull -q "$1" >/dev/null
             sudo podman artifact extract "$1" "$d"
-            sudo "$GITHUB_WORKSPACE/psboot/target/aarch64-unknown-linux-musl/release/psboot-install" signed "$d" \
+            sudo "$PWD/psboot/target/aarch64-unknown-linux-musl/release/psboot-install" signed "$d" \
               "${1%:*}:latest" "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
           }
-          # push <image> <files>...: <image>:<sha12> once, whose digest images pins; the other tags name that digest.
+          # push <image> <files>...: <image>:<sha12> once; the other tags name its digest.
           # Main signs its bundles: one a branch pushed for the same commit is not signed, and gives way to main's.
           push() {
             local i="$1:${COMMIT::12}" s=SHA256SUMS.sigstore.json there digest
@@ -151,56 +228,50 @@ jobs:
           a="$RUNNER_TEMP/artifact"
           mkdir "$a"
           cp site/update-m1n1/*.bin site/update-m1n1/*-source.tar.xz "$a/"
-          cp site/esp/EFI/BOOT/BOOTAA64.EFI "$a/psboot.efi"
-          find site/esp/psboot -name '*.psb' -exec cp {} "$a/" \;
+          cp esp/EFI/BOOT/BOOTAA64.EFI "$a/psboot.efi"
+          find esp/psboot -name '*.psb' -exec cp {} "$a/" \;
           # The release's: what psboot.efi and the three above hold, their licences and sources, and the texts.
-          cp site/esp/psboot/LICENSES "$a/"
+          cp esp/psboot/LICENSES "$a/"
           cd "$a"
           push "$image" ./*
           # The kernel bundles, which psboot-install kernel takes (latest by default).
-          cd "$GITHUB_WORKSPACE/psboot-asahi-platform"
+          cd "$GITHUB_WORKSPACE/asahi/psboot-asahi-platform"
           push "$image-platform" *
-          cd "$GITHUB_WORKSPACE/psboot-asahi-platform-el10"
+          cd "$GITHUB_WORKSPACE/asahi/psboot-asahi-platform-el10"
           push "$image-platform-el10" *
       - id: key
-        run: echo "key=kept-$(cat kept/*.key | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        run: echo "key=asahi-kept-$(cat kept/*.key | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.ref == 'refs/heads/main' && steps.kept.outputs.cache-matched-key != steps.key.outputs.key
         with:
-          path: kept
+          path: asahi/kept
           key: ${{ steps.key.outputs.key }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.ref == 'refs/heads/main' && steps.kept.outputs.cache-matched-key != steps.key.outputs.key
         with:
-          path: ccache
-          key: ccache-${{ github.run_id }}
+          path: asahi/ccache
+          key: asahi-ccache-${{ github.run_id }}
       # An install that read the live installer_data.json before this deploy still downloads the package it named.
       - name: The live package
         if: github.ref == 'refs/heads/main'
         env:
-          REPO_BASE: ${{ steps.pages.outputs.base_url }}
+          REPO_BASE: ${{ steps.pages.outputs.base_url }}/asahi
         run: |
           old="$(curl -sSfL "$REPO_BASE/installer_data.json" | jq -r '.os_list[0].package')" || true
           [[ $old =~ ^psboot-[0-9]{12}\.zip$ && ! -e site/os/$old ]] || exit 0
           curl -sSfL -o "site/os/$old" "$REPO_BASE/os/$old"
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+      - name: The Mac's half of the site
         if: github.ref == 'refs/heads/main'
-        with:
-          path: site/
+        run: ../.github/push-site.sh site asahi
 
-  deploy:
+  site:
     needs: build
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-26.04-arm
+    uses: ./.github/workflows/site.yml
     permissions:
+      packages: read
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}installer_data.json
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   # A commit of main in a channel: main's own in pre, or the one a run by hand names.
   channel:
@@ -220,19 +291,32 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - name: The bundles, then what images takes
+      - name: The bundles, then psboot-asahi
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq podman skopeo >/dev/null
           commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" --jq .sha)"
           i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          psboot="$i/psboot:$(cut -c1-12 psboot.rev)"
+          psboot="$i/psboot@$(cut -d' ' -f2 ../psboot.rev)"
           sudo podman artifact pull -q "$psboot"
           sudo podman artifact extract --title psboot-install-aarch64 "$psboot" "$RUNNER_TEMP/psboot-install"
           sudo chmod 0755 "$RUNNER_TEMP/psboot-install"
           for b in psboot-asahi-platform psboot-asahi-platform-el10; do
-            .github/channel.sh "$RUNNER_TEMP/psboot-install" "$i/$b" "$commit" "$CHANNEL"
+            ../.github/channel.sh "$RUNNER_TEMP/psboot-install" "$i/$b" "$commit" "$CHANNEL"
           done
           sudo skopeo copy -q --retry-times 3 --preserve-digests "docker://$i/psboot-asahi:${commit::12}" \
             "docker://$i/psboot-asahi:$CHANNEL"
+
+  asahi-ok:
+    if: always()
+    needs: [changes, pins, build, site, channel]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        working-directory: .
+        run: |
+          echo "$RESULTS"
+          ! grep -qE 'failure|cancelled' <<<"$RESULTS"

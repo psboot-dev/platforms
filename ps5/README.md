@@ -12,9 +12,9 @@ platform kernel below.
 | `crates/ps5-install` | the installer: psboot's psboot-install (the runtime that makes every root, stage-1's `auto`, image stores and `store`) with the PS5's targets, the M.2 SSD's partitions and a USB drive's (a blank one's by its size), and its boot files |
 | `shim/` | the PS5's part of psboot's uboot-shim: display, EDID and modes; it draws psboot's boot logo and adds uboot-shim's BGRT, the word psboot |
 | `kernel/` | the PS5 kernel source (`source.sh`: Linux, ps5-linux-patches and ps5-linux-image at the `*.rev` pins, as the onboard Wi-Fi's driver is, with `kernel/patches` in the order of `patches/series`), which an image's own PS5 kernel can start from too; psboot's kernel is it with `kernel/psboot.config` |
-| `payload/` | the psboot payload: a web UI in the PS5 browser that installs and starts Linux with ps5-linux-loader (`loader.yml`: Pages, a ps5-payload-manager repository) |
+| `payload/` | the psboot payload: a web UI in the PS5 browser that installs and starts Linux with ps5-linux-loader (`ps5-payload.yml`: Pages, a ps5-payload-manager repository) |
 | `stage1/` | stage-1: `build.sh`, and the kernel modules it loads (`modules`, `modules.bt`, `modules.net`, `modules.partition`, `modules.installer`) |
-| `rootfs/` | the units and udev rules an OS image needs for stage-1, `psboot-ps5` and `ps5-install`, in `rootfs.tar` |
+| `rootfs/` | the units and udev rules an OS image needs for stage-1, `psboot-ps5` and `ps5-install`; the bundle has those it can use |
 | `kernel/packages/` | the platform kernels as packages of Debian, Ubuntu, Arch, Fedora and EL (Packages, below) |
 | `platform/` | what the platform kernel's bundle gives an OS: kernel arguments (`cmdline`) and files for `/run` |
 | `tests/` | CI's tests of the built images: stage-1 with a stub kexec, what the installer carries, and a stock image on the platform kernel's bundle |
@@ -26,18 +26,15 @@ sudo kernel/build.sh work/kmod
 sudo stage1/build.sh out/initrd.img work/kmod/lib/modules/<version>   # or none
 ```
 
-CI (`boot.yml`) publishes them as `ghcr.io/<owner>/psboot-ps5` (`latest`, `pre`, the commit, `pr-<n>` with its head commit;
+CI (`ps5.yml`) publishes them as `ghcr.io/<owner>/psboot-ps5` (`latest`, `pre`, the commit, `pr-<n>` with its head commit;
 a pull request writes neither `latest` nor the tag of a commit on `main`, nor the kernel `main` reuses):
 `bzImage`, `initrd.img` (psboot's kernel and stage-1, as the upstream PS5 loader starts them), `install.img` (the
 installer after stage-1), `uboot-shim`, `psboot.efi` (a UKI of both), `psboot-ps5`, `ps5-install`, `psbootctl`,
-`ps5-modprobe.conf` (the module options the PS5 needs, as stage-1 loads them), `rootfs.tar`, `psboot.tar` and
-`LICENSES`.
-Under `test-<tag>` there: `ps5-install` built with `test-hooks` and `psboot-ps5-tests`, for install tests elsewhere.
+`ps5-modprobe.conf` (the module options the PS5 needs, as stage-1 loads them) and `LICENSES`.
 
-An image unpacks `rootfs.tar`, the PS5's, at its `/`: `psboot.efi` and `uboot-shim` in `/usr/lib/psboot/`,
-`psboot-ps5` in `/usr/libexec/ps5/`, `ps5-install` in `/usr/bin/` and `rootfs/`. psboot's own part, `psbootctl` and
-its units, comes from psboot's package where the image's distribution has one, else from `psboot.tar`: `psbootctl` in
-`/usr/bin/` and the units (`psboot-rootfs.tar` of `ghcr.io/<owner>/psboot`), at the psboot commit the lock files pin. The installer writes the boot files from there, and
+An image with a PS5 kernel of its own has `psboot.efi` and `uboot-shim` in `/usr/lib/psboot/`, `psboot-ps5` in
+`/usr/libexec/ps5/`, `ps5-install` in `/usr/bin/`, `rootfs/` and, from psboot's package, `psbootctl` and its units. The
+installer writes the boot files from there, and
 psboot-update.service, which takes `/usr/lib/psboot/psboot.efi`, puts a newer one on the ESP of the OS's disk (a USB
 drive's FAT) at every boot, never an older one, as systemd-boot-update.service does (`sudo systemctl mask psboot-update`
 stops that). A warm reboot (`psboot-ps5 load`)
@@ -77,12 +74,12 @@ drive's before the M.2 SSD's, for both.
 
 Beside `initrd.img`: `psboot-ps5`, `psboot-build`, `psbootctl`, `ps5-modprobe.conf`, `uboot-shim`, `LICENSES` and,
 with modules, `psboot.efi`. With the installer too:
-`stage1/build.sh out/initrd.img out/install.img <modules>`, and `ps5-install` and, with modules, `rootfs.tar` and `psboot.tar` beside them.
-psboot-build, psboot-stub, `psbootctl`, the https plugin's program, the live /init, the files plugin, `LICENSES` and
-`psboot-rootfs.tar` come from psboot's CI, `ghcr.io/<owner>/psboot:<commit>` for the commit the lock files pin
+`stage1/build.sh out/initrd.img out/install.img <modules>`, and `ps5-install` beside them.
+psboot-build, psboot-stub, `psbootctl`, the https plugin's program, the live /init, the files plugin and `LICENSES`
+come from psboot's CI, `ghcr.io/<owner>/psboot:<commit>` for the commit the lock files pin
 (`podman artifact pull`);
-`PSBOOT_BUILD=`, `PSBOOT_STUB=`, `PSBOOTCTL=`, `PSBOOT_HTTPS=`, `PSBOOT_LIVE=`, `PSBOOT_FILES_PSB=`,
-`PSBOOT_LICENSES=` and `PSBOOT_ROOTFS=<file>` take others, such as a local psboot's. `uboot-shim` is built
+`PSBOOT_BUILD=`, `PSBOOT_STUB=`, `PSBOOTCTL=`, `PSBOOT_HTTPS=`, `PSBOOT_LIVE=`, `PSBOOT_FILES_PSB=`
+and `PSBOOT_LICENSES=<file>` take others, such as a local psboot's. `uboot-shim` is built
 from psboot's source at that commit with `shim/`.
 
 The psboot-ps5 command's `display-debug` feature, off by default, adds the display register dump and traces:
@@ -145,7 +142,7 @@ psboot on every drive that starts the PS5, and each system on the SSD, has to ha
 on an SSD wiped later, or given whole to LUKS, LVM or a file system without a GPT, the next start shows PS5 OS's areas
 again and finds nothing of what was put there. An installer has to make a GPT.
 
-The bundle has the rest of what psboot-dev/images' PS5 images have: warm reboots and boot counting (`psboot-ps5`,
+The bundle has the rest of what the PS5 needs: warm reboots and boot counting (`psboot-ps5`,
 `ps5-install` and psbootctl, in `/run/psboot-kernel/bin`, with their units), psboot for the FAT or ESP, the original
 PS5's Wi-Fi firmware and the PS5's udev rules and arguments. The PS5 OS's Bluetooth pairings reach it in memory, not in
 /var: `psboot-ps5 import-pairings` adds them to BlueZ's before bluetoothd starts, once each time they change, and a warm
@@ -164,7 +161,7 @@ CI compiles the platform kernel (the PS5 kernel source with `kernel/os.config`) 
 Fedora's Cyan Skillfish firmware, and pushes its bundle (`kernel/bundle.sh`: `platform/cmdline`, the firmware
 uncompressed, `platform/run`, moal's options and `rootfs/`'s units, and `ps5-install` as the updater) beside
 psboot-ps5 as the artifact `ghcr.io/<owner>/psboot-ps5-platform` (`latest` from main, `pr-N`). Main's are signed
-(cosign, without a key), and an install or an update takes them only as `boot.yml` on main signed them. `ps5-install
+(cosign, without a key), and an install or an update takes them only as `ps5.yml` on main signed them. `ps5-install
 kernel [ROOT]` puts it in the /var of ROOT (a root, mounted) or of the running system; the installer does that for an image
 without a PS5 kernel. Its security module is SELinux: an image made for AppArmor (Debian, Ubuntu, openSUSE) runs
 without either unless its kernel arguments have `lsm=landlock,yama,integrity,apparmor`.
@@ -177,7 +174,7 @@ HDR with. A bundle is updated from the reference it came from, so a system stays
 
 The bundles come in psboot's channels too
 ([Another kernel](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md)): `pre` has each commit of main,
-as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. `boot.yml` run by hand on main with a commit
+as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. `ps5.yml` run by hand on main with a commit
 puts that one's bundles and boot files, as they were built, into `beta` or `latest`, signed as that.
 
 ## Packages
@@ -187,9 +184,9 @@ Debian 13, Ubuntu 26.04, Arch, Fedora and EL 10: the kernel, and headers to buil
 too. Each distribution compiles its own, and the kernel is named as that distribution's are, such as
 `7.3.3+deb13+9-ps5` or `7.3.3-9.ps5.fc45.x86_64`. Debian's and Ubuntu's have AppArmor on, the
 others SELinux. The sources are kernel.org's tarball and one patch, and the build needs no network. CI
-(`packages.yml`) pushes them to the branch `obs`, from which `home:psboot:ps5` on the Open Build
+(`ps5-packages.yml`) pushes them to the branch `obs`, from which `home:psboot:ps5` on the Open Build
 Service, made by `kernel/packages/obs/setup.sh`, builds them; with the secret `OBS_TOKEN` (`osc token --create
---operation runservice`) CI tells it of new ones. `boot.yml` makes
+--operation runservice`) CI tells it of new ones. `ps5.yml` makes
 a bundle of each distribution's (`kernel/obs.sh`): `latest-debian-13`, `latest-ubuntu-26.04`,
 `latest-arch`, `latest-fedora-45`, `latest-fedora-45-ogc` and `latest-el10` have the kernel that the headers package in that
 distribution's repository is for. No system gets one by itself yet: `sudo PSBOOT_KERNEL_BUNDLE=<reference>
@@ -307,11 +304,10 @@ Four ways to fill one, each storing the image as its tag is then, with the runti
 
 ## psboot's version
 
-`Cargo.lock`, `shim/Cargo.lock` and `payload/Cargo.lock` pin one psboot commit, and the tests refuse two. The `bump`
-workflow moves all three to psboot's `main` in a `psboot-bump` pull request, daily and when started by hand, once
-psboot's CI has published that commit's `ghcr.io/<owner>/psboot`, which stage-1's build takes, and with them the image
-the installer's test looks up (`tests/image`). It writes the digest that artifact's manifest has into `psboot.digest`
-(`<url> <commit>`, then `sha256:<hex>`), and stage-1's build takes no other.
+`Cargo.lock`, `shim/Cargo.lock` and `payload/Cargo.lock` pin the psboot commit in `../psboot.rev`, and the tests refuse
+another. The `bump` workflow moves them all to psboot's `main` in a `psboot-bump` pull request, daily and when started
+by hand, once psboot's CI has published that commit's `ghcr.io/<owner>/psboot`, which stage-1's build takes by the
+digest there, and with them the image the installer's test looks up (`tests/image`).
 
 `psboot.efi`'s version, by which `psbootctl update` takes only a newer one, is that psboot's with this repository's
 commit after it: `<psboot's version>+<time>g<hash>`.

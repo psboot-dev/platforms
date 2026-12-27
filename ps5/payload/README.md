@@ -15,7 +15,7 @@ Installs Linux on a USB drive or on the PS5's M.2 SSD, and starts it with psboot
   (`psboot.ps5.chained=1`).
 - Offline installs: "Download to the USB drive for an offline install" stores an image on another USB drive, which
   the installer takes instead of the network
-  ([Offline installs](https://github.com/psboot-dev/psboot-ps5#offline-installs)).
+  ([Offline installs](https://github.com/psboot-dev/platforms/blob/main/ps5/README.md#offline-installs)).
 - Settings are in `/data/psboot.conf`. A Wi-Fi password typed on the page stays in memory only.
 
 ## For developers
@@ -38,7 +38,7 @@ The page names psboot's own list of images (`crates/lib/psboot-images/src/known`
 `bluefin:lts`) is one of those; anything else is a reference, on ghcr.io unless it names a registry.
 
 The boot files are those `boot=` names (a tag of `ghcr.io/<owner>/psboot-ps5`, or a reference); with none, those the
-payload was built with (`PSBOOT_BOOT_FILES`, by their digest: `loader.yml` names what `latest` is at that time), checked
+payload was built with (`PSBOOT_BOOT_FILES`, by their digest: `ps5-payload.yml` names what `latest` is at that time), checked
 against that digest as they download. Those in `data_dir` stay: they only start the psboot on the M.2 SSD, which its
 Linux updates. With `boot_follow=1` the payload replaces them as it starts when they are not those any more (only
 without a USB drive with boot files), and the log and the page say from what to what. Files that can be too old to start

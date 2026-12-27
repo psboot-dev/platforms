@@ -1,29 +1,32 @@
 #!/bin/sh
-# Usage: ./build.sh <site>   the asahi-installer repository psboot installs from (and web/index.html, its page): installer_data.json,
+# Usage: ./build.sh <site> <esp>
+#                            <site>: the asahi-installer repository psboot installs from (and web/index.html, its page): installer_data.json,
 #                            os/psboot-<date>.zip (an ESP: m1n1/boot.bin, psboot.efi as EFI/BOOT/BOOTAA64.EFI) and install;
-#                            latest.zip, that ESP's files alone to update an installed one, and esp/, the same one by one with
-#                            their SHA256SUMS for psboot's own "Update psboot"; update-m1n1/m1n1.bin
+#                            latest.zip, that ESP's files alone to update an installed one; update-m1n1/m1n1.bin
 #                            (m1n1 with the logo), update-m1n1/u-boot-nodtb.bin and update-m1n1/dtbs.bin (the device
 #                            trees, one after the other), update-m1n1's M1N1=, U_BOOT= and DTBS=, and
 #                            update-m1n1/LICENSES, their licences, sources and the licences' texts, and beside it
 #                            m1n1_<tag>-source.tar.xz and u-boot_<tag>-source.tar.xz, the sources of these two;
-#                            SHA256SUMS of all these
+#                            SHA256SUMS of all these.
+#                            <esp>: the ESP's files one by one, for bundle.sh
 # KEPT=<dir>                 the Asahi kernel, hostap and Asahi's U-Boot builds kept there, each while its sources are the same
 # PSBOOT=<psboot-aarch64.zip> psboot's ESP files, built on the Asahi kernel, in place of building them here
-# PSBOOT_SRC=<dir>           a checkout of psboot at psboot.rev, in place of fetching it
-# REPO_BASE=<url>            where <site> is published (default https://asahi.psboot.dev)
+# PSBOOT_SRC=<dir>           a checkout of psboot at ../psboot.rev, in place of fetching it
+# REPO_BASE=<url>            where <site> is published (default https://ps5.psboot.dev/asahi)
 set -eu
 # Where the shell has it (dash 0.5.12, bash, busybox): a pipeline fails when any part of it does.
 (set -o pipefail) 2> /dev/null && set -o pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$1/os"
 site=$(realpath "$1")
+esp=$(realpath -m "$2")
 w=$(mktemp -d)
 trap 'rm -rf "$w"' EXIT
 KEPT=$(realpath -m "${KEPT:-$w/kept}")
 mkdir -p "$KEPT"
 owner=${GITHUB_REPOSITORY_OWNER:-psboot-dev}
-REPO_BASE=${REPO_BASE:-https://asahi.psboot.dev}
+repository=https://github.com/${GITHUB_REPOSITORY:-$owner/platforms}
+REPO_BASE=${REPO_BASE:-https://ps5.psboot.dev/asahi}
 # kept <dir> <files>...: whether <dir> was built from these files' contents; else it is removed for a new build.
 kept() {
     d=$1
@@ -58,7 +61,7 @@ unpack() {
     git -C "$w/$n" archive HEAD | tar -x -C "$t"
     cp "$@" "$t/psboot/"
 }
-# pack <name>: update-m1n1/<name>_<tag>-source.tar.xz of that. The same files are the same bytes: images compares them.
+# pack <name>: update-m1n1/<name>_<tag>-source.tar.xz of that. The same files are the same bytes.
 pack() {
     mkdir -p "$site/update-m1n1"
     rm -f "$site/update-m1n1/$1"_*-source.tar.xz
@@ -67,8 +70,8 @@ pack() {
         xz -T4 > "$site/update-m1n1/$1_$(tag "$1")-source.tar.xz"
 }
 
-# psboot at psboot.rev.
-rev=$(cat "$here/psboot.rev")
+# psboot at the repository's psboot.rev.
+rev=$(cut -d' ' -f1 "$here/../psboot.rev")
 if [ -n "${PSBOOT_SRC:-}" ]; then
     p=$(realpath "$PSBOOT_SRC")
 else
@@ -171,7 +174,7 @@ for text in 'GNU GENERAL PUBLIC LICENSE' 'Version 2, June 1991'; do
     grep -q "$text" "$w/m1n1/LICENSE" ||
         { echo "m1n1 $(tag m1n1): LICENSE is not the GPL version 2: the lines of LICENSES below are wrong" >&2 && exit 1; }
 done
-# Their sources stay in this commit's artifact (pages.yml), which a pull request's run names by its head.
+# Their sources stay in this commit's artifact (asahi.yml), which a pull request's run names by its head.
 c=$(jq -er '.pull_request.head.sha // empty' "${GITHUB_EVENT_PATH:-/dev/null}" 2>/dev/null || git -C "$here" rev-parse HEAD 2>/dev/null || echo latest)
 sources=ghcr.io/$(echo "$owner" | tr '[:upper:]' '[:lower:]')/psboot-asahi:$(echo "$c" | cut -c1-12)
 {
@@ -191,7 +194,7 @@ m1n1_text LICENSE > "$w/gpl.text"
 ) > "$w/boot.texts"
 {
     echo "What update-m1n1/'s files hold, the licence of each and where its source is. build.sh of"
-    echo "https://github.com/${GITHUB_REPOSITORY:-$owner/psboot-asahi}/tree/$(git -C "$here" rev-parse HEAD 2>/dev/null || echo main) makes them."
+    echo "$repository/tree/$(git -C "$here" rev-parse HEAD 2>/dev/null || echo main)/asahi makes them."
     echo
     cat "$w/boot.licenses" "$w/gpl.text" "$w/boot.texts"
 } > "$site/update-m1n1/LICENSES"
@@ -214,21 +217,19 @@ if [ -z "${PSBOOT:-}" ]; then
         bash "$p/build/hostap.sh" "$h"
         done_ "$h"
     }
-    # "Update psboot" takes the ESP's files from where this site is published; an install of an image without an
-    # Asahi kernel, the kernel bundle (bundle.sh) CI pushes from main.
+    # An install of an image without an Asahi kernel takes the kernel bundle (bundle.sh) CI pushes from main.
     {
-        echo "update=$REPO_BASE/esp"
         bundle=ghcr.io/$(echo "$owner" | tr '[:upper:]' '[:lower:]')/psboot-asahi-platform
         echo "kernel=$bundle:latest"
         # An EL's own kernel sets it, no Fedora's does: PIN=kernel-16k-el10's bundle.
         echo "variants=CONFIG_RHEL_DIFFERENCES $bundle-el10:latest"
-        # Who signs both there (pages.yml): an install takes no other.
-        echo "signer=https://github.com/$owner/psboot-asahi/.github/workflows/pages.yml@refs/heads/main"
+        # Who signs both there (asahi.yml): an install takes no other.
+        echo "signer=$repository/.github/workflows/asahi.yml@refs/heads/main"
         # bundle.sh's PSBOOT_BUNDLE_NATIVE: an install without the network knows an image with an Asahi kernel.
         echo "native=CONFIG_DRM_ASAHI"
     } > "$w/install.conf"
     # "Install from bootc" in free space and "Partition": psboot with its install feature, and in the initramfs
-    # psboot-install with install.conf, and https, by which "Update psboot" downloads. m1n1's logo is psboot's boot
+    # psboot-install with install.conf, and https, by which it downloads. m1n1's logo is psboot's boot
     # logo too, where m1n1 draws it: U-Boot gives none.
     (cd "$p" && PSBOOT_FEATURES=install sh build/install.sh aarch64)
     # LICENSES names this kernel and what boot.bin holds.
@@ -252,8 +253,8 @@ unzip -q "$PSBOOT" -d "$w/esp"
 rm -f "$w/esp/psboot/uboot-shim"
 
 name=psboot-$(date -u +%Y%m%d%H%M).zip
-# A second run into the same <site> starts these over: zip would add to an old archive, cp -r would nest esp/esp.
-rm -rf "$site/os"/psboot-*.zip "$site/latest.zip" "$site/esp"
+# A second run into the same <site> starts these over: zip would add to an old archive, cp -r would nest <esp>/esp.
+rm -rf "$site/os"/psboot-*.zip "$site/latest.zip" "$esp"
 mkdir "$w/pkg"
 cp "$here/artwork/psboot.icns" "$w/pkg/"
 mv "$w/esp" "$w/pkg/esp"
@@ -261,14 +262,11 @@ mv "$w/esp" "$w/pkg/esp"
 (cd "$w/pkg" && find esp psboot.icns | LC_ALL=C sort | zip -q -X "$site/os/$name" -@)
 # The same files to unzip over an installed ESP.
 (cd "$w/pkg/esp" && zip -q -X -r "$site/latest.zip" .)
-# And one by one with their own SHA256SUMS, for "Update psboot" in psboot's menu.
-cp -r "$w/pkg/esp" "$site/esp"
-(cd "$site/esp" && find . -type f -printf '%P\n' | LC_ALL=C sort | xargs -d '\n' sha256sum > "$w/esp.sums")
-mv "$w/esp.sums" "$site/esp/SHA256SUMS"
+cp -r "$w/pkg/esp" "$esp"
 (cd "$site" && sha256sum "os/$name" latest.zip update-m1n1/* > SHA256SUMS)
 sed "s/@PACKAGE@/$name/" "$here/installer_data.json" > "$site/installer_data.json"
-sed "s|@REPO_BASE@|$REPO_BASE|g" "$here/web/index.html" > "$site/index.html"
-cp "$here/web/psboot-log.woff2" "$site/"
+sed -e "s|@REPO_BASE@|$REPO_BASE|g" -e "s|@REPOSITORY@|$repository|g" "$here/web/index.html" > "$site/index.html"
+cp "$here/../web/psboot-log.woff2" "$site/"
 cp "$here/artwork/m1n1-256.png" "$site/logo.png"
 sed -e "s|@REPO_BASE@|$REPO_BASE|g" -e "s/@INSTALLER_VERSION@/$iv/" -e "s/@INSTALLER_SHA256@/$is/" "$here/install.sh" > "$site/install"
-echo "$site/os/$name: m1n1 $(tag m1n1), U-Boot $(tag u-boot), $(tag linux) (device trees, psboot's kernel), psboot $(cut -c1-7 "$here/psboot.rev")"
+echo "$site/os/$name: m1n1 $(tag m1n1), U-Boot $(tag u-boot), $(tag linux) (device trees, psboot's kernel), psboot $(echo "$rev" | cut -c1-7)"

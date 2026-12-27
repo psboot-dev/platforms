@@ -1,19 +1,23 @@
-name: stock
+name: asahi-stock
 
 # Stock bootc images on the kernel bundle, in QEMU: arm64 runners have no KVM, so emulated, 15 to 30 minutes each.
 
 on:
   pull_request:
-    paths: [bundle.sh, "kernel-16k*.rev", psboot.rev, rpm-sysext.rev, "fairydust/**", "platform/**", "tests/stock-boot*", .github/workflows/stock.yml]
+    paths: [psboot.rev, asahi/bundle.sh, "asahi/kernel-16k*.rev", asahi/rpm-sysext.rev, "asahi/fairydust/**", "asahi/platform/**", "asahi/tests/stock-boot*", .github/workflows/asahi-stock.yml]
   workflow_dispatch:
 
 concurrency:
-  group: stock-${{ github.event.pull_request.number || github.run_id }}
+  group: asahi-stock-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
   contents: read
   packages: read
+
+defaults:
+  run:
+    working-directory: asahi
 
 jobs:
   boot:
@@ -43,7 +47,7 @@ jobs:
         run: |
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
-          p="$i/psboot:$(cut -c1-12 psboot.rev)"
+          p="$i/psboot@$(cut -d' ' -f2 ../psboot.rev)"
           sudo podman artifact pull -q "$p"
           mkdir psboot
           sudo podman artifact extract "$p" psboot
@@ -56,7 +60,7 @@ jobs:
           sudo chmod -R a+rX m1n1
           { cat m1n1/m1n1.bin m1n1/dtbs.bin; gzip -9n < m1n1/u-boot-nodtb.bin; } > boot.bin
           { cat m1n1/m1n1.bin m1n1/dtbs.bin; gzip -1n < m1n1/u-boot-nodtb.bin; } > former.bin
-          # As build.sh's esp/.
+          # As build.sh's <esp>.
           mkdir -p esp/EFI/BOOT esp/psboot esp/m1n1
           cp psboot/psboot-aarch64.efi esp/EFI/BOOT/BOOTAA64.EFI
           cp psboot/LICENSES esp/psboot/

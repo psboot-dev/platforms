@@ -21,7 +21,7 @@ pub fn runtime() -> String {
     test_hook("PSBOOT_RUNTIME").unwrap_or_else(|| psboot_images::pins::runtime().into())
 }
 
-/// The boot files by their digest, those CI tested with this payload (loader.yml's PSBOOT_BOOT_FILES); a build without
+/// The boot files by their digest, those CI tested with this payload (ps5-payload.yml's PSBOOT_BOOT_FILES); a build without
 /// them has PSBOOT_BOOT_TAG. PSBOOT_BOOT_FILES (tests).
 pub fn boot_files() -> Option<String> {
     test_hook("PSBOOT_BOOT_FILES").or(option_env!("PSBOOT_BOOT_FILES").map(String::from)).filter(|r| !r.is_empty())

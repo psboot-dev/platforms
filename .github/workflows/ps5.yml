@@ -1,17 +1,15 @@
-name: boot
+name: ps5
 
 # psboot's PS5 kernel (psboot-ps5-kernel, built when kernel/ changes), the platform kernels (psboot-ps5-os-kernel)
 # and their bundles (psboot-ps5-platform:<tag> and :<tag>-ogc, and :<tag>-<distribution> with that one's own build of
 # the kernel), and psboot-ps5: the boot files a payload puts
 # on the PS5 (bzImage, initrd.img, install.img, uboot-shim, psboot.efi) with psboot-ps5, ps5-install, psbootctl, the
-# PS5's module options (ps5-modprobe.conf), what an OS image takes from here (rootfs.tar, and psboot.tar where it does
-# not install psboot's package) and LICENSES. Under the tag
-# test-<tag>: what install tests elsewhere run (ps5-install with test-hooks, psboot-ps5's unit tests).
+# PS5's module options (ps5-modprobe.conf) and LICENSES.
 
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md"]
+    paths: ["ps5/**", psboot.rev, .github/push-boot.sh, .github/channel.sh, .github/signing-config.json, .github/workflows/ps5.yml, "!**.md"]
   pull_request:
   # With a commit, no build: its boot files and bundles go into the channel (the job channel).
   workflow_dispatch:
@@ -29,13 +27,28 @@ permissions:
 # A cancelled check is a red X on its commit, so main's runs queue. GitHub keeps one waiting run a group: a third push
 # cancels the second's, whose commit then has no artifact.
 concurrency:
-  group: boot-${{ github.event.pull_request.number || inputs.commit || github.ref_name }}
+  group: ps5-${{ github.event.pull_request.number || inputs.commit || github.ref_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    working-directory: ps5
+
 jobs:
+  changes:
+    if: ${{ !inputs.commit }}
+    uses: ./.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      # As on.push.paths.
+      paths: ps5/*|psboot.rev|.github/push-boot.sh|.github/channel.sh|.github/signing-config.json|.github/workflows/ps5.yml
+
   # Tagged by what it is compiled from (kernel/key.sh): a change elsewhere reuses the kernel built for it.
   kernel:
-    if: ${{ !inputs.commit }}
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     permissions:
@@ -77,9 +90,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: steps.key.outputs.have != 'true'
         with:
-          path: work/kernel/ccache
-          key: ccache-${{ hashFiles('kernel/**') }}
-          restore-keys: ccache-
+          path: ps5/work/kernel/ccache
+          key: ps5-ccache-${{ hashFiles('ps5/kernel/**') }}
+          restore-keys: ps5-ccache-
       - name: Build
         if: steps.key.outputs.have != 'true'
         env:
@@ -96,7 +109,8 @@ jobs:
   # psboot-ps5-os-kernel, tagged by what it is compiled from. The boot job makes their bundles.
   platform:
     name: platform (${{ matrix.kernel }})
-    if: ${{ !inputs.commit }}
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -148,11 +162,11 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: steps.key.outputs.have != 'true'
         with:
-          path: work/os-kernel/ccache
-          key: os-ccache-${{ matrix.kernel }}-${{ hashFiles('kernel/**') }}
+          path: ps5/work/os-kernel/ccache
+          key: ps5-os-ccache-${{ matrix.kernel }}-${{ hashFiles('ps5/kernel/**') }}
           restore-keys: |
-            os-ccache-${{ matrix.kernel }}-
-            os-ccache-
+            ps5-os-ccache-${{ matrix.kernel }}-
+            ps5-os-ccache-
       - name: Build
         if: steps.key.outputs.have != 'true'
         env:
@@ -186,9 +200,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: work/stage1-cache
-          key: stage1-${{ hashFiles('Cargo.lock', 'shim/**', 'rust-toolchain.toml', 'stage1/build.sh') }}
-          restore-keys: stage1-
+          path: ps5/work/stage1-cache
+          key: ps5-stage1-${{ hashFiles('ps5/Cargo.lock', 'ps5/shim/**', 'ps5/rust-toolchain.toml', 'ps5/stage1/build.sh') }}
+          restore-keys: ps5-stage1-
       - name: Build
         env:
           KERNEL: ${{ needs.kernel.outputs.ref }}
@@ -214,7 +228,7 @@ jobs:
             sudo cp -a "$(sudo podman image mount "$1")/lib" "work/$2/"
             sudo env PSBOOT_BUILD=out/psboot-build \
               PSBOOT_BUNDLE_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:$3" \
-              PSBOOT_BUNDLE_SIGNER="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/boot.yml@refs/heads/main" \
+              PSBOOT_BUNDLE_SIGNER="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/ps5.yml@refs/heads/main" \
               bash kernel/bundle.sh "work/$2/lib/modules" "out/$2" "work/$2/lib/firmware" out
           }
           bundle "$PLAIN" platform latest
@@ -230,7 +244,7 @@ jobs:
           s=SHA256SUMS.sigstore.json
           # out/platform is latest, out/platform-<kind> latest-<kind>.
           for d in out/platform*; do
-            cosign sign-blob --yes --signing-config .github/signing-config.json --bundle "$RUNNER_TEMP/$s" "$d/SHA256SUMS"
+            cosign sign-blob --yes --signing-config ../.github/signing-config.json --bundle "$RUNNER_TEMP/$s" "$d/SHA256SUMS"
             sudo install -m 0644 "$RUNNER_TEMP/$s" "$d/$s"
             out/ps5-install signed "$d" "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest${d#out/platform}" \
               "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
@@ -239,20 +253,14 @@ jobs:
         with:
           name: stock
           path: |
-            out/psboot.efi
-            out/uboot-shim
-            out/psboot-ps5
-            out/psbootctl
-            out/ps5-install
-            out/psboot-build
-            out/LICENSES
+            ps5/out/psboot.efi
+            ps5/out/uboot-shim
+            ps5/out/psboot-ps5
+            ps5/out/psbootctl
+            ps5/out/ps5-install
+            ps5/out/psboot-build
+            ps5/out/LICENSES
           retention-days: 1
-      - name: psboot-ps5's unit tests, for the test tag
-        run: |
-          rustup toolchain install
-          tests="$(cargo test --quiet --locked -p psboot-ps5 --no-run --message-format=json |
-            jq -r 'select(.profile.test and .executable != null and .target.name == "psboot-ps5") | .executable')"
-          sudo install -m 0755 "$tests" out/test/psboot-ps5-tests
       # Before the tests: a pull request's payload takes pr-<n>. main's are pushed once every test has passed.
       - name: The artifacts, unless they are main's
         id: push
@@ -275,14 +283,14 @@ jobs:
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           for t in $tags; do
-            sudo .github/push-boot.sh out "$image" "$t"
+            sudo ../.github/push-boot.sh out "$image" "$t"
             echo "bundle=$image-platform:$t" >> "$GITHUB_OUTPUT"
           done
       - name: Stage-1 with a stub kexec
         run: sudo bash tests/stage1-test.sh out/initrd.img out/test/psboot-ps5
       - name: What the installer carries runs
         env:
-          # main's own bundle is pushed after this: the one before it.
+          # main's own bundle is pushed after this.
           BUNDLE: ${{ steps.push.outputs.bundle }}
         run: |
           sudo bash tests/installer-test.sh out/install.img out/test/ps5-install "$(cat tests/image)" \
@@ -294,7 +302,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           name: main
-          path: out
+          path: ps5/out
           compression-level: 0
           retention-days: 1
 
@@ -333,7 +341,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: stock
-          path: out
+          path: ps5/out
       - name: The bundle
         env:
           PLATFORM: ${{ needs.platform.outputs.plain }}
@@ -348,7 +356,7 @@ jobs:
           chmod 0755 out/psboot-build out/psboot-ps5 out/psbootctl out/ps5-install
           sudo env PSBOOT_BUILD=out/psboot-build \
             PSBOOT_BUNDLE_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest-$TAG" \
-            PSBOOT_BUNDLE_SIGNER="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/boot.yml@refs/heads/main" \
+            PSBOOT_BUNDLE_SIGNER="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/ps5.yml@refs/heads/main" \
             bash kernel/bundle.sh work/lib/modules bundle "$(sudo podman image mount "$PLATFORM")/lib/firmware" out
           ls -l bundle
           grep -H . bundle/release
@@ -359,7 +367,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           s=SHA256SUMS.sigstore.json
-          cosign sign-blob --yes --signing-config .github/signing-config.json --bundle "$RUNNER_TEMP/$s" bundle/SHA256SUMS
+          cosign sign-blob --yes --signing-config ../.github/signing-config.json --bundle "$RUNNER_TEMP/$s" bundle/SHA256SUMS
           sudo install -m 0644 "$RUNNER_TEMP/$s" "bundle/$s"
           out/ps5-install signed bundle "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest-$TAG" \
             "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
@@ -384,7 +392,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: stock
-          path: out
+          path: ps5/out
       - name: Stock fedora-bootc in QEMU
         run: |
           sudo apt-get update -qq
@@ -407,15 +415,20 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: main
-          path: out
+          path: ps5/out
       - name: Push main's artifacts
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           for t in "${GITHUB_SHA::12}" latest; do
-            sudo .github/push-boot.sh out "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5" "$t"
+            sudo ../.github/push-boot.sh out "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5" "$t"
           done
+      - name: latest as a PS5 takes it, by the signer in ps5-install
+        run: |
+          mkdir psboot
+          chmod 0755 out/ps5-install
+          sudo out/ps5-install kernel --to psboot
 
   # A commit of main in a channel: main's own in pre, once published, or the one a run by hand names.
   channel:
@@ -440,21 +453,22 @@ jobs:
           commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" --jq .sha)"
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5"
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          psboot="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot@$(tail -n 1 psboot.digest)"
+          psboot="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot@$(cut -d' ' -f2 ../psboot.rev)"
           sudo podman artifact pull -q "$psboot"
           sudo podman artifact extract --title psboot-install-x86_64 "$psboot" "$RUNNER_TEMP/psboot-install"
           sudo chmod 0755 "$RUNNER_TEMP/psboot-install"
-          .github/channel.sh "$RUNNER_TEMP/psboot-install" "$image-platform" "$commit" "$CHANNEL"
+          ../.github/channel.sh "$RUNNER_TEMP/psboot-install" "$image-platform" "$commit" "$CHANNEL"
           sudo skopeo copy -q --retry-times 3 --preserve-digests "docker://$image:${commit::12}" "docker://$image:$CHANNEL"
 
   boot-ok:
     if: always()
-    needs: [kernel, platform, boot, stock, publish, channel]
+    needs: [changes, kernel, platform, boot, stock, publish, channel]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+        working-directory: .
         run: |
           echo "$RESULTS"
           ! grep -qE 'failure|cancelled' <<<"$RESULTS"

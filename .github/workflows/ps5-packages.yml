@@ -1,21 +1,21 @@
-name: packages
+name: ps5-packages
 
-# The platform kernels as packages of the distributions (kernel/packages). main's sources go to the branch obs, which
-# the Open Build Service builds. Here each distribution's own container builds them, only when kernel/packages changes.
+# The platform kernels as packages of the distributions (ps5/kernel/packages). main's sources go to the branch obs, which
+# the Open Build Service builds. Here each distribution's own container builds them, only when ps5/kernel/packages changes.
 
 on:
   push:
     branches: [main]
-    paths: ["kernel/**", .github/workflows/packages.yml]
+    paths: ["ps5/kernel/**", .github/workflows/ps5-packages.yml]
   pull_request:
-    paths: ["kernel/packages/**", "tests/packages-test.sh", "tests/dkms/**", .github/workflows/packages.yml]
+    paths: ["ps5/kernel/packages/**", ps5/tests/packages-test.sh, "ps5/tests/dkms/**", .github/workflows/ps5-packages.yml]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: packages-${{ github.event.pull_request.number || github.ref_name }}
+  group: ps5-packages-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
       - name: The source packages
         env:
           OGC: ${{ matrix.ogc }}
-        run: kernel/packages/source.sh "out/${{ matrix.kernel }}"
+        run: ps5/kernel/packages/source.sh "out/${{ matrix.kernel }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.kernel }}
@@ -79,9 +79,9 @@ jobs:
           df -h .
           # --privileged: the build's unshare -n.
           sudo podman run --rm --privileged -v "$PWD:/w" "$IMAGE" \
-            bash /w/tests/packages-test.sh build /w/source "$REPOSITORY" /w/out
+            bash /w/ps5/tests/packages-test.sh build /w/source "$REPOSITORY" /w/out
       - name: DKMS with them, in a clean container
-        run: sudo podman run --rm -v "$PWD:/w:ro" "$IMAGE" bash /w/tests/packages-test.sh dkms /w/out
+        run: sudo podman run --rm -v "$PWD:/w:ro" "$IMAGE" bash /w/ps5/tests/packages-test.sh dkms /w/out
 
   # One commit, without the tarballs, which the service takes from kernel.org.
   obs:
@@ -110,7 +110,7 @@ jobs:
             echo "obs has it"
           else
             commit="$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit-tree -m "kernel/packages of ${GITHUB_SHA::12}" "$tree")"
+              commit-tree -m "ps5/kernel/packages of ${GITHUB_SHA::12}" "$tree")"
             git push -q -f origin "$commit:refs/heads/obs"
           fi
           # Also when obs has it: the service may not. It builds only what is new to it.

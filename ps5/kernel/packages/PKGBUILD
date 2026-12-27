@@ -1,11 +1,11 @@
-# Maintainer: psboot-ps5 <https://github.com/psboot-dev/psboot-ps5>
+# Maintainer: psboot <https://github.com/psboot-dev/platforms>
 pkgbase=@NAME@
 pkgname=("$pkgbase" "$pkgbase-headers")
 pkgver=@V@
 pkgrel=@N@
 pkgdesc='Linux for the PS5'
 arch=(x86_64)
-url=https://github.com/psboot-dev/psboot-ps5
+url=https://github.com/psboot-dev/platforms
 license=(GPL-2.0-only LicenseRef-AMD-firmware)
 makedepends=(bc bison cpio flex gettext kmod libelf openssl pahole perl python rsync tar xz zstd)
 options=(!strip !debug !buildflags !makeflags)

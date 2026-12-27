@@ -5,7 +5,7 @@
 set -eu
 CONFIG="$(basename "$1")"
 cd "$(dirname "$0")"
-self="https://github.com/psboot-dev/psboot-ps5/tree/${COMMIT:-$(git rev-parse HEAD 2>/dev/null || echo main)}/kernel"
+self="https://github.com/psboot-dev/platforms/tree/${COMMIT:-$(git rev-parse HEAD 2>/dev/null || echo main)}/ps5/kernel"
 rev() { awk -v n="$2" '{ print $n; exit }' "$1"; }
 if [ -n "${OGC:-}" ]; then
     tree="$(rev ogc/ogc.rev 1): GPL-2.0-only; https://github.com/OpenGamingCollective/linux/tree/$(rev ogc/ogc.rev 2)"

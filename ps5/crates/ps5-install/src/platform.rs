@@ -25,7 +25,7 @@ pub fn kernel_bundle() -> String {
 
 /// The workflow that signs it there: an install or an update takes no other. As the certificate names it.
 fn kernel_signer() -> String {
-    format!("{}/.github/workflows/boot.yml@refs/heads/main", env!("CARGO_PKG_REPOSITORY").trim_end_matches('/'))
+    format!("{}/.github/workflows/ps5.yml@refs/heads/main", env!("CARGO_PKG_REPOSITORY").trim_end_matches('/'))
 }
 
 /// The bundle of the platform kernel on OGC's, Bazzite's.
@@ -147,18 +147,18 @@ mod tests {
     #[test]
     fn the_bundle_is_the_repositorys_owners() {
         assert_eq!(
-            bundle_of("https://github.com/psboot-dev/psboot-ps5"),
+            bundle_of("https://github.com/psboot-dev/platforms"),
             "ghcr.io/psboot-dev/psboot-ps5-platform:latest"
         );
         assert_eq!(
             kernel_signer(),
-            "https://github.com/psboot-dev/psboot-ps5/.github/workflows/boot.yml@refs/heads/main"
+            "https://github.com/psboot-dev/platforms/.github/workflows/ps5.yml@refs/heads/main"
         );
         assert_eq!(ours(Some("ghcr.io/psboot-dev/psboot-ps5-platform:latest-ogc")), ogc_bundle());
         for named in [None, Some(""), Some("ghcr.io/psboot-dev/psboot-ps5-platform:pr-1-ogc")] {
             assert_eq!(ours(named), kernel_bundle());
         }
-        assert_eq!(bundle_of("https://github.com/Someone/psboot-ps5/"), "ghcr.io/someone/psboot-ps5-platform:latest");
+        assert_eq!(bundle_of("https://github.com/Someone/platforms/"), "ghcr.io/someone/psboot-ps5-platform:latest");
     }
 
     #[test]

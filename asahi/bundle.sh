@@ -4,7 +4,7 @@
 # Mac's own firmware) after it, and psboot-install as its updater. With psboot itself (psboot.efi, its plugins, boot.bin),
 # which the bundle's psbootctl puts on the ESP when it is newer.
 # Usage: ./bundle.sh <psboot-build> <psboot-install> <psbootctl> <esp> <out>
-#            the kernel-16k of $PIN.rev; the programs aarch64's, <esp> as build.sh's <site>/esp
+#            the kernel-16k of $PIN.rev; the programs aarch64's, <esp> as build.sh's
 #        ./bundle.sh newest
 #            $PIN.rev for the copr's newest, on stdout
 # PIN=kernel-16k        Fedora Asahi Remix's, the @asahi/kernel copr (default)
@@ -108,7 +108,7 @@ if [ -n "$newest" ]; then
 fi
 v=$(ls "$w/modules")
 config=$w/modules/$v/config
-# What the Macs need, as images checks a kernel-16k in an image; CONFIG_DRM_ASAHI is the bundle's native symbol
+# What the Macs need; CONFIG_DRM_ASAHI is the bundle's native symbol
 # (build.sh's native=).
 for o in ARCH_APPLE=y ARM64_16K_PAGES=y KEXEC_FILE=y DRM_ASAHI NVME_APPLE APPLE_DOCKCHANNEL BRCMFMAC EROFS_FS OVERLAY_FS; do
     case $o in
@@ -128,7 +128,7 @@ echo "$sha  $w/files/rpm-sysext" | sha256sum --quiet -c
 # psboot's plugins and boot.bin, by the names psbootctl update takes them from beside psboot.efi.
 find "$esp/psboot" -name '*.psb' -exec cp {} "$w/files/" \;
 cp "$esp/m1n1/boot.bin" "$w/files/"
-self=https://github.com/psboot-dev/psboot-asahi/tree/$(git -C "$here" rev-parse HEAD 2>/dev/null || echo main)
+self=https://github.com/psboot-dev/platforms/tree/$(git -C "$here" rev-parse HEAD 2>/dev/null || echo main)/asahi
 {
     echo "What this kernel bundle holds, the licence of each and where its source is."
     echo

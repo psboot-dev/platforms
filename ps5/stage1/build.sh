@@ -4,7 +4,6 @@
 # with modules whose vmlinuz is beside them, psboot.efi: a UKI of that kernel and stage-1 on psboot-stub. Stage-1 has the installer (ps5-install) for
 # psboot's "Install from bootc"; <install.img>: stage-1 with the installer's modules (ps5-install beside it too), which
 # the payload starts; PSBOOT_INSTALL_RUNTIME=<ref> is the runtime it takes when the settings name none.
-# With <install.img> and psboot.efi: rootfs.tar and psboot.tar, what an OS image takes from here (stage1/rootfs.sh).
 # In test/ beside them: the tests' psboot-ps5 and ps5-install, built with the test-hooks feature.
 set -euo pipefail
 
@@ -43,12 +42,10 @@ fi
 # psboot's, for the rev Cargo.lock pins, from ghcr.io/<owner>/psboot:<rev's first 12 digits>, which psboot's CI
 # publishes: psboot-build, which packs stage-1 and makes the UKI U-Boot starts, psboot-stub, the UKI's stub,
 # psbootctl, the https plugin's program (stage-1 has it, for "Install from bootc"), the live /init (stage-1
-# has it, for "Try without installing"), the files plugin, whose program stage-1 has for "Boot from file", LICENSES
-# and, for rootfs.tar, psboot-rootfs.tar with psboot's units.
+# has it, for "Try without installing"), the files plugin, whose program stage-1 has for "Boot from file", and LICENSES.
 # PSBOOT_BUILD=<file>, PSBOOT_STUB=<file>, PSBOOTCTL=<file>, PSBOOT_HTTPS=<file>, PSBOOT_LIVE=<file>,
-# PSBOOT_FILES_PSB=<file>, PSBOOT_LICENSES=<file> and PSBOOT_ROOTFS=<file> take others
-# (a local psboot's).
-# psboot.digest, "<url> <rev>" then "sha256:<hex>", holds the digest $PSBOOT's manifest had when bump.yml pinned rev:
+# PSBOOT_FILES_PSB=<file> and PSBOOT_LICENSES=<file> take others (a local psboot's).
+# The repository's psboot.rev, "<rev> sha256:<hex>", holds the digest $PSBOOT's manifest had when bump.yml pinned rev:
 # the tag can be pushed again, and a $PSBOOT with another digest is not used.
 # U-Boot behind a bzImage header, with shim/ (the PS5's part), is built by psboot's uefi/build.sh at that rev;
 # UBOOT_SHIM=<file> takes one already built. STAGE1_CACHE=<dir> keeps it (by psboot rev, shim/ and what compiles it)
@@ -60,8 +57,7 @@ read -r url rev <<<"$pin"
 owner="${url#https://github.com/}"
 PSBOOT="ghcr.io/${owner%%/*}/psboot:${rev::12}"
 PSBOOT="${PSBOOT,,}"
-drev="" digest=""
-[ ! -f "$ROOT/psboot.digest" ] || { read -r _ drev && read -r digest; } < "$ROOT/psboot.digest" || true
+read -r drev digest < "$ROOT/../psboot.rev"
 # Its manifest's digest as podman has it; empty without it.
 stored() {
     "$PODMAN" artifact inspect "$PSBOOT" 2>/dev/null | grep -o '"Digest": *"sha256:[0-9a-f]*"' | grep -o 'sha256:.*[0-9a-f]' || true
@@ -74,15 +70,15 @@ take() { # <name in $SHIM> <file, or empty> <title in $PSBOOT>
     fi
     if [ -z "$pulled" ]; then
         if [ "$drev" != "$rev" ] || ! [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "psboot.digest is not for psboot $rev: bump.yml writes it with the lock files; by hand: \"$url $rev\", then sha256:<the sha256 of skopeo inspect --raw docker://$PSBOOT>" >&2
+            echo "psboot.rev is not for psboot $rev: bump.yml writes it with the lock files; by hand: $rev sha256:<the sha256 of skopeo inspect --raw docker://$PSBOOT>" >&2
             exit 1
         fi
         if [ "$(stored)" != "$digest" ] && ! "$PODMAN" artifact pull "$PSBOOT"; then
-            echo "cannot pull $PSBOOT: psboot's CI publishes its main's commits and its pull requests' heads; PSBOOT_BUILD=, PSBOOT_STUB=, PSBOOTCTL=, PSBOOT_HTTPS=, PSBOOT_LIVE=, PSBOOT_FILES_PSB=, PSBOOT_LICENSES= and PSBOOT_ROOTFS=<file> take others" >&2
+            echo "cannot pull $PSBOOT: psboot's CI publishes its main's commits and its pull requests' heads; PSBOOT_BUILD=, PSBOOT_STUB=, PSBOOTCTL=, PSBOOT_HTTPS=, PSBOOT_LIVE=, PSBOOT_FILES_PSB= and PSBOOT_LICENSES=<file> take others" >&2
             exit 1
         fi
         if [ "$(stored)" != "$digest" ]; then
-            echo "$PSBOOT is $(stored), not $digest as psboot.digest pins: the tag was pushed again since" >&2
+            echo "$PSBOOT is $(stored), not $digest as psboot.rev pins: the tag was pushed again since" >&2
             exit 1
         fi
     fi
@@ -96,11 +92,6 @@ take psboot-https.so "${PSBOOT_HTTPS:-}" psboot-https-x86_64.so
 take psboot-live "${PSBOOT_LIVE:-}" psboot-live-x86_64
 take psboot-files.psb "${PSBOOT_FILES_PSB:-}" psboot-x86_64-files.psb
 take LICENSES "${PSBOOT_LICENSES:-}" LICENSES
-rootfs=""
-if [ -n "${INSTALL:-}" ] && [ -n "${mods:-}" ] && [ -e "$mods/vmlinuz" ]; then
-    rootfs=1
-    take psboot-rootfs.tar "${PSBOOT_ROOTFS:-}" psboot-rootfs.tar
-fi
 # An artifact's files keep no mode.
 chmod 0755 "$SHIM/psboot-build" "$SHIM/psbootctl" "$SHIM/psboot-live"
 C="${STAGE1_CACHE:-}"
@@ -146,4 +137,3 @@ fi
 # Beside stage-1: U-Boot for the loader, which starts psboot.efi, and psboot-build, for kernel/bundle.sh.
 install -m 0644 "$SHIM/uboot-shim" "$(dirname "$OUT")/"
 install -m 0755 "$SHIM/psboot-build" "$(dirname "$OUT")/"
-[ -z "$rootfs" ] || sh "$HERE/rootfs.sh" "$(dirname "$OUT")" "$SHIM/psboot-rootfs.tar"

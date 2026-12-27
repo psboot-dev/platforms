@@ -2,7 +2,7 @@ Source: @NAME@
 Section: kernel
 Priority: optional
 Maintainer: psboot-ps5 <psboot-ps5@users.noreply.github.com>
-Homepage: https://github.com/psboot-dev/psboot-ps5
+Homepage: https://github.com/psboot-dev/platforms
 Rules-Requires-Root: no
 Build-Depends: debhelper-compat (= 13), bc, bison, cpio, dwarves, flex, gawk, kmod, libdw-dev, libelf-dev, libssl-dev,
  python3, rsync, zstd
