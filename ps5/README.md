@@ -14,9 +14,8 @@ platform kernel below.
 | `kernel/` | the PS5 kernel source (`source.sh`: Linux, ps5-linux-patches and ps5-linux-image at the `*.rev` pins, as the onboard Wi-Fi's driver is, with `kernel/patches` in the order of `patches/series`), which an image's own PS5 kernel can start from too; psboot's kernel is it with `kernel/psboot.config` |
 | `payload/` | the psboot payload: a web UI in the PS5 browser that installs and starts Linux with ps5-linux-loader (`ps5-payload.yml`: Pages, a ps5-payload-manager repository) |
 | `stage1/` | stage-1: `build.sh`, and the kernel modules it loads (`modules`, `modules.bt`, `modules.net`, `modules.partition`, `modules.installer`) |
-| `rootfs/` | the units and udev rules an OS image needs for stage-1, `psboot-ps5` and `ps5-install`; the bundle has those it can use |
 | `kernel/packages/` | the platform kernels as packages of Debian, Ubuntu, Arch, Fedora and EL (Packages, below) |
-| `platform/` | what the platform kernel's bundle gives an OS: kernel arguments (`cmdline`) and files for `/run` |
+| `platform/` | what the platform kernel's bundle gives an OS: kernel arguments (`cmdline`) and files for `/run` (`run/`: units, udev rules) |
 | `tests/` | CI's tests of the built images: stage-1 with a stub kexec, what the installer carries, and a stock image on the platform kernel's bundle |
 
 ## Build
@@ -33,8 +32,8 @@ installer after stage-1), `uboot-shim`, `psboot.efi` (a UKI of both), `psboot-ps
 `ps5-modprobe.conf` (the module options the PS5 needs, as stage-1 loads them) and `LICENSES`.
 
 An image with a PS5 kernel of its own has `psboot.efi` and `uboot-shim` in `/usr/lib/psboot/`, `psboot-ps5` in
-`/usr/libexec/ps5/`, `ps5-install` in `/usr/bin/`, `rootfs/` and, from psboot's package, `psbootctl` and its units. The
-installer writes the boot files from there, and
+`/usr/libexec/ps5/`, `ps5-install` in `/usr/bin/`, the units and udev rules of `platform/run/` with these paths and,
+from psboot's package, `psbootctl` and its units. The installer writes the boot files from there, and
 psboot-update.service, which takes `/usr/lib/psboot/psboot.efi`, puts a newer one on the ESP of the OS's disk (a USB
 drive's FAT) at every boot, never an older one, as systemd-boot-update.service does (`sudo systemctl mask psboot-update`
 stops that). A warm reboot (`psboot-ps5 load`)
@@ -161,7 +160,7 @@ yourself, such as `pr-N`, is taken as it is.
 
 CI compiles the platform kernel (the PS5 kernel source with `kernel/os.config`) as `psboot-ps5-os-kernel`, with
 Fedora's Cyan Skillfish firmware, and pushes its bundle (`kernel/bundle.sh`: `platform/cmdline`, the firmware
-uncompressed, `platform/run`, moal's options and `rootfs/`'s units, and `ps5-install` as the updater) beside
+uncompressed, `platform/run` and moal's options, and `ps5-install` as the updater) beside
 psboot-ps5 as the artifact `ghcr.io/<owner>/psboot-ps5-platform` (`latest` from main, `pr-N`). Main's are signed
 (cosign, without a key), and an install or an update takes them only as `ps5.yml` on main signed them. `ps5-install
 kernel [ROOT]` puts it in the /var of ROOT (a root, mounted) or of the running system; the installer does that for an image

@@ -1,6 +1,6 @@
 //! `psboot-ps5 load`, before a reboot: the kernel it kexecs into.
 use crate::count::COUNTER;
-use crate::firmware::{BUNDLE_FIRMWARE, HANDED_ON, IW620, KEPT_PAIRINGS, bt_sync, in_front};
+use crate::firmware::{BUNDLE_FIRMWARE, HANDED_ON, IW620, bt_sync, in_front};
 use crate::{fat, opt};
 use ps5_platform::root::{CONNECTION, PSBOOT_EFI};
 use ps5_platform::{CMDLINE_TXT, DEFAULT_CMDLINE, boot_files};
@@ -29,7 +29,7 @@ const SHIM: &str = "psboot-shim";
 const OTHER_FAT: &CStr = c"/run/psboot-ps5-fat";
 
 /// This command where an image has it: its psboot is the PS5's.
-pub const COMMAND: &str = "usr/libexec/ps5/psboot-ps5";
+const COMMAND: &str = "usr/libexec/ps5/psboot-ps5";
 
 /// The uboot-shim and psboot.efi beside each other.
 fn pair(efi: PathBuf) -> Option<(PathBuf, PathBuf)> {
@@ -118,11 +118,9 @@ pub fn load() -> Result<(), String> {
         log!("no {m} in {}, using {}", b.display(), kernel.display());
     }
     let args = opt::with_gpu_on(&args, !shim && opt::gpu_on());
-    // On the platform kernel's bundle they are in memory only.
     let handed = Path::new("/run").join(HANDED_ON);
-    let kept = if handed.is_file() { handed } else { Path::new("/var").join(KEPT_PAIRINGS) };
     let joined = Path::new("/run/psboot-ps5-initrd.img");
-    let loaded = kexec::load(&kernel, &with_handed(&initrd, &kept, Path::new(BUNDLE_FIRMWARE), joined), &args);
+    let loaded = kexec::load(&kernel, &with_handed(&initrd, &handed, Path::new(BUNDLE_FIRMWARE), joined), &args);
     // The kernel has its copy: the link keys stay in no other file.
     let _ = fs::remove_file(joined);
     loaded.map_err(|e| format!("kexec: {e}"))?;
@@ -220,10 +218,10 @@ fn cold_display(on_fat: bool, b: &Path) {
 }
 
 /// The initrd with what the loader hands over in front, as it does: psboot knows it after a warm reboot too. The
-/// pairings stage-1 kept or handed on, Wi-Fi networks only from a psboot/connection.json the user put next to psboot;
+/// pairings stage-1 `handed` on, Wi-Fi networks only from a psboot/connection.json the user put next to psboot;
 /// and the IW620 firmware in `firmware`, which a system on the bundle may have in memory only.
-fn with_handed(initrd: &Path, kept: &Path, firmware: &Path, out: &Path) -> PathBuf {
-    let json = fs::read(kept).ok().and_then(|k| bt_sync(&k));
+fn with_handed(initrd: &Path, handed: &Path, firmware: &Path, out: &Path) -> PathBuf {
+    let json = fs::read(handed).ok().and_then(|h| bt_sync(&h));
     let fw = fs::read(firmware.join(IW620)).ok().filter(|d| !d.is_empty());
     let name = format!("lib/firmware/{IW620}");
     let json = json.iter().map(|d| Entry::new(CONNECTION, FILE | 0o600, d));
@@ -316,16 +314,16 @@ mod tests {
     fn pairings_in_front() {
         let d = std::env::temp_dir().join(format!("psboot-ps5-reboot-{}", std::process::id()));
         fs::create_dir_all(&d).unwrap();
-        let (initrd, kept, out) = (d.join("initrd.img"), d.join("ps5-bt-sync.json"), d.join("out.img"));
+        let (initrd, handed, out) = (d.join("initrd.img"), d.join("ps5-bt-sync.json"), d.join("out.img"));
         let fw = d.join("firmware");
         fs::write(&initrd, b"MZ rest").unwrap();
-        assert_eq!(with_handed(&initrd, &kept, &fw, &out), initrd, "nothing kept");
-        fs::write(&kept, br#"{"version":2,"devices":[]}"#).unwrap();
-        assert_eq!(with_handed(&initrd, &kept, &fw, &out), initrd, "no pairings");
+        assert_eq!(with_handed(&initrd, &handed, &fw, &out), initrd, "nothing handed on");
+        fs::write(&handed, br#"{"version":2,"devices":[]}"#).unwrap();
+        assert_eq!(with_handed(&initrd, &handed, &fw, &out), initrd, "no pairings");
         let pad = r#"{"peer":"A0:5A:5E:01:02:03","type":4,"key":"00112233445566778899AABBCCDDEEFF"}"#;
         let edited = format!(r#"{{"version":2,"devices":[{pad}],"networks":[{{"ssid":"Home","psk":"secret"}}]}}"#);
-        fs::write(&kept, &edited).unwrap();
-        let got = fs::read(with_handed(&initrd, &kept, &fw, &out)).unwrap();
+        fs::write(&handed, &edited).unwrap();
+        let got = fs::read(with_handed(&initrd, &handed, &fw, &out)).unwrap();
         // The shim finds the UKI right after the archive's end, as after the loader's.
         let (archive, rest) = got.split_at(got.len() - 7);
         assert!(rest == b"MZ rest" && archive.len() % 4 == 0);

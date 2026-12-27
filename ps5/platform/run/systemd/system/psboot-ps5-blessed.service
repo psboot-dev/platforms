@@ -13,7 +13,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/libexec/ps5/psboot-ps5 blessed
+ExecStart=/run/psboot-kernel/bin/psboot-ps5 blessed
 
 [Install]
 WantedBy=multi-user.target

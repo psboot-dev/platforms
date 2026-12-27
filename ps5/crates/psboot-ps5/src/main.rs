@@ -29,7 +29,6 @@ mod reboot;
 mod regdump;
 #[cfg(feature = "display-debug")]
 mod regtrace;
-mod state;
 mod trampoline;
 
 const PREFIX: &str = "psboot-ps5";
@@ -150,7 +149,6 @@ fn main() {
         Some("import-pairings") => {
             return pairings::run().unwrap_or_else(|e| fail(format!("import-pairings: {e}")));
         }
-        Some("move-state") => return state::moved(Path::new("/var"), || true),
         _ => {}
     }
     psboot::screen();
