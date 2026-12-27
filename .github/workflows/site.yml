@@ -1,0 +1,43 @@
+name: site
+
+# The Pages site, one a repository: a directory for each platform, ps5/ and asahi/, as its workflow last pushed it from
+# main (push-site.sh). Files for programs only: psboot.dev has the guides.
+
+on:
+  workflow_call:
+
+permissions: {}
+
+# One at a time, so that the last has every platform's newest.
+concurrency: site
+
+jobs:
+  deploy:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      packages: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Each platform's directory
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-site"
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tags="$(sudo skopeo list-tags --retry-times 3 "docker://$i" | jq -r '.Tags[]')"
+          for p in $tags; do
+            sudo podman artifact pull -q "$i:$p"
+            sudo podman artifact extract "$i:$p" "$RUNNER_TEMP/$p.tar"
+            mkdir -p "site/$p"
+            tar -C "site/$p" -xf "$RUNNER_TEMP/$p.tar"
+          done
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: site/
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

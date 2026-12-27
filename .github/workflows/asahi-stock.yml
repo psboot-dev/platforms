@@ -1,0 +1,73 @@
+name: asahi-stock
+
+# Stock bootc images on the kernel bundle, in QEMU: arm64 runners have no KVM, so emulated, 15 to 30 minutes each.
+
+on:
+  pull_request:
+    paths: [psboot.rev, asahi/bundle.sh, "asahi/kernel-16k*.rev", asahi/rpm-sysext.rev, "asahi/fairydust/**", "asahi/platform/**", "asahi/tests/stock-boot*", .github/workflows/asahi-stock.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: asahi-stock-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+defaults:
+  run:
+    working-directory: asahi
+
+jobs:
+  boot:
+    name: boot (${{ matrix.image }}, ${{ matrix.backend }})
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each on the bundle an install gives it. Not Bluefin LTS on composefs: bootc's backend refuses its
+        # kernel-uki-virt, a UKI without a composefs digest.
+        include:
+          - { image: "quay.io/fedora/fedora-bootc:45", backend: ostree, pin: kernel-16k }
+          - { image: "quay.io/fedora/fedora-bootc:45", backend: composefs, pin: kernel-16k }
+          - { image: "quay.io/almalinuxorg/almalinux-bootc:10-kitten", backend: ostree, pin: kernel-16k-el10 }
+          - { image: "ghcr.io/psboot-dev/almalinux-gnome-bootc:10-kitten", backend: composefs, pin: kernel-16k-el10 }
+          - { image: "ghcr.io/ublue-os/bluefin:lts", backend: ostree, pin: kernel-16k-el10 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 dosfstools mtools cpio zstd podman >/dev/null
+      - name: psboot at psboot.rev and the kernel bundle
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          p="$i/psboot@$(cut -d' ' -f2 ../psboot.rev)"
+          sudo podman artifact pull -q "$p"
+          mkdir psboot
+          sudo podman artifact extract "$p" psboot
+          # An artifact's files keep no mode.
+          sudo chmod -R a+rx psboot
+          # boot.bin, which QEMU does not boot, of main's parts, as build.sh joins them; and the same in other bytes.
+          sudo podman artifact pull -q "$i/psboot-asahi:latest"
+          mkdir m1n1
+          sudo podman artifact extract "$i/psboot-asahi:latest" m1n1
+          sudo chmod -R a+rX m1n1
+          { cat m1n1/m1n1.bin m1n1/dtbs.bin; gzip -9n < m1n1/u-boot-nodtb.bin; } > boot.bin
+          { cat m1n1/m1n1.bin m1n1/dtbs.bin; gzip -1n < m1n1/u-boot-nodtb.bin; } > former.bin
+          # As build.sh's <esp>.
+          mkdir -p esp/EFI/BOOT esp/psboot esp/m1n1
+          cp psboot/psboot-aarch64.efi esp/EFI/BOOT/BOOTAA64.EFI
+          cp psboot/LICENSES esp/psboot/
+          cp boot.bin esp/m1n1/
+          sudo PIN=${{ matrix.pin }} ./bundle.sh psboot/psboot-build-aarch64 psboot/psboot-install-aarch64 \
+            psboot/psbootctl-aarch64 esp bundle
+      - run: |
+          sudo tests/stock-boot.sh psboot bundle "${{ matrix.image }}" former.bin boot.log "${{ matrix.backend }}"
+      - if: failure()
+        run: grep -a psboot boot.log | head -n 100; tail -n 300 boot.log

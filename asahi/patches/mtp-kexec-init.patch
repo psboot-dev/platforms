@@ -1,0 +1,318 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Licia <git@licia.dev>
+Subject: [PATCH] HID: dockchannel: Hand MTP's announcements to a kernel started by kexec
+
+MTP announces its interfaces (the comm INIT and READY packets) once. A
+kernel started by kexec never sees them, and has no keyboard or trackpad.
+Keep the packets as received; at a kexec, wait for the interfaces that are
+still starting (5 s at most), stop reading and sending, and once MTP is
+quiesced put the packets back into the FIFO from MTP's side, as U-Boot
+does at its handoff. One packet at a time is written into the FIFO,
+whatever the interface. dockchannel gains dockchannel_rx_count() and
+dockchannel_tx_empty() for this.
+---
+diff --git a/drivers/hid/dockchannel-hid/dockchannel-hid.c b/drivers/hid/dockchannel-hid/dockchannel-hid.c
+index 315f26a96..3b28c9179 100644
+--- a/drivers/hid/dockchannel-hid/dockchannel-hid.c
++++ b/drivers/hid/dockchannel-hid/dockchannel-hid.c
+@@ -12,6 +12,9 @@
+ #include <linux/firmware.h>
+ #include <linux/gpio/consumer.h>
+ #include <linux/hid.h>
++#include <linux/io.h>
++#include <linux/kexec.h>
++#include <linux/syscore_ops.h>
+ #include <linux/platform_device.h>
+ #include <linux/slab.h>
+ #include <linux/soc/apple/dockchannel.h>
+@@ -191,6 +194,17 @@ struct dockchannel_hid {
+ 
+ 	u8 pkt_buf[MAX_PKT_SIZE];
+ 
++	/* Comm INIT and READY packets as received, for a kernel started by kexec */
++	void __iomem *rmt_data;
++	u8 *seen;
++	u32 seen_len;
++	u32 seen_size;
++	struct syscore syscore;
++	/* A kexec is under way: no interface starts any more */
++	bool stopping;
++	/* One packet at a time into the FIFO, whatever the interface */
++	struct mutex tx_lock;
++
+ 	/* Workqueue to asynchronously create HID devices */
+ 	struct workqueue_struct *new_iface_wq;
+ };
+@@ -285,6 +299,7 @@ static int dchid_send(struct dchid_iface *iface, u32 flags, void *msg, size_t si
+ 	h.sub.flags = flags;
+ 	h.sub.length = size;
+ 
++	guard(mutex)(&iface->dchid->tx_lock);
+ 	ret = dockchannel_send(iface->dchid->dc, &h, sizeof(h));
+ 	if (ret < 0)
+ 		return ret;
+@@ -490,7 +505,11 @@ static int dchid_start_interface(struct dchid_iface *iface)
+ 
+ 	dev_info(iface->dchid->dev, "Starting interface %s\n", iface->name);
+ 
+-	iface->starting = true;
++	smp_store_mb(iface->starting, true);
++	if (READ_ONCE(iface->dchid->stopping)) {
++		iface->starting = false;
++		return -ESHUTDOWN;
++	}
+ 
+ 	/* Look to see if we need firmware */
+ 	ret = dchid_get_firmware(iface, &fw, &size);
+@@ -1012,6 +1031,31 @@ static void dchid_handle_ack(struct dchid_iface *iface, struct dchid_hdr *hdr, v
+ 	complete(&iface->out_complete);
+ }
+ 
++/*
++ * A comm INIT or READY packet, for the next kernel; with all, any comm event:
++ * one this kernel never handled.
++ */
++static void dchid_keep(struct dockchannel_hid *dchid, struct dchid_hdr *hdr, bool all)
++{
++	size_t len = sizeof(*hdr) + hdr->length + 4;
++	u8 event = dchid->pkt_buf[sizeof(struct dchid_subhdr)];
++
++	if (!dchid->seen || hdr->iface != IFACE_COMM || hdr->channel != DCHID_CHANNEL_REPORT ||
++	    hdr->length <= sizeof(struct dchid_subhdr) ||
++	    FIELD_GET(FLAGS_GROUP, dchid->pkt_buf[0]) != HID_INPUT_REPORT ||
++	    (!all && event != EVENT_INIT && event != EVENT_READY))
++		return;
++
++	if (dchid->seen_len + len > dchid->seen_size) {
++		dev_warn(dchid->dev, "No room to keep a comm packet for kexec\n");
++		return;
++	}
++
++	memcpy(dchid->seen + dchid->seen_len, hdr, sizeof(*hdr));
++	memcpy(dchid->seen + dchid->seen_len + sizeof(*hdr), dchid->pkt_buf, len - sizeof(*hdr));
++	dchid->seen_len += len;
++}
++
+ static void dchid_handle_packet(void *cookie, size_t avail)
+ {
+ 	struct dockchannel_hid *dchid = cookie;
+@@ -1044,6 +1088,7 @@ static void dchid_handle_packet(void *cookie, size_t avail)
+ 		goto done;
+ 	}
+ 
++	dchid_keep(dchid, &hdr, false);
+ 
+ 	if (hdr.iface >= MAX_INTERFACES) {
+ 		dev_err(dchid->dev, "Bad iface %d\n", hdr.iface);
+@@ -1083,6 +1128,74 @@ static void dchid_handle_packet(void *cookie, size_t avail)
+ 	dockchannel_await(dchid->dc, dchid_handle_packet, dchid, sizeof(struct dchid_hdr));
+ }
+ 
++/*
++ * What MTP sent after this driver stopped reading, before it was quiesced: its
++ * comm events are kept after the others, and the FIFO is emptied, so that the
++ * replay is all there is and has room.
++ */
++static void dchid_drain(struct dockchannel_hid *dchid)
++{
++	struct dchid_hdr hdr;
++	size_t n;
++
++	while ((n = dockchannel_rx_count(dchid->dc)) >= sizeof(hdr)) {
++		dockchannel_recv(dchid->dc, &hdr, sizeof(hdr));
++		if (hdr.hdr_len != sizeof(hdr) || hdr.length + 4 > n - sizeof(hdr))
++			break;
++		dockchannel_recv(dchid->dc, dchid->pkt_buf, hdr.length + 4);
++		if (dchid_checksum(&hdr, sizeof(hdr)) +
++		    dchid_checksum(dchid->pkt_buf, hdr.length + 4) == 0xffffffff)
++			dchid_keep(dchid, &hdr, true);
++	}
++	n = min_t(size_t, dockchannel_rx_count(dchid->dc), MAX_PKT_SIZE);
++	if (n)
++		dockchannel_recv(dchid->dc, dchid->pkt_buf, n);
++}
++
++/*
++ * MTP announces its interfaces once. Like U-Boot, hand the announcements to a
++ * kernel started by kexec by putting them back into the FIFO from MTP's side,
++ * once MTP has been quiesced.
++ */
++static void dchid_syscore_shutdown(void *data)
++{
++	struct dockchannel_hid *dchid = data;
++	struct dchid_hdr *hdr;
++	u32 i, off, len;
++	u8 *ev;
++
++	if (!kexec_is_in_progress())
++		return;
++
++	dchid_drain(dchid);
++	for (off = 0; off < dchid->seen_len; off += len) {
++		hdr = (void *)(dchid->seen + off);
++		len = sizeof(*hdr) + hdr->length + 4;
++		ev = dchid->seen + off + sizeof(*hdr) + sizeof(struct dchid_subhdr);
++
++		/*
++		 * MTP says READY for stm again when the next kernel enables it. A second
++		 * one would have that kernel read STM's ID while it enables the other
++		 * interfaces, from two threads into the FIFO at once.
++		 */
++		if (ev[0] == EVENT_READY && ev[1] < MAX_INTERFACES && dchid->ifaces[ev[1]] &&
++		    !strcmp(dchid->ifaces[ev[1]]->name, "stm"))
++			continue;
++
++		for (i = off; i < off + len; i++)
++			writel(dchid->seen[i], dchid->rmt_data + 0x4);
++	}
++}
++
++static const struct syscore_ops dchid_syscore_ops = {
++	.shutdown = dchid_syscore_shutdown,
++};
++
++static void dchid_unregister_syscore(void *data)
++{
++	unregister_syscore(data);
++}
++
+ static int dockchannel_hid_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+@@ -1103,6 +1216,7 @@ static int dockchannel_hid_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	dchid->dev = dev;
++	mutex_init(&dchid->tx_lock);
+ 	stm = device_get_named_child_node(dev, "stm");
+ 	dchid->id_ready = !stm || !fwnode_device_is_available(stm);
+ 	fwnode_handle_put(stm);
+@@ -1178,6 +1292,20 @@ static int dockchannel_hid_probe(struct platform_device *pdev)
+ 		return -EIO;
+ 	}
+ 
++	dchid->rmt_data = devm_platform_ioremap_resource_byname(pdev, "rmt-data");
++	if (!IS_ERR(dchid->rmt_data) &&
++	    !of_property_read_u32(dev->of_node, "apple,fifo-size", &dchid->seen_size))
++		dchid->seen = devm_kzalloc(dev, dchid->seen_size, GFP_KERNEL);
++	if (dchid->seen) {
++		dchid->syscore.ops = &dchid_syscore_ops;
++		dchid->syscore.data = dchid;
++		register_syscore(&dchid->syscore);
++		ret = devm_add_action_or_reset(dev, dchid_unregister_syscore, &dchid->syscore);
++		if (ret)
++			return ret;
++	}
++
++	platform_set_drvdata(pdev, dchid);
+ 	dev_info(dchid->dev, "Initialized, awaiting packets\n");
+ 	dockchannel_await(dchid->dc, dchid_handle_packet, dchid, sizeof(struct dchid_hdr));
+ 
+@@ -1189,6 +1317,61 @@ static void dockchannel_hid_remove(struct platform_device *pdev)
+ 	BUG_ON(1);
+ }
+ 
++/*
++ * An interface MTP announced that is not enabled yet, or one started (its
++ * firmware sent) not ready yet.
++ */
++static struct dchid_iface *dchid_not_up(struct dockchannel_hid *dchid)
++{
++	struct dchid_iface *iface;
++	int i;
++
++	for (i = IFACE_COMM + 1; i < MAX_INTERFACES; i++) {
++		iface = dchid->ifaces[i];
++		if (iface && (!iface->hid || (iface->starting && !completion_done(&iface->ready))))
++			return iface;
++	}
++	return NULL;
++}
++
++/*
++ * Stop reading for a kernel started by kexec; what is still sent is drained once
++ * MTP is quiesced.
++ */
++static void dockchannel_hid_shutdown(struct platform_device *pdev)
++{
++	struct dockchannel_hid *dchid = platform_get_drvdata(pdev);
++	unsigned long end = jiffies + msecs_to_jiffies(5000);
++	struct dchid_iface *down;
++
++	if (!dchid || !kexec_is_in_progress())
++		return;
++
++	/*
++	 * A kexec soon after MTP started: every interface it announced enabled first,
++	 * and the one being started (multi-touch's firmware upload) ready, so that MTP
++	 * is not quiesced in the middle; 5 s at most.
++	 */
++	smp_store_mb(dchid->stopping, true);
++	while ((down = dchid_not_up(dchid)) && time_before(jiffies, end))
++		msleep(20);
++	if (down)
++		dev_warn(dchid->dev, "Interface %s not up before kexec\n", down->name);
++
++	/*
++	 * No packet half written as MTP is quiesced, none left for it to read after,
++	 * and none sent any more.
++	 */
++	mutex_lock(&dchid->tx_lock);
++	end = jiffies + msecs_to_jiffies(100);
++	while (!dockchannel_tx_empty(dchid->dc) && time_before(jiffies, end))
++		usleep_range(500, 1000);
++	if (!dockchannel_tx_empty(dchid->dc))
++		dev_warn(dchid->dev, "MTP did not read all that was sent before kexec\n");
++
++	dockchannel_await(dchid->dc, NULL, NULL, 0);
++}
++
+ static const struct of_device_id dockchannel_hid_of_match[] = {
+ 	{ .compatible = "apple,dockchannel-hid" },
+ 	{},
+@@ -1203,6 +1386,7 @@ static struct platform_driver dockchannel_hid_driver = {
+ 	},
+ 	.probe = dockchannel_hid_probe,
+ 	.remove = dockchannel_hid_remove,
++	.shutdown = dockchannel_hid_shutdown,
+ };
+ module_platform_driver(dockchannel_hid_driver);
+ 
+diff --git a/drivers/soc/apple/dockchannel.c b/drivers/soc/apple/dockchannel.c
+index 54c067f2d..3e033e04f 100644
+--- a/drivers/soc/apple/dockchannel.c
++++ b/drivers/soc/apple/dockchannel.c
+@@ -188,6 +188,20 @@ int dockchannel_recv(struct dockchannel *dockchannel, void *buf, size_t count)
+ }
+ EXPORT_SYMBOL(dockchannel_recv);
+ 
++/* Bytes there are to read: what dockchannel_recv() takes without waiting. */
++size_t dockchannel_rx_count(struct dockchannel *dockchannel)
++{
++	return readl_relaxed(dockchannel->data_base + DATA_RX_COUNT);
++}
++EXPORT_SYMBOL(dockchannel_rx_count);
++
++/* Whether the other side took all that was sent. */
++bool dockchannel_tx_empty(struct dockchannel *dockchannel)
++{
++	return readl_relaxed(dockchannel->data_base + DATA_TX_FREE) >= dockchannel->fifo_size;
++}
++EXPORT_SYMBOL(dockchannel_tx_empty);
++
+ int dockchannel_await(struct dockchannel *dockchannel,
+ 			    void (*callback)(void *cookie, size_t avail),
+ 			    void *cookie, size_t count)
+diff --git a/include/linux/soc/apple/dockchannel.h b/include/linux/soc/apple/dockchannel.h
+index 0b7093935..4e2523da3 100644
+--- a/include/linux/soc/apple/dockchannel.h
++++ b/include/linux/soc/apple/dockchannel.h
+@@ -18,6 +18,8 @@ struct dockchannel *dockchannel_init(struct platform_device *pdev);
+ 
+ int dockchannel_send(struct dockchannel *dockchannel, const void *buf, size_t count);
+ int dockchannel_recv(struct dockchannel *dockchannel, void *buf, size_t count);
++size_t dockchannel_rx_count(struct dockchannel *dockchannel);
++bool dockchannel_tx_empty(struct dockchannel *dockchannel);
+ int dockchannel_await(struct dockchannel *dockchannel,
+ 		      void (*callback)(void *cookie, size_t avail),
+ 		      void *cookie, size_t count);

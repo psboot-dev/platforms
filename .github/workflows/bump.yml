@@ -1,16 +1,19 @@
 name: bump
 
-# The three lock files follow psboot's main, and with them tests/image, which the installer's test looks up, Bazzite's
-# stable; kernel/ogc/ogc.rev follows Bazzite's kernel, and kernel/ps5-linux-*.rev, nxp-mwifiex.rev and linux.rev
-# ps5-linux-image's: a new one becomes the psboot-bump, ogc-bump or patches-bump pull request, which tests and boot then
-# check.
+# Each pin follows its upstream in a pull request of its own, which its platform's workflow then builds. psboot-bump:
+# psboot.rev and ps5/'s three lock files, psboot's main, and with them ps5/tests/image, which the installer's test looks
+# up, Bazzite's stable. ps5-ogc-bump: ps5/kernel/ogc/ogc.rev, Bazzite's kernel. ps5-patches-bump: ps5-linux-*.rev,
+# nxp-mwifiex.rev and linux.rev in ps5/kernel, ps5-linux-image's. asahi-<pin>-bump: linux.rev, u-boot.rev and m1n1.rev in
+# asahi/, the newest Asahi release tag, kernel-16k.rev and kernel-16k-el10.rev, their copr's newest kernel-16k,
+# rpm-sysext.rev, its newest release, and installer.rev, the Asahi installer its CDN calls latest. A bump of what a Mac
+# boots or installs is tried on a Mac before it is merged.
 
 on:
   schedule:
     - cron: "0 0 * * *"
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/bump.yml, .github/bump-pr.sh]
+    paths: [.github/workflows/bump.yml, .github/bump-pr.sh, asahi/bundle.sh]
 
 permissions:
   contents: read
@@ -35,8 +38,7 @@ jobs:
       - name: Lock files at psboot's main
         id: lock
         run: |
-          pin="$(stage1/psboot-rev.sh Cargo.lock)"
-          url="${pin% *}" old="${pin#* }"
+          read -r old _ < psboot.rev
           new="$(bash .github/bump-pr.sh head "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/psboot")"
           echo "psboot $old -> $new"
           # Stage-1's build takes psboot-build, psboot-stub and psbootctl from it, which psboot's CI publishes after its tests.
@@ -44,8 +46,9 @@ jobs:
             echo "no ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot:${new::12} yet"
             exit 0
           fi
-          # The digest its manifest has now, which stage1/build.sh checks after its pull.
-          printf '%s %s\nsha256:%s\n' "$url" "$new" "$(sha256sum < "$RUNNER_TEMP/psboot.json" | cut -d" " -f1)" > psboot.digest
+          # The digest its manifest has now, which ps5/stage1/build.sh checks after its pull.
+          echo "$new sha256:$(sha256sum < "$RUNNER_TEMP/psboot.json" | cut -d" " -f1)" > psboot.rev
+          cd ps5
           # The payload's manifest names its PS5 crates by path.
           payload/deps.sh
           cargo update -p psboot-core --precise "$new"
@@ -59,7 +62,7 @@ jobs:
           git diff --stat
           echo "old=$old" >> "$GITHUB_OUTPUT"
           echo "new=$new" >> "$GITHUB_OUTPUT"
-          echo "patch=$(git diff -- Cargo.lock shim/Cargo.lock payload/Cargo.lock psboot.digest tests/image | base64 -w0)" >> "$GITHUB_OUTPUT"
+          echo "patch=$(git diff -- ../psboot.rev Cargo.lock shim/Cargo.lock payload/Cargo.lock tests/image | base64 -w0)" >> "$GITHUB_OUTPUT"
 
   psboot-bump:
     needs: psboot
@@ -79,12 +82,13 @@ jobs:
           PATCH: ${{ needs.psboot.outputs.patch }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$PATCH" ]; then echo "the lock files are at psboot's main"; exit 0; fi
+          if [ -z "$PATCH" ]; then echo "psboot.rev is at psboot's main"; exit 0; fi
           base64 -d <<<"$PATCH" | git apply
           # A commit made by hand on the branch stays: the bump waits until the branch is deleted.
           bash .github/bump-pr.sh pr --hand-commits leave psboot-bump "psboot ${NEW::7}" \
-            "cargo update to psboot $NEW in the three lock files: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/psboot/compare/${OLD::12}...${NEW::12}
-          tests and boot run on this branch." Cargo.lock shim/Cargo.lock payload/Cargo.lock psboot.digest tests/image -- tests.yml boot.yml
+            "Both platforms at psboot $NEW: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/psboot/compare/${OLD::12}...${NEW::12}
+          Tests and both platforms' builds run on this branch. Try it on a PS5 and a Mac before merging: every machine on a kernel bundle takes it by itself within about a day, and no older psboot after it." \
+            psboot.rev ps5/Cargo.lock ps5/shim/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- tests.yml ps5.yml asahi.yml
 
   # The OGC kernel Bazzite's image has: 7.3.9-ogc1.1.fc45.x86_64 is OGC's v7.3.9-ogc1.
   ogc:
@@ -96,7 +100,7 @@ jobs:
       actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: The ogc-bump pull request
+      - name: The ps5-ogc-bump pull request
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -107,14 +111,14 @@ jobs:
           refs="$(git ls-remote https://github.com/OpenGamingCollective/linux.git "refs/tags/$tag" "refs/tags/$tag^{}")"
           commit="$(tail -n1 <<<"$refs" | cut -f1)"
           [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "::error::OGC's linux has no $tag"; exit 1; }
-          echo "$tag $commit" | tee kernel/ogc/ogc.rev
+          echo "$tag $commit" | tee ps5/kernel/ogc/ogc.rev
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then git diff --stat; exit 0; fi
-          bash .github/bump-pr.sh pr --hand-commits leave ogc-bump "OGC's kernel ${tag#v}" \
-            "Bazzite's kernel is $linux: the platform kernel on OGC's follows it. boot compiles it on this branch." \
-            kernel/ogc/ogc.rev -- boot.yml
+          bash .github/bump-pr.sh pr --hand-commits leave ps5-ogc-bump "OGC's kernel ${tag#v}" \
+            "Bazzite's kernel is $linux: the platform kernel on OGC's follows it. The ps5 run compiles it on this branch." \
+            ps5/kernel/ogc/ogc.rev -- ps5.yml
 
   # The patches ps5-linux-image builds, the Linux they are for, and the onboard Wi-Fi's driver with its patches, which
-  # move with them. Patches that kernel/patches or kernel/ogc does not fit fail boot, and are fixed by hand on the
+  # move with them. Patches that ps5/kernel/patches or ps5/kernel/ogc does not fit fail the ps5 run, and are fixed by hand on the
   # branch.
   patches:
     runs-on: ubuntu-26.04
@@ -125,7 +129,7 @@ jobs:
       actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: The patches-bump pull request
+      - name: The ps5-patches-bump pull request
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -136,28 +140,146 @@ jobs:
             [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "::error::$1 has no $2" >&2; exit 1; }
             echo "$2 $commit"
           }
+          cd ps5/kernel
           raw=https://raw.githubusercontent.com/ps5-linux
-          image="$(bash .github/bump-pr.sh head https://github.com/ps5-linux/ps5-linux-image)"
+          image="$(bash ../../.github/bump-pr.sh head https://github.com/ps5-linux/ps5-linux-image)"
           tag="$(curl -fsSL "$raw/ps5-linux-image/$image/build_image.sh" | sed -nE 's/^PATCHES_REF="([^"]+)".*/\1/p')"
           [ -n "$tag" ] || { echo "::error::no PATCHES_REF in ps5-linux-image $image"; exit 1; }
-          read -r old _ < kernel/ps5-linux-patches.rev
+          read -r old _ < ps5-linux-patches.rev
           [ "$tag" != "$old" ] || { echo "the patches are at $tag"; exit 0; }
-          rev https://github.com/ps5-linux/ps5-linux-patches "$tag" > patches.rev
-          read -r _ commit < patches.rev
+          rev https://github.com/ps5-linux/ps5-linux-patches "$tag" > ps5-linux-patches.rev
+          read -r _ commit < ps5-linux-patches.rev
           linux="$(curl -fsSL "$raw/ps5-linux-patches/$commit/.config" | sed -nE 's/^# Linux\/[^ ]+ ([0-9.]+) .*/v\1/p' | head -n1)"
           rev https://github.com/gregkh/linux "$linux" > linux.rev
           nxp="$(curl -fsSL "$raw/ps5-linux-image/$image/docker/kernel-builder/build.sh" | sed -n 's/^MWIFIEX_NXP_REF=//p')"
           [ -n "$nxp" ] || { echo "::error::no MWIFIEX_NXP_REF in ps5-linux-image $image"; exit 1; }
-          rev https://github.com/nxp-imx/mwifiex "$nxp" heads > nxp.rev
-          mwifiex="$(bash .github/bump-pr.sh head https://github.com/ps5-linux/ps5-linux-mwifiex)"
-          read -r oldmwifiex < kernel/ps5-linux-mwifiex.rev
-          echo "$image" > kernel/ps5-linux-image.rev
-          echo "$mwifiex" > kernel/ps5-linux-mwifiex.rev
-          mv nxp.rev kernel/nxp-mwifiex.rev
-          mv patches.rev kernel/ps5-linux-patches.rev
-          mv linux.rev kernel/linux.rev
+          rev https://github.com/nxp-imx/mwifiex "$nxp" heads > nxp-mwifiex.rev
+          mwifiex="$(bash ../../.github/bump-pr.sh head https://github.com/ps5-linux/ps5-linux-mwifiex)"
+          read -r oldmwifiex < ps5-linux-mwifiex.rev
+          echo "$image" > ps5-linux-image.rev
+          echo "$mwifiex" > ps5-linux-mwifiex.rev
           git diff --stat
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then exit 0; fi
-          bash .github/bump-pr.sh pr --hand-commits leave patches-bump "ps5-linux-patches ${tag##*-}" \
-            "https://github.com/ps5-linux/ps5-linux-patches/compare/${old##*-}...${tag##*-}, for Linux ${linux#v}; the Wi-Fi's: https://github.com/ps5-linux/ps5-linux-mwifiex/compare/${oldmwifiex::12}...${mwifiex::12}, on NXP's $nxp. boot compiles the kernels on this branch." \
-            kernel/linux.rev kernel/ps5-linux-image.rev kernel/ps5-linux-patches.rev kernel/ps5-linux-mwifiex.rev kernel/nxp-mwifiex.rev -- boot.yml
+          bash ../../.github/bump-pr.sh pr --hand-commits leave ps5-patches-bump "ps5-linux-patches ${tag##*-}" \
+            "https://github.com/ps5-linux/ps5-linux-patches/compare/${old##*-}...${tag##*-}, for Linux ${linux#v}; the Wi-Fi's: https://github.com/ps5-linux/ps5-linux-mwifiex/compare/${oldmwifiex::12}...${mwifiex::12}, on NXP's $nxp. The ps5 run compiles the kernels on this branch." \
+            linux.rev ps5-linux-image.rev ps5-linux-patches.rev ps5-linux-mwifiex.rev nxp-mwifiex.rev -- ps5.yml
+
+  # The newest of each pin in asahi/.
+  asahi:
+    # Arm64 for bundle.sh's container.
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    outputs:
+      linux: ${{ steps.rev.outputs.linux }}
+      u_boot: ${{ steps.rev.outputs.u_boot }}
+      m1n1: ${{ steps.rev.outputs.m1n1 }}
+      kernel_16k: ${{ steps.rev.outputs.kernel_16k }}
+      kernel_16k_el10: ${{ steps.rev.outputs.kernel_16k_el10 }}
+      rpm_sysext: ${{ steps.rev.outputs.rpm_sysext }}
+      installer: ${{ steps.rev.outputs.installer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools
+        run: sudo apt-get install -y -qq podman >/dev/null
+      - name: The newest of each pin
+        id: rev
+        run: |
+          # Each value on its own line: a failed command fails the job, with no empty pin made of it.
+          # newest <repository> <tag ERE>: "<tag> <commit>" of the highest matching tag, the commit an annotated tag
+          # points at (build.sh's clone checks that one).
+          newest() {
+            local refs t
+            refs="$(git ls-remote --tags "$1")" || return 1
+            t="$(sed -n 's|^[0-9a-f]*\trefs/tags/\([^^]*\)$|\1|p' <<<"$refs" | grep -E "^$2\$" | sort -V | tail -n 1)"
+            [ -n "$t" ] || { echo "::error::$1: no tag matches $2"; return 1; }
+            awk -v r="refs/tags/$t" -v t="$t" '$2 == r { c = $1 } $2 == r "^{}" { p = $1 } END { print t, (p ? p : c) }' <<<"$refs"
+          }
+          # out <name> <value>: the output <name>
+          out() {
+            echo "$1: $2"
+            printf '%s<<EOF_PIN\n%s\nEOF_PIN\n' "$1" "$2" >> "$GITHUB_OUTPUT"
+          }
+          linux="$(newest https://github.com/AsahiLinux/linux 'asahi-[0-9]+\.[0-9]+(\.[0-9]+)*-[0-9]+')"
+          out linux "$linux"
+          u_boot="$(newest https://github.com/AsahiLinux/u-boot 'asahi-v[0-9]+\.[0-9]+-[0-9]+')"
+          out u_boot "$u_boot"
+          m1n1="$(newest https://github.com/AsahiLinux/m1n1 'v[0-9]+(\.[0-9]+)*')"
+          out m1n1 "$m1n1"
+          kernel="$(sudo asahi/bundle.sh newest)"
+          out kernel_16k "$kernel"
+          kernel="$(sudo PIN=kernel-16k-el10 asahi/bundle.sh newest)"
+          out kernel_16k_el10 "$kernel"
+          sysext="$(newest https://github.com/eseiker/rpm-sysext 'v[0-9]+(\.[0-9]+)*')"
+          sums="$(curl -sSfL "https://github.com/eseiker/rpm-sysext/releases/download/${sysext%% *}/SHA256SUMS")"
+          sha="$(sed -n 's/^\([0-9a-f]\{64\}\)  rpm-sysext-aarch64$/\1/p' <<<"$sums")"
+          [ -n "$sha" ] || { echo "::error::rpm-sysext ${sysext%% *} has no rpm-sysext-aarch64"; exit 1; }
+          out rpm_sysext "${sysext%% *} $sha"
+          v="$(curl -sSfL https://cdn.asahilinux.org/installer/latest)"
+          [[ $v =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::not an installer version: $v"; exit 1; }
+          curl -sSfL -o "$RUNNER_TEMP/installer.tar.gz" "https://cdn.asahilinux.org/installer/installer-$v.tar.gz"
+          sha="$(sha256sum "$RUNNER_TEMP/installer.tar.gz")"
+          out installer "$v ${sha%% *}"
+
+  asahi-bump:
+    needs: asahi
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The asahi-<pin>-bump pull request of each pin that moved
+        env:
+          LINUX: ${{ needs.asahi.outputs.linux }}
+          U_BOOT: ${{ needs.asahi.outputs.u_boot }}
+          M1N1: ${{ needs.asahi.outputs.m1n1 }}
+          KERNEL: ${{ needs.asahi.outputs.kernel_16k }}
+          KERNEL_EL10: ${{ needs.asahi.outputs.kernel_16k_el10 }}
+          RPM_SYSEXT: ${{ needs.asahi.outputs.rpm_sysext }}
+          INSTALLER: ${{ needs.asahi.outputs.installer }}
+        run: |
+          tried="Try it on a Mac before merging: it changes what Macs boot or install."
+          boot="$tried"' Unzip `latest.zip` from the `site` artifact of the asahi run on this branch over the ESP (README), then restart. https://platforms.psboot.dev/asahi/latest.zip goes back.'
+          # kernel <bundle's artifact>
+          kernel() {
+            echo "$tried On a system that runs on that kernel bundle, after the asahi run on this branch, then restart:"
+            printf '\n```sh\n%s\n```\n\n' "sudo PSBOOT_KERNEL_BUNDLE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$1:<first 12 digits of the commit here> /run/psboot-kernel/update kernel"
+            echo 'The daily update stays at that tag; the same command with `:latest` goes back to the kernel on main, but not to its psboot: the bundle has this branch'"'"'s psboot and `boot.bin` too, which `psboot-update.service` puts on the ESP, and those on main are older. To try the kernel alone, run `sudo systemctl mask psboot-update` first, and `unmask` it after going back. Or, after going back, unzip https://platforms.psboot.dev/asahi/latest.zip over the ESP (README).'
+          }
+          install="$tried"' In macOS, run `sh install.sh` with the `install.sh` from the `site` artifact of the asahi run on this branch: a full install.'
+          # pr <pin> <value> <title> <body>: asahi/<pin>.rev as <value> in the asahi-<pin>-bump pull request, on main.
+          pr() {
+            git reset -q --hard "$GITHUB_SHA"
+            git clean -fdq
+            [ "$(cat "asahi/$1.rev" 2>/dev/null)" != "$2" ] || { echo "$1.rev is the newest"; return 0; }
+            echo "$2" > "asahi/$1.rev"
+            bash .github/bump-pr.sh pr "asahi-$1-bump" "asahi: $3" "$4" "asahi/$1.rev" -- asahi.yml
+          }
+          # tag <pin>: the tag in <pin>.rev today.
+          tag() { cut -d' ' -f1 "asahi/$1.rev" 2>/dev/null || true; }
+          failed=0
+          for p in linux u-boot m1n1; do
+            case $p in linux) new=$LINUX ;; u-boot) new=$U_BOOT ;; m1n1) new=$M1N1 ;; esac
+            pr "$p" "$new" "$p ${new%% *}" \
+              "$p.rev to the newest release: https://github.com/AsahiLinux/$p/compare/$(tag "$p")...${new%% *}"$'\n\n'"$boot" ||
+              failed=1
+          done
+          for p in kernel-16k kernel-16k-el10; do
+            case $p in
+              kernel-16k) new=$KERNEL copr=@asahi/kernel a=psboot-asahi-platform ;;
+              *) new=$KERNEL_EL10 copr=@centoshyperscale/asahi a=psboot-asahi-platform-el10 ;;
+            esac
+            pr "$p" "$new" "$p $(sed -n '1s/.*kernel-16k-core-\(.*\)\.rpm$/\1/p' <<<"$new")" \
+              "$p.rev to the newest kernel-16k of the \`$copr\` copr."$'\n\n'"$(kernel "$a")" || failed=1
+          done
+          pr rpm-sysext "$RPM_SYSEXT" "rpm-sysext ${RPM_SYSEXT%% *}" \
+            "rpm-sysext.rev to the newest release: https://github.com/eseiker/rpm-sysext/compare/$(tag rpm-sysext)...${RPM_SYSEXT%% *}"$'\n\n'"$tried" ||
+            failed=1
+          pr installer "$INSTALLER" "installer ${INSTALLER%% *}" \
+            "installer.rev to the Asahi installer https://cdn.asahilinux.org/installer/latest names."$'\n\n'"$install" || failed=1
+          exit "$failed"
