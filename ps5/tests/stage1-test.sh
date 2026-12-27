@@ -370,7 +370,22 @@ GPT="$(losetup -P --show -f "$W/tramp.img")"
 udevadm settle 2>/dev/null || sleep 1
 e2label "${GPT}p1" ""
 mkfs.vfat "${GPT}p2" >/dev/null
-echo '#### LoaderInfo: psboot-stub 0.2.0 ####' > "$W/uki.efi"
+# A psboot.efi as far as psboot reads one: a PE whose sections name its version and the PS5 (.psbver, .psbmach).
+uki() { # <file> <version>
+    local v="$2" z=/dev/zero
+    le() { printf "\\$(printf %03o $(($1 & 255)))\\$(printf %03o $(($1 >> 8)))\0\0"; }
+    {
+        printf 'MZ' && head -c 58 $z && le 64
+        printf 'PE\0\0\0\0\002\0' && head -c 12 $z && printf '\040\0\0\0' && head -c 32 $z
+        printf '.psbver\0' && le ${#v} && head -c 4 $z && le 512 && le 512 && head -c 16 $z
+        printf '.psbmach' && le 3 && head -c 4 $z && le 512 && le 1024 && head -c 16 $z
+        head -c 312 $z
+        printf %s "$v" && head -c $((512 - ${#v})) $z
+        printf ps5 && head -c 509 $z
+        echo '#### LoaderInfo: psboot-stub 0.2.0 ####'
+    } > "$1"
+}
+uki "$W/uki.efi" 9.0.0
 mount "${GPT}p2" "$W/mnt"
 mkdir -p "$W/mnt/EFI/BOOT" "$W/mnt/psboot"
 echo shim > "$W/mnt/psboot/uboot-shim"
@@ -417,6 +432,16 @@ run "$tramp psboot.ps5.started_from=UUID=$from psboot.ps5.chained=1"
 expect "chained: boots the entry" "/mnt/boot/ostree/default-new/vmlinuz-7.3.3"
 run "$tramp psboot.ps5.started_from=UUID=$from psboot.entry=ostree-1 psboot.ps5.chained=1"
 expect "chained: the entry named" "/mnt/boot/ostree/default-old/vmlinuz-7.3.3"
+# An older psboot on the ESP: this one goes on itself, from /data and for an entry.
+uki "$W/old.efi" 0.1.0
+mount "${GPT}p2" "$W/mnt"
+cp "$W/old.efi" "$W/mnt/EFI/BOOT/BOOTX64.EFI"
+umount "$W/mnt"
+for started in none "UUID=$from"; do
+    run "$tramp psboot.ps5.started_from=$started" --tmpfs /sys/firmware
+    expect "started from $started, an older psboot on the ESP: boots the entry" "/mnt/boot/ostree/default-new/vmlinuz-7.3.3"
+    grep -q "psboot is older than this one" "$W/init.log" || { echo "FAIL started from $started: the older psboot not named"; fail=1; }
+done
 losetup -d "$FATDEV"
 FATDEV=
 losetup -d "$GPT"
