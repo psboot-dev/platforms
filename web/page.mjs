@@ -1,5 +1,5 @@
 // The page: unkernel's display and console for psboot and what it boots.
-import { bundledBoot, checkSupport, domCodeToLinux, fetchRoutes, openDataDisk, openDistroDisk, openHttpDisk, resetDataDisk } from "unkernel";
+import { bundledBoot, checkSupport, dataDiskInfo, domCodeToLinux, fetchRoutes, openDataDisk, openDistroDisk, openHttpDisk, resetDataDisk } from "unkernel";
 import { hex } from "./bytes.mjs";
 import { DISK_BYTES, normalRef, pull, relabel } from "./container.mjs";
 import { boot, within } from "./host.mjs";
@@ -156,7 +156,8 @@ const asked = URL.parse(new URLSearchParams(location.search).get("proxy") ?? "")
 const local = asked?.protocol === "http:" && ["localhost", "127.0.0.1"].includes(asked.hostname);
 const PROXY = local ? asked.href : config.proxy;
 $("proxy").textContent = new URL(PROXY).host;
-// The pulled images, `{ ref, label }`, the newest last; `pending` while the pull runs.
+// The pulled images, `{ ref, label, title, at }` (`at`: when), the newest last; `pending` while the pull runs, and
+// while the disk is deleted.
 const KEY = "psboot.images";
 const saved = () => {
   try {
@@ -173,8 +174,52 @@ const save = (list) => {
 };
 const finished = () => saved().filter((i) => !i.pending);
 const without = (label) => saved().filter((i) => i.label !== label);
-const shown = () => ($("forget").hidden = !saved().length);
+const size = (n) => (n < 2 ** 30 ? `${Math.ceil(n / 2 ** 20)} MB` : `${(n / 2 ** 30).toFixed(1)} GB`);
+// Whether a boot, a pull or a forget runs: the buttons wait for its end.
+let working = false;
+// The list of the pulled images.
+function shown() {
+  const list = finished();
+  $("pulled").hidden = !list.length;
+  $("forget").hidden = list.length < 2;
+  $("images").replaceChildren(...list.map((i) => {
+    const row = document.createElement("li");
+    const name = document.createElement("span");
+    name.textContent = i.ref;
+    const facts = document.createElement("small");
+    const pulled = i.at ? `pulled ${new Date(i.at).toLocaleDateString()}` : "";
+    facts.textContent = pulled;
+    dataDiskInfo({ name: i.label }).then(({ bytes }) => bytes && (facts.textContent = [pulled, size(bytes)].filter(Boolean).join(", "))).catch(() => {});
+    const button = (text, does) => {
+      const b = document.createElement("button");
+      Object.assign(b, { type: "button", className: "plain", textContent: text, ariaLabel: `${text}: ${i.ref}` });
+      b.addEventListener("click", () => does(i.ref));
+      return b;
+    };
+    row.append(name, facts, button("Boot", bootPulled), button("Pull again", pullAgain), button("Forget", forgetOne));
+    return row;
+  }));
+  waiting();
+}
+const waiting = () => document.querySelectorAll("#boot, #pulled button").forEach((b) => (b.disabled = working));
+async function work(does) {
+  if (working) return;
+  working = true;
+  waiting();
+  try {
+    await does();
+  } catch (err) {
+    status(String(err.message ?? err));
+  } finally {
+    vm = null;
+    release();
+    working = false;
+    shown();
+  }
+}
 shown();
+// Another tab's pulls and forgets.
+addEventListener("storage", (e) => [KEY, null].includes(e.key) && shown());
 // A pull the tab closed on left its disk: freed, unless a pull in another tab holds it.
 const lock = (label) => `psboot.pull ${label}`;
 for (const { label } of saved().filter((i) => i.pending)) {
@@ -199,24 +244,99 @@ const release = () => {
   for (const end of inUse.values()) end();
   inUse.clear();
 };
-$("forget").addEventListener("click", async () => {
-  let kept = 0;
-  const forget = async (label) => {
-    await resetDataDisk({ name: label }).catch(() => {});
-    save(without(label));
-  };
-  for (const { label } of saved()) {
-    if (navigator.locks) await navigator.locks.request(useLock(label), { ifAvailable: true }, (held) => (held ? forget(label) : void kept++));
-    else await forget(label);
-  }
-  shown();
-  status(kept ? `Pulled images forgotten, but for ${kept} in use in another tab.` : "Pulled images forgotten.");
+async function forget(label) {
+  await resetDataDisk({ name: label }).catch(() => {});
+  save(without(label));
+}
+function bootPulled(ref) {
+  $("image").value = ref;
+  $("form").requestSubmit();
+}
+function forgetOne(ref) {
+  if (!confirm(`Forget ${ref}? Its disk is deleted, with all that was done in that system.`)) return;
+  work(async () => {
+    const label = finished().find((i) => i.ref === ref)?.label;
+    if (label && !(await hold(label))) throw new Error(`${ref} is in use in another tab`);
+    if (label) await forget(label);
+    status(`${ref} forgotten.`);
+  });
+}
+$("forget").addEventListener("click", () => {
+  if (!confirm("Forget all pulled images? Their disks are deleted, with all that was done in those systems.")) return;
+  work(async () => {
+    let kept = 0;
+    for (const { label } of saved()) {
+      if (await hold(label)) await forget(label);
+      else kept++;
+    }
+    status(kept ? `Pulled images forgotten, but for ${kept} in use in another tab.` : "Pulled images forgotten.");
+  });
 });
 
 const labelOf = async (ref) => {
   const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ref)));
   return `psb-${hex(sum.slice(0, 6))}`;
 };
+
+async function loadKernel() {
+  const support = await checkSupport();
+  if (!support.ok) throw new Error(`This browser cannot run unkernel: ${support.problems.join("; ")}`);
+  status("Loading the kernel…");
+  return WebAssembly.compileStreaming(get("unkernel/unkernel.wasm"));
+}
+
+// Pulls `ref` onto a new disk, `label`, which this tab holds. `old`, the label of an earlier pull of it, is forgotten
+// once that is done, and stays when it fails.
+async function pullTo(kernel, { ref, label, title, old }) {
+  const stage = new Uint8Array(await (await get("pull.cpio")).arrayBuffer());
+  const pullNew = async () => {
+    await resetDataDisk({ name: label }).catch(() => {});
+    save([...without(label), { ref, label, pending: true }]);
+    const disk = await openDataDisk({ name: label, template: bundledBoot(kernel).datadisk, size: DISK_BYTES });
+    await relabel(disk, label);
+    // Kept storage has more room in some browsers (Firefox), and is not evicted.
+    await navigator.storage?.persist?.().catch(() => {});
+    await pull({
+      kernel, stage, disk, ref, label, title, proxy: PROXY,
+      setup: [...$("setup").querySelectorAll("input:checked")].map((i) => i.value),
+      attach(v) {
+        vm = v;
+        term.reset();
+        v.onOutput((b) => term.write(b));
+      },
+      log: (m) => status(`Pulling ${ref}: ${m}`),
+    }).catch(async (e) => {
+      // The disk is in the browser's storage, IndexedDB or OPFS alike: its quota is the limit.
+      const q = await navigator.storage?.estimate?.().catch(() => null);
+      const gb = (n) => (n / 2 ** 30).toFixed(1);
+      await forget(label);
+      throw q?.quota ? new Error(`${e.message} (this site may keep ${gb(q.quota)} GB here, ${gb(q.usage)} GB used)`) : e;
+    });
+    return disk;
+  };
+  const disk = await (navigator.locks ? navigator.locks.request(lock(label), pullNew) : pullNew());
+  vm = null;
+  save([...without(label).map((i) => (i.label === old ? { ...i, pending: true } : i)), { ref, label, title, at: Date.now() }]);
+  if (old) await forget(old);
+  shown();
+  return disk;
+}
+
+function pullAgain(ref) {
+  if (!confirm(`Pull ${ref} again? Its disk is replaced, and all that was done in that system is lost.`)) return;
+  work(async () => {
+    const { label: old, title = ref } = finished().find((i) => i.ref === ref) ?? {};
+    // The old disk stays until the new one is done: the new one takes the other of an image's two labels.
+    const first = await labelOf(ref);
+    const label = old === first ? await labelOf(`${ref} again`) : first;
+    if ((old && !(await hold(old))) || !(await hold(label))) throw new Error(`${ref} is in use in another tab`);
+    const kernel = await loadKernel();
+    await pullTo(kernel, { ref, label, title, old }).catch((e) => {
+      throw old ? new Error(`${e.message ?? e}. The one pulled before is kept.`) : e;
+    });
+    status(`${ref} pulled again.`);
+  });
+}
 
 // The disks of the pulled images that no other tab uses, how many one does (`busy`), and the label of the one typed
 // in, which is pulled first if it was not before.
@@ -230,39 +350,7 @@ async function images(kernel) {
   const label = chosen ?? (ref && await labelOf(ref));
   if (ref && !(await hold(label))) throw new Error(`${ref} is in use in another tab`);
   if (ref && !chosen) {
-    const stage = new Uint8Array(await (await get("pull.cpio")).arrayBuffer());
-    const pullNew = async () => {
-      await resetDataDisk({ name: label }).catch(() => {});
-      save([...without(label), { ref, label, pending: true }]);
-      shown();
-      const disk = await openDataDisk({ name: label, template, size: DISK_BYTES });
-      await relabel(disk, label);
-      // Kept storage has more room in some browsers (Firefox), and is not evicted.
-      await navigator.storage?.persist?.().catch(() => {});
-      await pull({
-        kernel, stage, disk, ref, label, title: typed, proxy: PROXY,
-        setup: [...$("setup").querySelectorAll("input:checked")].map((i) => i.value),
-        attach(v) {
-          vm = v;
-          term.reset();
-          v.onOutput((b) => term.write(b));
-        },
-        log: (m) => status(`Pulling ${ref}: ${m}`),
-      }).catch(async (e) => {
-        // The disk is in the browser's storage, IndexedDB or OPFS alike: its quota is the limit.
-        const q = await navigator.storage?.estimate?.().catch(() => null);
-        const gb = (n) => (n / 2 ** 30).toFixed(1);
-        await resetDataDisk({ name: label }).catch(() => {});
-        save(without(label));
-        shown();
-        throw q?.quota ? new Error(`${e.message} (this site may keep ${gb(q.quota)} GB here, ${gb(q.usage)} GB used)`) : e;
-      });
-      return disk;
-    };
-    const disk = await (navigator.locks ? navigator.locks.request(lock(label), pullNew) : pullNew());
-    vm = null;
-    save([...without(label), { ref, label }]);
-    open.set(label, disk);
+    open.set(label, await pullTo(kernel, { ref, label, title: typed }));
     chosen = label;
   }
   let busy = 0;
@@ -272,22 +360,18 @@ async function images(kernel) {
   return { attached, chosen, busy };
 }
 
-$("form").addEventListener("submit", async (e) => {
+$("form").addEventListener("submit", (e) => {
   e.preventDefault();
-  const support = await checkSupport();
-  if (!support.ok) return status(`This browser cannot run unkernel: ${support.problems.join("; ")}`);
-  // The pulled images' disks are in use until the boot ends.
-  $("boot").disabled = $("forget").disabled = true;
-  try {
-    status("Loading the kernel…");
-    const kernel = await WebAssembly.compileStreaming(get("unkernel/unkernel.wasm"));
+  work(async () => {
+    const kernel = await loadKernel();
     const { attached: pulled, chosen, busy } = await images(kernel);
     status("Loading psboot…");
     const [stage1, d] = await Promise.all([
       get("stage1.cpio").then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)),
       disks(),
     ]);
-    if (!d.length && !chosen && !$("samples").checked) throw new Error("nothing to boot: pick the samples, disk images or a container image");
+    const others = busy ? ` (pulled images in use in another tab: ${busy})` : "";
+    if (!d.length && !pulled.length && !$("samples").checked) throw new Error(`nothing to boot: pick the samples, disk images or a container image${others}`);
     const end = await boot({
       kernel,
       stage1,
@@ -316,18 +400,12 @@ $("form").addEventListener("submit", async (e) => {
         screen.hidden = true;
         // The screen had the focus, and keys reach the console only through the terminal's.
         term.focus();
-        status(what === "psboot" ? `psboot: pick an entry${busy ? ` (pulled images in use in another tab: ${busy})` : ""}` : `Booted with ${what}; rebooting goes back to psboot`);
+        status(what === "psboot" ? `psboot: pick an entry${others}` : `Booted with ${what}; rebooting goes back to psboot`);
         v.onOutput((b) => term.write(b));
       },
     });
     status(`Stopped (${end.kind}, ${end.code}). Boot again to start over.`);
-  } catch (err) {
-    status(String(err.message ?? err));
-  } finally {
-    vm = null;
-    release();
-    $("boot").disabled = $("forget").disabled = false;
-  }
+  });
 });
 // index.html keeps Boot disabled until here.
 $("boot").disabled = false;
