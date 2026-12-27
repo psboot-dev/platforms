@@ -24,7 +24,7 @@ DATE="$(git -C "$K" log -1 --format=%ct -- "${inputs[@]}")"
 
 "$K/source.sh" "$W"
 read -r tag _ < "$K/linux.rev"
-flavour= release="$N.ps5"
+flavour='' release="$N.ps5"
 if [ -n "${OGC:-}" ]; then
     "$K/ogc/merge.sh" "$L"
     read -r ogc _ < "$K/ogc/ogc.rev"

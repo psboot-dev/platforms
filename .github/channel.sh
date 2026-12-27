@@ -10,8 +10,8 @@ config="$(realpath "$(dirname "$0")/signing-config.json")"
 workflow="$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
 header='# psboot kernel bundle '
 
-tags="$(sudo skopeo list-tags --retry-times 3 "docker://$artifact" |
-    jq -r --arg c "$commit" '.Tags[] | select(. == $c or startswith($c + "-"))')"
+there="$(sudo skopeo list-tags --retry-times 3 "docker://$artifact" | jq -r '.Tags[]')"
+tags="$(grep -E "^$commit(-|\$)" <<<"$there" || true)"
 [ -n "$tags" ] || { echo "::error::there is no $artifact:$commit" && exit 1; }
 for tag in $tags; do
     to="$artifact:$channel${tag#"$commit"}" d="$(mktemp -d)"
@@ -31,4 +31,9 @@ for tag in $tags; do
     sudo podman artifact rm "$to" "$artifact:$tag" >/dev/null
     rm -rf "$d"
     echo "$to: $tag"
+done
+# The variants the channel or latest has and this commit does not.
+for tag in $(sed -nE "s/^(latest|$channel)(-.*)?\$/$commit\2/p" <<<"$there" | sort -u); do
+    grep -qxF "$tag" <<<"$tags" ||
+        echo "::warning::there is no $artifact:$tag: $artifact:$channel${tag#"$commit"} stays an older commit's, or is not there"
 done

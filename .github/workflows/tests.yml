@@ -112,6 +112,12 @@ jobs:
       - name: The CI scripts psboot's repositories share are the ones .github/shared.sha256 names
         working-directory: .
         run: sha256sum --strict -c .github/shared.sha256
+      - name: shellcheck warns of nothing in the scripts
+        working-directory: .
+        run: |
+          command -v shellcheck >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck >/dev/null; }
+          shellcheck -x -S warning $(git ls-files '*.sh') asahi/platform/hook ps5/kernel/packages/debian/{headers.postinst,image.script} \
+            ps5/platform/run/psboot-kernel/bin/bazzite/rpm-ostree ps5/rootfs/usr/libexec/ps5/ps5-bt-sync-stage1
       - name: The three lock files are at psboot.rev, "<commit> <psboot's artifact's manifest digest>"
         run: |
           pin="$(stage1/psboot-rev.sh Cargo.lock shim/Cargo.lock payload/Cargo.lock 2>&1)" || { echo "::error::$pin"; exit 1; }

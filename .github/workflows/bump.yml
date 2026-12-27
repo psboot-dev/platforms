@@ -87,8 +87,8 @@ jobs:
           # A commit made by hand on the branch stays: the bump waits until the branch is deleted.
           bash .github/bump-pr.sh pr --hand-commits leave psboot-bump "psboot ${NEW::7}" \
             "Both platforms at psboot $NEW: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/psboot/compare/${OLD::12}...${NEW::12}
-          Tests and both platforms' builds run on this branch. Try it on a PS5 and a Mac before merging: every machine on a kernel bundle takes it by itself within about a day, and no older psboot after it." \
-            psboot.rev ps5/Cargo.lock ps5/shim/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- tests.yml ps5.yml asahi.yml web.yml
+          Tests, both platforms' builds and asahi-stock, stock images on the Macs' bundles in QEMU, run on this branch. Try it on a PS5 and a Mac before merging: every machine on a kernel bundle takes it by itself within about a day, and no older psboot after it." \
+            psboot.rev ps5/Cargo.lock ps5/shim/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- tests.yml ps5.yml asahi.yml asahi-stock.yml web.yml
 
   # The OGC kernel Bazzite's image has: 7.3.9-ogc1.1.fc45.x86_64 is OGC's v7.3.9-ogc1.
   ogc:
@@ -258,7 +258,14 @@ jobs:
             git clean -fdq
             [ "$(cat "asahi/$1.rev" 2>/dev/null)" != "$2" ] || { echo "$1.rev is the newest"; return 0; }
             echo "$2" > "asahi/$1.rev"
-            bash .github/bump-pr.sh pr "asahi-$1-bump" "asahi: $3" "$4" "asahi/$1.rev" -- asahi.yml
+            local body="$4" workflows=(asahi.yml)
+            case $1 in
+              kernel-16k* | rpm-sysext)
+                body+=$'\n\n''The asahi-stock run on this branch, no required check, boots stock images on the bundle in QEMU.'
+                workflows+=(asahi-stock.yml)
+                ;;
+            esac
+            bash .github/bump-pr.sh pr "asahi-$1-bump" "asahi: $3" "$body" "asahi/$1.rev" -- "${workflows[@]}"
           }
           # tag <pin>: the tag in <pin>.rev today.
           tag() { cut -d' ' -f1 "asahi/$1.rev" 2>/dev/null || true; }

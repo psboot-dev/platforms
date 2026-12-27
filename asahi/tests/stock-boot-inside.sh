@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # tests/stock-boot.sh's checks, run in the booted system: STOCK <what> on the serial console.
 # Opened for each line: a getty that starts hangs the console up.
 exec > >(while IFS= read -r l; do echo "$l" >/dev/ttyAMA0; done) 2>&1

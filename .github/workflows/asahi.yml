@@ -18,9 +18,10 @@ on:
         type: choice
         options: [beta, latest]
 
+# main's runs and a channel's queue (ps5.yml).
 concurrency:
-  group: asahi-${{ github.event.pull_request.number || inputs.commit || github.ref }}
-  cancel-in-progress: true
+  group: asahi-${{ github.event.pull_request.number || inputs.commit && format('channel-{0}', inputs.channel) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
