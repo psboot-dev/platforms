@@ -81,10 +81,6 @@ else
     git -C "$p" checkout -q FETCH_HEAD
 fi
 [ "$(git -C "$p" rev-parse HEAD)" = "$rev" ] || { echo "$p is not at psboot.rev $rev" >&2 && exit 1; }
-# Where the boot command adds to psboot's command line, it gives the whole line in place of the UKI's: psboot-build's.
-c=$(sed -n 's/^const CMDLINE: &str = "\(.*\)";$/\1/p' "$p/crates/tools/psboot-build/src/main.rs")
-[ -n "$c" ] && ! grep -o 'setenv bootargs [^;]*' "$here/bootcmd.cmd" | grep -vqF -- "$c" ||
-    { echo "bootcmd.cmd: a setenv bootargs without psboot-build's command line \"$c\"" >&2 && exit 1; }
 # The Asahi installer install runs: installer.rev's version, which it checks against the sha256 there.
 iv= is=
 [ ! -f "$here/installer.rev" ] || read -r iv is < "$here/installer.rev"
@@ -213,7 +209,10 @@ if [ -z "${PSBOOT:-}" ]; then
         done_ "$k"
     }
     h=$KEPT/hostap
-    kept "$h" "$p/build/hostap.sh" || {
+    # With the packages it links in statically: a security update of one keeps its upstream version.
+    dpkg-query -W -f '${Package} ${Version}\n' libc6-dev libssl-dev libnl-3-dev libnl-genl-3-dev libzstd-dev \
+        zlib1g-dev > "$w/hostap.libs" || pkg-config --modversion libcrypto libnl-3.0 >> "$w/hostap.libs"
+    kept "$h" "$p/build/hostap.sh" "$p/build/versions" "$w/hostap.libs" || {
         bash "$p/build/hostap.sh" "$h"
         done_ "$h"
     }
@@ -244,6 +243,10 @@ if [ -z "${PSBOOT:-}" ]; then
         PSBOOT_INSTALLER="${CARGO_TARGET_DIR:-$p/target}/aarch64-unknown-linux-musl/release/psboot-install" \
         PSBOOT_INSTALLER_CONF=$w/install.conf PSBOOT_LOGO=$here/artwork/m1n1-256.png \
         sh "$p/build/psboot.sh" aarch64 "$k" "$w/out"
+    # Where the boot command adds to psboot's command line, it gives the whole line in place of the UKI's: psboot-build's.
+    c=$("${CARGO_TARGET_DIR:-$p/target}/aarch64-unknown-linux-musl/release/psboot-build" cmdline)
+    [ -n "$c" ] && ! grep -o 'setenv bootargs [^;]*' "$here/bootcmd.cmd" | grep -vqF -- "$c" ||
+        { echo "bootcmd.cmd: a setenv bootargs without psboot-build's command line \"$c\"" >&2 && exit 1; }
     PSBOOT=$w/out/psboot-aarch64.zip
 fi
 unzip -q "$PSBOOT" -d "$w/esp"
