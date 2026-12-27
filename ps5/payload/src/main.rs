@@ -53,13 +53,13 @@ pub fn psboot_ps5(tag: Option<&str>) -> String {
     format!("ghcr.io/{}/psboot-ps5:{tag}", repo().0)
 }
 
-/// A file on the Pages site: PSBOOT_SITE (tests), else PSBOOT_SITE at build time (ps5-payload.yml's, a custom domain where
-/// Pages has one), else <owner>.github.io/<repo>.
+/// A file in the Pages site's ps5/: PSBOOT_SITE (tests), else PSBOOT_SITE at build time (ps5-payload.yml's, a custom domain
+/// where Pages has one), else <owner>.github.io/<repo>/ps5.
 pub fn site(file: &str) -> String {
     let built = option_env!("PSBOOT_SITE").filter(|s| !s.is_empty()).map(String::from);
     let base = registry::test_hook("PSBOOT_SITE").or(built).unwrap_or_else(|| {
         let (owner, name) = repo();
-        format!("https://{owner}.github.io/{name}")
+        format!("https://{owner}.github.io/{name}/ps5")
     });
     format!("{}/{file}", base.trim_end_matches('/'))
 }

@@ -244,14 +244,14 @@ jobs:
           INSTALLER: ${{ needs.asahi.outputs.installer }}
         run: |
           tried="Try it on a Mac before merging: it changes what Macs boot or install."
-          boot="$tried"' Unzip `latest.zip` from the `site` artifact of the asahi run on this branch over the ESP (README), then restart. The `latest.zip` of https://ps5.psboot.dev/asahi goes back.'
+          boot="$tried"' Unzip `latest.zip` from the `site` artifact of the asahi run on this branch over the ESP (README), then restart. https://platforms.psboot.dev/asahi/latest.zip goes back.'
           # kernel <bundle's artifact>
           kernel() {
             echo "$tried On a system that runs on that kernel bundle, after the asahi run on this branch, then restart:"
             printf '\n```sh\n%s\n```\n\n' "sudo PSBOOT_KERNEL_BUNDLE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$1:<first 12 digits of the commit here> /run/psboot-kernel/update kernel"
-            echo 'The daily update stays at that tag; the same command with `:latest` goes back to the kernel on main, but not to its psboot: the bundle has this branch'"'"'s psboot and `boot.bin` too, which `psboot-update.service` puts on the ESP, and those on main are older. To try the kernel alone, run `sudo systemctl mask psboot-update` first, and `unmask` it after going back. Or, after going back, unzip https://ps5.psboot.dev/asahi/latest.zip over the ESP (README).'
+            echo 'The daily update stays at that tag; the same command with `:latest` goes back to the kernel on main, but not to its psboot: the bundle has this branch'"'"'s psboot and `boot.bin` too, which `psboot-update.service` puts on the ESP, and those on main are older. To try the kernel alone, run `sudo systemctl mask psboot-update` first, and `unmask` it after going back. Or, after going back, unzip https://platforms.psboot.dev/asahi/latest.zip over the ESP (README).'
           }
-          install="$tried"' In macOS, run `sh install` with the `install` from the `site` artifact of the asahi run on this branch: a full install.'
+          install="$tried"' In macOS, run `sh install.sh` with the `install.sh` from the `site` artifact of the asahi run on this branch: a full install.'
           # pr <pin> <value> <title> <body>: asahi/<pin>.rev as <value> in the asahi-<pin>-bump pull request, on main.
           pr() {
             git reset -q --hard "$GITHUB_SHA"

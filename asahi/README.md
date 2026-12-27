@@ -4,7 +4,7 @@
 [Asahi Linux](https://asahilinux.org)'s installer at `installer.rev` (its version and sha256):
 
 ```sh
-curl -sSfL https://ps5.psboot.dev/asahi/install | sh
+curl -sSfL https://platforms.psboot.dev/asahi/install.sh | sh
 ```
 
 It makes a new macOS boot volume with Asahi's m1n1 (stage 1) and a 1 GB FAT ESP beside it, which holds:
@@ -31,12 +31,12 @@ fetches a new bundle gets psboot with it, and `psboot-update.service` puts a new
 its plugins and `boot.bin` (the one before stays as `m1n1/boot.bin.old`); `sudo systemctl mask psboot-update` stops that.
 The settings at the end of the `boot.bin` it replaces (`display=`, `chosen.*=` and m1n1's others) go into the new one;
 a `boot.bin` with a newer m1n1, or whose parts are not all known, stays as it is.
-Without such a system, unzip [latest.zip](https://ps5.psboot.dev/asahi/latest.zip) over psboot's ESP (the EFI
+Without such a system, unzip [latest.zip](https://platforms.psboot.dev/asahi/latest.zip) over psboot's ESP (the EFI
 partition the installer made for it, not another OS's) once it matches
-[SHA256SUMS](https://ps5.psboot.dev/asahi/SHA256SUMS), for example from Linux with the ESP mounted at `/mnt`:
+[SHA256SUMS](https://platforms.psboot.dev/asahi/SHA256SUMS), for example from Linux with the ESP mounted at `/mnt`:
 
 ```sh
-curl -sSfL -O https://ps5.psboot.dev/asahi/latest.zip -O https://ps5.psboot.dev/asahi/SHA256SUMS
+curl -sSfL -O https://platforms.psboot.dev/asahi/latest.zip -O https://platforms.psboot.dev/asahi/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS && sudo unzip -o latest.zip -d /mnt
 ```
 
@@ -56,12 +56,12 @@ next newer psboot brings its own `boot.bin` again.
 EFI variables survive reboots in the ESP's `ubootefi.var`, as on the other machines psboot starts under U-Boot.
 
 A Linux with Asahi's `update-m1n1` can make `boot.bin` itself, from
-[update-m1n1/m1n1.bin](https://ps5.psboot.dev/asahi/update-m1n1/m1n1.bin) (m1n1 with psboot's logo) as `M1N1=`,
-[update-m1n1/u-boot-nodtb.bin](https://ps5.psboot.dev/asahi/update-m1n1/u-boot-nodtb.bin) as `U_BOOT=` and, as `DTBS=`,
-[update-m1n1/dtbs.bin](https://ps5.psboot.dev/asahi/update-m1n1/dtbs.bin), the device trees here, or its own kernel's; all are in
+[update-m1n1/m1n1.bin](https://platforms.psboot.dev/asahi/update-m1n1/m1n1.bin) (m1n1 with psboot's logo) as `M1N1=`,
+[update-m1n1/u-boot-nodtb.bin](https://platforms.psboot.dev/asahi/update-m1n1/u-boot-nodtb.bin) as `U_BOOT=` and, as `DTBS=`,
+[update-m1n1/dtbs.bin](https://platforms.psboot.dev/asahi/update-m1n1/dtbs.bin), the device trees here, or its own kernel's; all are in
 `SHA256SUMS`, and in the OCI artifact `ghcr.io/<owner>/psboot-asahi:<commit's first 12 digits>` (`latest` for main),
 with `psboot.efi` and its plugins, for `psbootctl update`.
-[update-m1n1/LICENSES](https://ps5.psboot.dev/asahi/update-m1n1/LICENSES) names the licence and source of each of the three
+[update-m1n1/LICENSES](https://platforms.psboot.dev/asahi/update-m1n1/LICENSES) names the licence and source of each of the three
 and has the licences' texts; the artifact has the release's `LICENSES`, which is `psboot/LICENSES` on the ESP. The
 sources of m1n1 (with its crates) and U-Boot as built, with what this repository adds to them, are beside the binaries
 in both places: `m1n1_<tag>-source.tar.xz` and `u-boot_<tag>-source.tar.xz`.
@@ -132,7 +132,7 @@ not have it.
 
 ## Build
 
-`./build.sh <site> <esp>` writes what the installer reads (`installer_data.json`, `os/psboot-<time>.zip`, `install`),
+`./build.sh <site> <esp>` writes what the installer reads (`installer_data.json`, `os/psboot-<time>.zip`, `install.sh`),
 `latest.zip` (that ESP's files alone) and `update-m1n1/`, with `SHA256SUMS` of them, and into `<esp>` that ESP's files: m1n1 at `m1n1.rev`, the device trees and kernel at `linux.rev` (its own release, not tied to
 psboot's kernel version), Asahi's U-Boot at `u-boot.rev` and psboot at `../psboot.rev`, whose version gets this
 repository's commit after it (`<psboot's version>+<time>g<hash>`). It runs on arm64 Linux with

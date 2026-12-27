@@ -1,7 +1,7 @@
 name: ps5-payload
 
 # The psboot payload with ps5-linux-loader built in, as a ps5-payload-manager repository on Pages:
-# <the Pages site, its custom domain if it has one>/payloads.json. On main it follows ps5.yml, whose boot files the
+# <the Pages site, its custom domain if it has one>/ps5/payloads.json. On main it follows ps5.yml, whose boot files the
 # payload names by their digest.
 
 on:
@@ -42,7 +42,7 @@ jobs:
     with:
       # What the payload is built from: a pull request without them skips the build. On main, one with none of them new
       # and the same boot files is already on Pages.
-      paths: ps5/payload/*|ps5/crates/*|ps5/Cargo.toml|.github/workflows/ps5-payload.yml|ps5/web/*|web/*
+      paths: ps5/payload/*|ps5/crates/*|ps5/Cargo.toml|.github/workflows/ps5-payload.yml
 
   build:
     needs: changes
@@ -76,11 +76,7 @@ jobs:
           sha="$LOADER_REF"
           # --long: v2.6-0-g<sha> on a tag, so the commit count always comes before the hash.
           version="$(git -C loader describe --tags --long --always "$LOADER_REF")-psboot.$GITHUB_RUN_NUMBER"
-          IFS='|' read -ra globs <<<"$PATHS"
-          # The payload's version follows its own sources, not the site's page.
-          paths=()
-          for p in "${globs[@]}"; do case $p in ps5/web/* | web/*) ;; *) paths+=("$p") ;; esac; done
-          psha="$(git -C self log -1 --format=%H -- ps5/web web)"
+          IFS='|' read -ra paths <<<"$PATHS"
           rsha="$(git -C self log -1 --format=%H -- "${paths[@]}")"
           # Cargo.toml's version + this workflow's run: a new loader, built in, makes a new run.
           rversion="$(sed -n 's/^version = "\(.*\)"/\1/p' self/ps5/payload/Cargo.toml | head -1)+$GITHUB_RUN_NUMBER-g${rsha:0:7}"
@@ -89,16 +85,16 @@ jobs:
             echo "sha=$sha"
             echo "version=$version"
             echo "rsha=$rsha"
-            echo "psha=$psha"
             echo "rversion=$rversion"
             echo "rdate=$rdate"
           } >> "$GITHUB_OUTPUT"
           echo "### ps5-linux-loader $version, psboot payload $rversion, SDK $SDK" >> "$GITHUB_STEP_SUMMARY"
 
-          # The Pages site: its custom domain, else <owner>.github.io/<repo>.
+          # The Pages site: its custom domain, else <owner>.github.io/<repo>. https also before Pages enforces it.
           site="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url 2>/dev/null || true)"
           [ -n "$site" ] || site="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
-          site="${site%/}"
+          site="https://${site#*://}"
+          site="${site%/}/ps5"
           echo "site=$site" >> "$GITHUB_OUTPUT"
           # The boot files ps5.yml pushed; a pull request's payload takes that pull request's, by its tag.
           boot=
@@ -107,9 +103,8 @@ jobs:
             boot="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5@sha256:$(sha256sum < "$RUNNER_TEMP/boot.json" | cut -d' ' -f1)"
           fi
           echo "boot=$boot" >> "$GITHUB_OUTPUT"
-          # Pages already has this payload: nothing to do, or only the page to deploy, with the payload as it is (a
-          # new build would be a new version to every PS5 that has it). A failed fetch stops here; 404 is a site
-          # with nothing deployed yet.
+          # Pages already has this payload: nothing to do (a new build would be a new version to every PS5 that has
+          # it). A failed fetch stops here; 404 is a site with nothing deployed yet.
           deployed=
           if [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$FORCE" != true ]; then
             code="$(curl -sSL --retry 3 -o "$RUNNER_TEMP/build-info.json" -w '%{http_code}' "$site/build-info.json")" ||
@@ -122,17 +117,12 @@ jobs:
           fi
           if [ -n "$deployed" ] &&
              [ "$(jq -r '[.loader_commit, .payload_commit, .sdk, .boot_files] | join(" ")' <<<"$deployed" 2>/dev/null)" = "$sha $rsha $SDK $boot" ]; then
-            if [ "$(jq -r '.page_commit // ""' <<<"$deployed")" = "$psha" ]; then
-              echo "Pages already has this build, nothing to do." >> "$GITHUB_STEP_SUMMARY"
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "Only the page changed: the payload on Pages stays." >> "$GITHUB_STEP_SUMMARY"
-              echo "page_only=true" >> "$GITHUB_OUTPUT"
-            fi
+            echo "Pages already has this build, nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Install the SDK and Rust
-        if: steps.v.outputs.skip != 'true' && steps.v.outputs.page_only != 'true'
+        if: steps.v.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -148,7 +138,7 @@ jobs:
           echo "PS5_PAYLOAD_SDK=$RUNNER_TEMP/ps5-payload-sdk" >> "$GITHUB_ENV"
 
       - name: Build
-        if: steps.v.outputs.skip != 'true' && steps.v.outputs.page_only != 'true'
+        if: steps.v.outputs.skip != 'true'
         env:
           PR: ${{ github.event.number }}
           BOOT: ${{ steps.v.outputs.boot }}
@@ -156,7 +146,6 @@ jobs:
           VERSION: ${{ steps.v.outputs.version }}
           SITE: ${{ steps.v.outputs.site }}
           RSHA: ${{ steps.v.outputs.rsha }}
-          PSHA: ${{ steps.v.outputs.psha }}
           RVERSION: ${{ steps.v.outputs.rversion }}
           RDATE: ${{ steps.v.outputs.rdate }}
         run: |
@@ -222,39 +211,14 @@ jobs:
             icons_url: "icons.json"
           }' > site/payloads.json
           jq -n --arg c "$SHA" --arg v "$VERSION" --arg s "$SDK" \
-                --arg rc "$RSHA" --arg rv "$RVERSION" --arg pc "$PSHA" --arg b "$BOOT" \
+                --arg rc "$RSHA" --arg rv "$RVERSION" --arg b "$BOOT" \
                 --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
                 '{loader_commit: $c, version: $v, sdk: $s, run: $run, license: "GPL-3.0",
                   source: ("ps5-linux-loader_" + $v + "-source.tar.gz"),
                   sdk_source: ("ps5-payload-sdk_" + $s + "-source.tar.gz"),
-                  payload_commit: $rc, payload_version: $rv, page_commit: $pc, boot_files: $b,
+                  payload_commit: $rc, payload_version: $rv, boot_files: $b,
                   payload_source: ("psboot_" + ($rv | sub("\\+"; "_")) + "-source.tar.gz")}' > site/build-info.json
           cat site/payloads.json
-
-      - name: Keep the deployed payload
-        if: steps.v.outputs.page_only == 'true'
-        env:
-          SITE: ${{ steps.v.outputs.site }}
-          PSHA: ${{ steps.v.outputs.psha }}
-        run: |
-          mkdir site
-          curl -fsSL "$SITE/SHA256SUMS" -o site/SHA256SUMS
-          for f in payloads.json icons.json LICENSE $(awk '{print $2}' site/SHA256SUMS); do
-            curl -fsSL "$SITE/$f" -o "site/$f"
-          done
-          (cd site && sha256sum -c SHA256SUMS)
-          curl -fsSL "$SITE/build-info.json" | jq --arg pc "$PSHA" '.page_commit = $pc' > site/build-info.json
-          ls -l site
-
-      - name: Page
-        if: steps.v.outputs.skip != 'true'
-        env:
-          SITE: ${{ steps.v.outputs.site }}
-        run: |
-          # The site's page: how to get started, with this repository's site and its source.
-          sed -e "s|@SITE@|$SITE|g" -e "s|@REPOSITORY@|$GITHUB_REPOSITORY|g" self/ps5/web/index.html > site/index.html
-          cp self/ps5/payload/icon.png site/icon.png
-          cp self/web/psboot-log.woff2 site/
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: steps.v.outputs.skip != 'true'
@@ -263,7 +227,7 @@ jobs:
           path: site/
           retention-days: 90
 
-      - name: The PS5's half of the site
+      - name: The PS5's directory of the site
         if: steps.v.outputs.skip != 'true' && github.event_name != 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}

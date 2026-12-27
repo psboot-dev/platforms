@@ -1,6 +1,6 @@
 #!/bin/sh
 # psboot on an Apple Silicon Mac: Asahi Linux's installer with psboot's installer_data.json.
-# Usage (macOS): curl -sSfL @REPO_BASE@/install | sh
+# Usage (macOS): curl -sSfL @REPO_BASE@/install.sh | sh
 # Based on asahi-installer's scripts/bootstrap-prod.sh (MIT).
 
 # The whole script is read before it runs.

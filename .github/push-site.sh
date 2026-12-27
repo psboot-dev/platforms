@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage: .github/push-site.sh <directory> <ps5|asahi>
-# A platform's half of the Pages site, as ghcr.io/<owner>/psboot-site:<platform>, from where site.yml deploys both.
+# A platform's directory of the Pages site, as ghcr.io/<owner>/psboot-site:<platform>, from where site.yml deploys all.
 set -euo pipefail
 
 site="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-site:$2"

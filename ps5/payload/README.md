@@ -2,7 +2,7 @@
 
 Installs Linux on a USB drive or on the PS5's M.2 SSD, and starts it with psboot.
 
-- Run it from ps5-payload-manager (`https://ps5.psboot.dev/payloads.json` as a custom repository). Its page opens in
+- Run it from ps5-payload-manager (`https://platforms.psboot.dev/ps5/payloads.json` as a custom repository). Its page opens in
   the PS5 browser. On a phone or PC it is at `http://<PS5>:8085/`, with the code the PS5's page shows in its address
   and as a QR code; Advanced → Phones and PCs on the PS5 turns the code off.
 - Install Linux: one of the images psboot names, or any bootc image by its reference, on a USB drive or on the M.2 SSD.

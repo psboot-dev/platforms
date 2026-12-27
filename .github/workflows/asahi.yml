@@ -6,7 +6,7 @@ name: asahi
 on:
   push:
     branches: [main]
-    paths: ["asahi/**", psboot.rev, "web/**", .github/channel.sh, .github/push-site.sh, .github/signing-config.json, .github/workflows/asahi.yml, "!**.md"]
+    paths: ["asahi/**", psboot.rev, .github/channel.sh, .github/push-site.sh, .github/signing-config.json, .github/workflows/asahi.yml, "!**.md"]
   pull_request:
   # With a commit, no build: its files and bundles go into the channel (the job channel).
   workflow_dispatch:
@@ -38,7 +38,7 @@ jobs:
       pull-requests: read
     with:
       # As on.push.paths.
-      paths: asahi/*|psboot.rev|web/*|.github/channel.sh|.github/push-site.sh|.github/signing-config.json|.github/workflows/asahi.yml
+      paths: asahi/*|psboot.rev|.github/channel.sh|.github/push-site.sh|.github/signing-config.json|.github/workflows/asahi.yml
 
   # The *.rev pins, as build.sh, bundle.sh and install read them.
   pins:
@@ -149,7 +149,8 @@ jobs:
         run: |
           export PATH=/usr/lib/ccache:$PATH CCACHE_DIR=$PWD/ccache CCACHE_BASEDIR=/tmp CCACHE_NOHASHDIR=1 CCACHE_MAXSIZE=2G
           ccache -z
-          KEPT=kept ./build.sh site esp
+          # https also before Pages enforces it.
+          REPO_BASE="https://${REPO_BASE#*://}" KEPT=kept ./build.sh site esp
           ccache -s
       # What a branch is tried on a Mac with (bump.yml's texts).
       - if: github.ref != 'refs/heads/main'
@@ -158,7 +159,7 @@ jobs:
           name: site
           path: |
             asahi/site/latest.zip
-            asahi/site/install
+            asahi/site/install.sh
       - name: The Asahi kernel bundles, with Fedora's kernel and with EL 10's
         run: |
           r=psboot/target/aarch64-unknown-linux-musl/release
@@ -260,7 +261,7 @@ jobs:
           old="$(curl -sSfL "$REPO_BASE/installer_data.json" | jq -r '.os_list[0].package')" || true
           [[ $old =~ ^psboot-[0-9]{12}\.zip$ && ! -e site/os/$old ]] || exit 0
           curl -sSfL -o "site/os/$old" "$REPO_BASE/os/$old"
-      - name: The Mac's half of the site
+      - name: The Mac's directory of the site
         if: github.ref == 'refs/heads/main'
         run: ../.github/push-site.sh site asahi
 

@@ -414,18 +414,16 @@ mod tests {
         assert!(matches!(check_token(token(), from(2)), Auth::Ok));
     }
 
-    /// The pages' words for what the installer does, as ps5-install does it.
+    /// The page's words for what the installer does, as ps5-install does it.
     #[test]
-    fn the_pages_say_what_the_installer_does() {
-        let (page, site) = (include_str!("index.html"), include_str!("../../web/index.html"));
+    fn the_page_says_what_the_installer_does() {
+        let page = include_str!("index.html");
         let m2 = include_str!("../../crates/ps5-install/src/m2.rs");
         let usb = include_str!("../../crates/ps5-install/src/usb.rs");
         let delay =
             m2.split_once("const ERASE_DELAY: Duration = Duration::from_secs(").and_then(|(_, r)| r.split_once(')'));
         let secs = delay.unwrap().0;
-        assert!(
-            page.contains(&format!("after a {secs} s countdown")) && site.contains(&format!("after a {secs} second"))
-        );
+        assert!(page.contains(&format!("after a {secs} s countdown")));
         assert!(usb.contains(r#"pub const DATA: &str = "psbootdata";"#) && page.contains("named psbootdata"));
         assert!(m2.contains("const ESP_SECTORS: u64 = 2048 * 1024;") && page.contains("a 1 GiB one"));
     }

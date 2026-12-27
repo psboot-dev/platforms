@@ -1,7 +1,7 @@
 #!/bin/sh
 # Usage: ./build.sh <site> <esp>
-#                            <site>: the asahi-installer repository psboot installs from (and web/index.html, its page): installer_data.json,
-#                            os/psboot-<date>.zip (an ESP: m1n1/boot.bin, psboot.efi as EFI/BOOT/BOOTAA64.EFI) and install;
+#                            <site>: the asahi-installer repository psboot installs from: installer_data.json, install.sh and
+#                            os/psboot-<date>.zip (an ESP: m1n1/boot.bin, psboot.efi as EFI/BOOT/BOOTAA64.EFI);
 #                            latest.zip, that ESP's files alone to update an installed one; update-m1n1/m1n1.bin
 #                            (m1n1 with the logo), update-m1n1/u-boot-nodtb.bin and update-m1n1/dtbs.bin (the device
 #                            trees, one after the other), update-m1n1's M1N1=, U_BOOT= and DTBS=, and
@@ -12,7 +12,7 @@
 # KEPT=<dir>                 the Asahi kernel, hostap and Asahi's U-Boot builds kept there, each while its sources are the same
 # PSBOOT=<psboot-aarch64.zip> psboot's ESP files, built on the Asahi kernel, in place of building them here
 # PSBOOT_SRC=<dir>           a checkout of psboot at ../psboot.rev, in place of fetching it
-# REPO_BASE=<url>            where <site> is published (default https://ps5.psboot.dev/asahi)
+# REPO_BASE=<url>            where <site> is published (default https://platforms.psboot.dev/asahi)
 set -eu
 # Where the shell has it (dash 0.5.12, bash, busybox): a pipeline fails when any part of it does.
 (set -o pipefail) 2> /dev/null && set -o pipefail
@@ -26,7 +26,7 @@ KEPT=$(realpath -m "${KEPT:-$w/kept}")
 mkdir -p "$KEPT"
 owner=${GITHUB_REPOSITORY_OWNER:-psboot-dev}
 repository=https://github.com/${GITHUB_REPOSITORY:-$owner/platforms}
-REPO_BASE=${REPO_BASE:-https://ps5.psboot.dev/asahi}
+REPO_BASE=${REPO_BASE:-https://platforms.psboot.dev/asahi}
 # kept <dir> <files>...: whether <dir> was built from these files' contents; else it is removed for a new build.
 kept() {
     d=$1
@@ -265,8 +265,5 @@ mv "$w/esp" "$w/pkg/esp"
 cp -r "$w/pkg/esp" "$esp"
 (cd "$site" && sha256sum "os/$name" latest.zip update-m1n1/* > SHA256SUMS)
 sed "s/@PACKAGE@/$name/" "$here/installer_data.json" > "$site/installer_data.json"
-sed -e "s|@REPO_BASE@|$REPO_BASE|g" -e "s|@REPOSITORY@|$repository|g" "$here/web/index.html" > "$site/index.html"
-cp "$here/../web/psboot-log.woff2" "$site/"
-cp "$here/artwork/m1n1-256.png" "$site/logo.png"
-sed -e "s|@REPO_BASE@|$REPO_BASE|g" -e "s/@INSTALLER_VERSION@/$iv/" -e "s/@INSTALLER_SHA256@/$is/" "$here/install.sh" > "$site/install"
+sed -e "s|@REPO_BASE@|$REPO_BASE|g" -e "s/@INSTALLER_VERSION@/$iv/" -e "s/@INSTALLER_SHA256@/$is/" "$here/install.sh" > "$site/install.sh"
 echo "$site/os/$name: m1n1 $(tag m1n1), U-Boot $(tag u-boot), $(tag linux) (device trees, psboot's kernel), psboot $(echo "$rev" | cut -c1-7)"
