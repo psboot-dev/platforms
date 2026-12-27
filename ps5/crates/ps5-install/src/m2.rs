@@ -154,18 +154,6 @@ fn entry(n: u32, kind: &str, uuid: String, first_lba: u64, last_lba: u64, name: 
     Entry { n, kind: kind.into(), uuid, name: name.into(), first_lba, last_lba, attrs: 0 }
 }
 
-/// The table's root made to end where init ends it and the ESP put after it; what else the table says of the root
-/// and of the disk stays.
-pub fn add_esp(f: &File, place: Place, esp_guid: String) -> Res {
-    let (was, mut parts) =
-        gpt::read_layout(f, place.header(), 512).ok_or("the PS5 GPT does not pass its checks; not changing it")?;
-    let (_, end, esp_end) = layout(place);
-    parts.retain(|p| p.n == 1);
-    parts.first_mut().ok_or("the PS5 GPT has no partition 1")?.last_lba = end;
-    parts.push(entry(2, gpt::ESP, esp_guid, end + 1, esp_end, M2_ESP));
-    write_table(f, place, &parts, &was.disk_guid).map_err(|e| e.to_string())
-}
-
 /// The SSD opened as init opens it, refused as init refuses it before it writes.
 fn init_ready(write: bool) -> Res<(Dev, Place)> {
     let path = disk_path()?;
@@ -262,12 +250,7 @@ fn init_as(yes: bool, first: bool, root: bool) -> Res {
     }
     log(&format!("partition 2: LBA {}..{esp_end} ({} GiB), the ESP, named {M2_ESP}", end + 1, ESP_SECTORS >> 21));
     confirm(yes, &format!("This erases what PS5 OS stored on {path} (games, apps) and Linux on it, if any."))?;
-    let mut parts = parts(place, root)?;
-    // Without the ESP, as older versions made it: PSBOOT_INSTALL_ESP=0 (the migration test).
-    if root && hook("ESP").is_some_and(|e| e == "0") {
-        parts.truncate(1);
-        parts[0].last_lba = esp_end;
-    }
+    let parts = parts(place, root)?;
     write_table(&d.f, place, &parts, &guid()?).map_err(|e| format!("{path}: {e}"))?;
     if d.block {
         drop(d);
@@ -340,25 +323,17 @@ pub fn esp_files(esp: &str, tree: &Path, label: Option<&str>) -> Res {
     })
 }
 
-/// What `prepare` does first, as `init` does: erase the SSD, which has no Linux partition yet, or partition it again
-/// for the ESP.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Init {
-    No,
-    Erase,
-    Esp,
-}
-
 /// The M.2 SSD's partition 1, or the one config names. Its boot files go to fat.
 pub struct M2 {
     fat: Fat,
     line: String,
-    init: Init,
+    /// The SSD has no Linux partition yet: `prepare` erases it, as `init` does.
+    erase: bool,
 }
 
 impl M2 {
     pub fn new(fat: Fat) -> M2 {
-        M2 { fat, line: String::new(), init: Init::No }
+        M2 { fat, line: String::new(), erase: false }
     }
 }
 
@@ -372,51 +347,37 @@ impl Target for M2 {
         if !wait_for(DEVICE_WAIT, || Path::new(&disk).exists()) {
             return Err(format!("no M.2 SSD ({disk})"));
         }
-        let ready = || init_ready(false).map(drop).map_err(|e| format!("could not partition the SSD: {e}"));
         if !has_root(&disk)? {
-            ready()?;
+            init_ready(false).map_err(|e| format!("could not partition the SSD: {e}"))?;
             log("the M.2 SSD has no Linux partition yet: it is erased once the image and the runtime are found");
-            self.init = Init::Erase;
+            self.erase = true;
             return Ok(());
         }
         if !wait_for(DEVICE_WAIT, || Path::new(&part).exists()) {
             return Err(format!("{disk} has a Linux partition, but there is no {part}; not touching it"));
         }
         unfinished_root(&part)?;
+        esp()?;
         log(&format!("{part} holds an install that did not finish; installing again"));
-        // Partitioned before init made an ESP: nothing on it to keep.
-        if esp().is_err() {
-            ready()?;
-            self.init = Init::Esp;
-        }
         Ok(())
     }
 
     fn prepare(&mut self, image: &str, _root: &Root) -> Res {
-        let part = part(1)?;
-        match self.init {
-            Init::No => {}
-            Init::Erase => {
-                log("the M.2 SSD has no Linux partition yet.");
-                log(&format!("It will be ERASED for {image}: games and apps PS5 OS keeps on it too."));
-                let mut left = ERASE_DELAY;
-                while !left.is_zero() {
-                    log(&format!("erasing in {} s; turn the PS5 off to keep the SSD as it is", left.as_secs()));
-                    sleep(ERASE_NOTICE);
-                    left = left.saturating_sub(ERASE_NOTICE);
-                }
-                cancel_point()?;
-                init_as(true, true, true).map_err(|e| format!("could not partition the SSD: {e}"))?;
-                wait_for(DEVICE_WAIT, || Path::new(&part).exists());
-            }
-            Init::Esp => {
-                log("the M.2 SSD has no ESP after the root; partitioning it again");
-                cancel_point()?;
-                unfinished_root(&part)?;
-                init_as(true, false, true).map_err(|e| format!("could not partition the SSD: {e}"))?;
-                wait_for(DEVICE_WAIT, || Path::new(&part).exists() && esp().is_ok_and(|e| Path::new(&e).exists()));
-            }
+        if !self.erase {
+            return Ok(());
         }
+        let part = part(1)?;
+        log("the M.2 SSD has no Linux partition yet.");
+        log(&format!("It will be ERASED for {image}: games and apps PS5 OS keeps on it too."));
+        let mut left = ERASE_DELAY;
+        while !left.is_zero() {
+            log(&format!("erasing in {} s; turn the PS5 off to keep the SSD as it is", left.as_secs()));
+            sleep(ERASE_NOTICE);
+            left = left.saturating_sub(ERASE_NOTICE);
+        }
+        cancel_point()?;
+        init_as(true, true, true).map_err(|e| format!("could not partition the SSD: {e}"))?;
+        wait_for(DEVICE_WAIT, || Path::new(&part).exists());
         Ok(())
     }
 
@@ -455,7 +416,7 @@ impl Target for M2 {
             esp_files(&esp()?, dir, Some(&root.label))?;
         }
         // Last: nothing finds the partitions in the table again before the next start.
-        if self.init != Init::No {
+        if self.erase {
             plain::new_table();
         }
         Ok(())
@@ -530,18 +491,11 @@ mod tests {
         let crcs = || {
             [(PS5_MBR_LBA + 1, 1), (PS5_MBR_LBA + 2, 8), (last - 8, 8), (last, 1)].map(|(at, n)| crc32(&read(at, n)))
         };
-        let both = [0x84fc987b, 0xad15532d, 0xad15532d, 0x161e787f];
 
-        // init without the ESP, as older versions made it, then migrate's edit: as init makes it now.
-        let alone = entry(1, gpt::ROOT_X86_64, g(1), start, esp_end, M2_ROOT);
-        write_table(&f, place, std::slice::from_ref(&alone), &g(0)).unwrap();
-        assert_eq!(crcs(), [0xd6a2bdde, 0xde913abe, 0xde913abe, 0x44405dda]);
-        add_esp(&f, place, g(2)).unwrap();
-        assert_eq!(crcs(), both);
-        let root = Entry { last_lba: end, ..alone.clone() };
-        let parts = [root.clone(), entry(2, gpt::ESP, g(2), end + 1, esp_end, M2_ESP)];
+        let parts =
+            [entry(1, gpt::ROOT_X86_64, g(1), start, end, M2_ROOT), entry(2, gpt::ESP, g(2), end + 1, esp_end, M2_ESP)];
         write_table(&f, place, &parts, &g(0)).unwrap();
-        assert_eq!(crcs(), both);
+        assert_eq!(crcs(), [0x84fc987b, 0xad15532d, 0xad15532d, 0x161e787f]);
         // What the PS5 plugin and the kernel take: both copies, checked.
         assert_eq!(gpt::read_at(&f, gpt::PS5_HEADER_LBA, 512).as_deref(), Some(&parts[..]));
         assert_eq!(gpt::read_at(&f, last, 512).as_deref(), Some(&parts[..]));
@@ -552,19 +506,6 @@ mod tests {
         assert_eq!(mbr[446..462], [0, 0, 2, 0, 0xee, 0xff, 0xff, 0xff, 1, 0, 1, 0, 0x4f, 0x7a, 0xfe, 0]);
         // PS5 OS's first 32 MiB and its end are not written.
         assert!(zeros(&f, 0, PS5_MBR_LBA * 512).unwrap() && zeros(&f, (last + 1) * 512, PS5_TAIL * 512).unwrap());
-
-        // The root's attributes and GUID stay when the ESP is added.
-        let marked = Entry { attrs: 1 << 63 | 1 << 2, ..alone };
-        write_table(&f, place, std::slice::from_ref(&marked), &g(0)).unwrap();
-        add_esp(&f, place, g(2)).unwrap();
-        let now = gpt::read_at(&f, gpt::PS5_HEADER_LBA, 512).unwrap();
-        assert_eq!(now, [Entry { last_lba: end, ..marked }, parts[1].clone()]);
-
-        // A table that fails its checks is not written again.
-        f.write_all_at(b"X", (PS5_MBR_LBA + 2) * 512 + 56).unwrap();
-        let broken = (crcs(), read(PS5_MBR_LBA, 1));
-        assert!(add_esp(&f, place, g(3)).unwrap_err().contains("checks"));
-        assert!((crcs(), read(PS5_MBR_LBA, 1)) == broken);
         let _ = fs::remove_file(&img);
     }
 
