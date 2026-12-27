@@ -13,7 +13,15 @@ on:
     branches: [main]
     paths-ignore: ["**.md"]
   pull_request:
+  # With a commit, no build: its boot files and bundles go into the channel (the job channel).
   workflow_dispatch:
+    inputs:
+      commit:
+        description: Put this commit of main, already built, into the channel below
+        type: string
+      channel:
+        type: choice
+        options: [beta, latest]
 
 permissions:
   contents: read
@@ -21,12 +29,13 @@ permissions:
 # A cancelled check is a red X on its commit, so main's runs queue. GitHub keeps one waiting run a group: a third push
 # cancels the second's, whose commit then has no artifact.
 concurrency:
-  group: boot-${{ github.event.pull_request.number || github.ref_name }}
+  group: boot-${{ github.event.pull_request.number || inputs.commit || github.ref_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Tagged by what it is compiled from (kernel/key.sh): a change elsewhere reuses the kernel built for it.
   kernel:
+    if: ${{ !inputs.commit }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     permissions:
@@ -87,6 +96,7 @@ jobs:
   # psboot-ps5-os-kernel, tagged by what it is compiled from. The boot job makes their bundles.
   platform:
     name: platform (${{ matrix.kernel }})
+    if: ${{ !inputs.commit }}
     strategy:
       fail-fast: false
       matrix:
@@ -407,9 +417,39 @@ jobs:
             sudo .github/push-boot.sh out "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5" "$t"
           done
 
+  # A commit of main in a channel: main's own in pre, once published, or the one a run by hand names.
+  channel:
+    needs: [publish, distribution]
+    if: ${{ !cancelled() && (inputs.commit || needs.publish.result == 'success') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      CHANNEL: ${{ inputs.commit && inputs.channel || 'pre' }}
+      COMMIT: ${{ inputs.commit || github.sha }}
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: The bundles, then the boot files
+        run: |
+          commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" --jq .sha)"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5"
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          psboot="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot@$(tail -n 1 psboot.digest)"
+          sudo podman artifact pull -q "$psboot"
+          sudo podman artifact extract --title psboot-install-x86_64 "$psboot" "$RUNNER_TEMP/psboot-install"
+          sudo chmod 0755 "$RUNNER_TEMP/psboot-install"
+          .github/channel.sh "$RUNNER_TEMP/psboot-install" "$image-platform" "$commit" "$CHANNEL"
+          sudo skopeo copy -q --retry-times 3 --preserve-digests "docker://$image:${commit::12}" "docker://$image:$CHANNEL"
+
   boot-ok:
     if: always()
-    needs: [kernel, platform, boot, stock, publish]
+    needs: [kernel, platform, boot, stock, publish, channel]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

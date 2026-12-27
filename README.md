@@ -26,7 +26,7 @@ sudo kernel/build.sh work/kmod
 sudo stage1/build.sh out/initrd.img work/kmod/lib/modules/<version>   # or none
 ```
 
-CI (`boot.yml`) publishes them as `ghcr.io/<owner>/psboot-ps5` (`latest`, the commit, `pr-<n>` with its head commit;
+CI (`boot.yml`) publishes them as `ghcr.io/<owner>/psboot-ps5` (`latest`, `pre`, the commit, `pr-<n>` with its head commit;
 a pull request writes neither `latest` nor the tag of a commit on `main`, nor the kernel `main` reuses):
 `bzImage`, `initrd.img` (psboot's kernel and stage-1, as the upstream PS5 loader starts them), `install.img` (the
 installer after stage-1), `uboot-shim`, `psboot.efi` (a UKI of both), `psboot-ps5`, `ps5-install`, `psbootctl`,
@@ -174,6 +174,11 @@ The tags with `-ogc` (`latest-ogc`, `pr-N-ogc`) are the same bundle on the kerne
 PS5 patches into the release `kernel/ogc/ogc.rev` names, which a daily run moves to the one Bazzite's image has. It has
 what Bazzite's kernel adds, such as the HDMI VRR changes; both have the AMD color properties Bazzite's Game Mode does
 HDR with. A bundle is updated from the reference it came from, so a system stays on the kernel it chose.
+
+The bundles come in psboot's channels too
+([Another kernel](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md)): `pre` has each commit of main,
+as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. `boot.yml` run by hand on main with a commit
+puts that one's bundles and boot files, as they were built, into `beta` or `latest`, signed as that.
 
 ## Packages
 
