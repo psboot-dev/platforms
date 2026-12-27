@@ -31,8 +31,9 @@ Starting Linux: the payload finds the boot files (`psboot/uboot-shim` and `EFI/B
 `initrd.img`; on a USB drive, else in `data_dir`, or as the page's From picks), reads them with `cmdline.txt` and
 `vram.txt` (both optional; VRAM in hex, a multiple of 16 MiB up to 8 GiB) and sends them after the built-in
 ps5-linux-loader on the ELF loader's connection, the loader's stdin (`loader/handoff.patch`). The job lasts until the
-loader ends that connection. The installer for a USB drive without Linux goes the same way, from memory. The Wi-Fi
-networks reach Linux only in memory, as `/psboot/connection.json`, with the Bluetooth pairings.
+loader ends that connection, and fails when the loader reads or prints nothing for five minutes. The installer for a
+USB drive without Linux goes the same way, from memory. The Wi-Fi networks reach Linux only in memory, as
+`/psboot/connection.json`, with the Bluetooth pairings.
 
 The page names psboot's own list of images (`crates/lib/psboot-images/src/known` there). A name alone (`bazzite`,
 `bluefin:lts`) is one of those; anything else is a reference, on ghcr.io unless it names a registry.

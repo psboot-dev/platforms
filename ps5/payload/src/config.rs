@@ -26,6 +26,8 @@ pub const RETRY_WAIT: Duration = Duration::from_millis(250);
 
 /// The ELF loader that runs ps5-linux-loader.
 pub const ELF_LOADER: &str = "127.0.0.1:9021";
+/// How long ps5-linux-loader may print nothing, or take nothing of what is sent: much longer than any of its steps.
+pub const LOADER_WAIT: Duration = Duration::from_secs(300);
 /// Any address off the LAN: the route to it gives the PS5's own address. Nothing is sent.
 pub const ROUTE_PROBE: &str = "1.1.1.1:53";
 

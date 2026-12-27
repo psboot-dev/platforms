@@ -1,11 +1,11 @@
 //! Start Linux: ps5-linux-loader, sent to the ELF loader, then what Linux starts with, on the same connection.
-use crate::config::{ELF_LOADER, RETRY_WAIT, TRIES};
+use crate::config::{ELF_LOADER, LOADER_WAIT, RETRY_WAIT, TRIES};
 use crate::settings::data_dir;
 use crate::{data_dir_boot, disk, handoff, log, ps5os, registry, site};
 use ps5_platform::{BZIMAGE, CMDLINE_TXT, DEFAULT_CMDLINE, DEFAULT_VRAM, INITRD, SHIM, UKI, VRAM_TXT};
 use serde::Deserialize;
 use sha2::Digest;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -184,6 +184,56 @@ fn elf_loader() -> Result<TcpStream, String> {
     Err(format!("no ELF loader at {at}"))
 }
 
+/// What ps5-linux-loader printed until it ended, or was silent for as long as the connection waits.
+#[derive(Debug, Default, PartialEq)]
+struct Said {
+    /// It goes to rest mode.
+    rest: bool,
+    /// Its last line.
+    last: String,
+    /// It still runs.
+    silent: bool,
+}
+
+/// Logs what the loader prints on `out`. The M.2 SSD is unmounted once more before rest mode if it was `m2_busy`.
+fn output(out: TcpStream, m2_busy: &AtomicBool) -> Said {
+    let mut said = Said::default();
+    for line in BufReader::new(out).lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(e) => {
+                said.silent = timed_out(&e);
+                break;
+            }
+        };
+        let line = line.trim_end();
+        log(&format!("loader: {line}"));
+        // "Going to rest mode in 5 seconds".
+        if line.contains("rest mode") {
+            said.rest = true;
+            if m2_busy.load(Ordering::Relaxed) {
+                ps5os::unmount_m2();
+            }
+        }
+        if !line.is_empty() {
+            said.last = line.to_string();
+        }
+    }
+    said
+}
+
+fn timed_out(e: &std::io::Error) -> bool {
+    matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
+}
+
+/// Why sending to the loader failed.
+fn unsent(e: std::io::Error) -> String {
+    match timed_out(&e) {
+        true => format!("nothing taken for {} minutes; restart the PS5", LOADER_WAIT.as_secs() / 60),
+        false => e.to_string(),
+    }
+}
+
 /// Starts Linux with `once` after the kernel arguments, from the boot files `source` picks.
 pub fn start(once: &str, source: Source) -> Result<(), String> {
     let (boot, from_data_dir) = match (source, disk::fat_dir()) {
@@ -227,44 +277,31 @@ fn send(dir: &Path, from_data_dir: bool, make: impl FnOnce(&[u8]) -> Result<Hand
     let handoff = make(&handoff::archive(dir, from_data_dir)?)?;
     let mut sock = elf_loader()?;
     let out = sock.try_clone().map_err(|e| format!("the ELF loader's connection: {e}"))?;
-    sock.write_all(elf).map_err(|e| format!("send: {e}"))?;
+    // Of the connection, so for `out` too.
+    sock.set_read_timeout(Some(LOADER_WAIT))
+        .and_then(|()| sock.set_write_timeout(Some(LOADER_WAIT)))
+        .map_err(|e| format!("the ELF loader's connection: {e}"))?;
+    sock.write_all(elf).map_err(|e| format!("send: {}", unsent(e)))?;
     let busy = Arc::new(AtomicBool::new(false));
     let m2_busy = busy.clone();
     // The ELF loader hands the connection to the loader as its stdin and stdout, and closes it when the loader ends.
-    // Whether it said it goes to rest mode, and its last line.
-    let output = std::thread::spawn(move || {
-        let (mut rest, mut last) = (false, String::new());
-        for line in BufReader::new(out).lines().map_while(Result::ok) {
-            let line = line.trim_end();
-            log(&format!("loader: {line}"));
-            // "Going to rest mode in 5 seconds": once more if the M.2 was busy.
-            if line.contains("rest mode") {
-                rest = true;
-                if m2_busy.load(Ordering::Relaxed) {
-                    ps5os::unmount_m2();
-                }
-            }
-            if !line.is_empty() {
-                last = line.to_string();
-            }
-        }
-        (rest, last)
-    });
+    let output = std::thread::spawn(move || output(out, &m2_busy));
     // The M.2 SSD's volumes stay mounted until the loader has the boot files: a start that fails before leaves them
     // to PS5 OS.
     let unmount = || busy.store(!ps5os::unmount_m2(), Ordering::Relaxed);
-    handoff.send(&mut sock, unmount).map_err(|e| format!("the boot files to the loader: {e}"))?;
+    handoff.send(&mut sock, unmount).map_err(|e| format!("the boot files to the loader: {}", unsent(e)))?;
     log("ps5-linux-loader has the boot files; Linux starts once the PS5 is in rest mode");
-    // The job runs until the loader ends, so that nothing else starts meanwhile.
-    let (rest, last) = output.join().map_err(|_| "the loader's output could not be read")?;
-    if rest {
+    // The job runs until the loader ends or hangs, so that nothing else starts meanwhile.
+    let said = output.join().map_err(|_| "the loader's output could not be read")?;
+    if said.rest && !said.silent {
         return Ok(());
     }
-    let said = if last.is_empty() { "nothing".to_string() } else { format!("\"{last}\"") };
-    Err(format!(
-        "ps5-linux-loader ended without rest mode, its last line {said}; the M.2 SSD stays unmounted until the PS5 \
-         restarts"
-    ))
+    let how = match said.silent {
+        true => format!("still runs, silent for {} minutes", LOADER_WAIT.as_secs() / 60),
+        false => "ended without rest mode".into(),
+    };
+    let last = if said.last.is_empty() { "nothing".to_string() } else { format!("\"{}\"", said.last) };
+    Err(format!("ps5-linux-loader {how}, its last line {last}; the M.2 SSD stays unmounted until the PS5 restarts"))
 }
 
 #[cfg(test)]
@@ -319,6 +356,22 @@ mod tests {
         let (sent, at) = (std::cell::Cell::new(0), std::cell::Cell::new(None));
         assert!(h.send(&mut Conn(&sent, 20), || at.set(Some(sent.get()))).is_err());
         assert_eq!(at.get(), None);
+    }
+
+    /// A loader that hangs ends the wait for its output; so does one that ends.
+    #[test]
+    fn a_silent_loader() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        for silent in [true, false] {
+            let out = TcpStream::connect(l.local_addr().unwrap()).unwrap();
+            out.set_read_timeout(Some(std::time::Duration::from_millis(200))).unwrap();
+            let mut loader = l.accept().unwrap().0;
+            loader.write_all(b"Going to rest mode in 5 seconds\r\n").unwrap();
+            let held = silent.then_some(loader);
+            let last = "Going to rest mode in 5 seconds".to_string();
+            assert_eq!(output(out, &AtomicBool::new(false)), Said { rest: true, last, silent });
+            drop(held);
+        }
     }
 
     #[test]
