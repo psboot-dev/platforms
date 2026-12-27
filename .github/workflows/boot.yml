@@ -299,7 +299,7 @@ jobs:
       fail-fast: false
       matrix:
         # A pull request gets one.
-        tag: ${{ fromJSON(github.event_name == 'pull_request' && '["debian-13"]' || '["debian-13", "ubuntu-26.04", "arch", "fedora-45", "fedora-45-ogc"]') }}
+        tag: ${{ fromJSON(github.event_name == 'pull_request' && '["debian-13"]' || '["debian-13", "ubuntu-26.04", "arch", "fedora-45", "fedora-45-ogc", "el10"]') }}
     env:
       TAG: ${{ matrix.tag }}
       # The distribution's container, its repository at the service and the package.
@@ -309,7 +309,8 @@ jobs:
           "ubuntu-26.04": "docker.io/library/ubuntu:26.04 xUbuntu_26.04 linux-ps5",
           "arch": "docker.io/library/archlinux:latest Arch linux-ps5",
           "fedora-45": "quay.io/fedora/fedora:45 Fedora_45 linux-ps5",
-          "fedora-45-ogc": "quay.io/fedora/fedora:45 Fedora_45 linux-ps5-ogc"
+          "fedora-45-ogc": "quay.io/fedora/fedora:45 Fedora_45 linux-ps5-ogc",
+          "el10": "docker.io/library/almalinux:10 AlmaLinux_10 linux-ps5"
         }')[matrix.tag] }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
