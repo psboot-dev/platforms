@@ -5,7 +5,7 @@ use crate::{disk, log, registry};
 use ps5_platform::conf::{HEAD, INSTALL, has_settings, settings_cpio, split_settings};
 use ps5_platform::{BZIMAGE, CMDLINE_TXT, DEFAULT_CMDLINE, INSTALL_IMG, SHIM, UKI, write_boot_files};
 use psboot_formats::pe;
-use psboot_images::settings::{RUNTIME, get};
+use psboot_images::settings::get;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
@@ -61,16 +61,11 @@ pub fn installer(files: &HashMap<String, Vec<u8>>, settings: &[u8]) -> Result<Ve
     ps5_platform::conf::installer(settings, &files[ART_UKI], &files[ART_INSTALL]).map_err(|e| format!("{INSTALL}: {e}"))
 }
 
-/// The installer's settings from /data/psboot.conf, the file they are in rewritten only when they changed. An old
-/// installer ([`HANDS_OVER`]) knows no runtime but the one its settings name, which stays.
+/// The installer's settings from /data/psboot.conf, the file they are in rewritten only when they changed.
 pub fn refresh_settings() -> Result<(), String> {
     let Ok(uki) = std::fs::read(data_dir().join(UKI)) else { return Ok(()) };
     let Some((old, rest)) = split_settings(&uki) else { return Ok(()) };
-    let mut text = from_conf()?;
-    if get(&text, RUNTIME).is_none() && noted().1 {
-        let was = String::from_utf8_lossy(old);
-        text += &get(&was, RUNTIME).map_or(String::new(), |r| format!("{RUNTIME}={r}\n"));
-    }
+    let text = from_conf()?;
     let cmdline = std::fs::read_to_string(data_dir().join(CMDLINE_TXT)).ok();
     let fit = with_label(cmdline.as_deref().unwrap_or(DEFAULT_CMDLINE));
     let cmdline = cmdline.unwrap_or_default();
@@ -111,17 +106,10 @@ fn update_in(
 
 /// Beside /data's boot files: the psboot-ps5 artifact they are from and its [`registry::digests`].
 const GOT: &str = "psboot-ps5.txt";
-/// The line after it in [`GOT`]. Boot files without it can be old: a psboot that does not hand over to a newer one on
-/// the M.2 SSD's ESP, which its Linux updates, and an installer without a runtime of its own.
-const HANDS_OVER: &str = "hands over\n";
 
-/// The [`GOT`] line of /data's boot files, and whether they can be old ([`HANDS_OVER`]).
-fn noted() -> (Option<String>, bool) {
-    let text = std::fs::read_to_string(data_dir().join(GOT)).ok();
-    match text.as_deref().and_then(|t| t.strip_suffix(HANDS_OVER)) {
-        Some(line) => (Some(line.to_string()), false),
-        None => (text, true),
-    }
+/// The [`GOT`] line of /data's boot files.
+fn noted() -> Option<String> {
+    std::fs::read_to_string(data_dir().join(GOT)).ok()
 }
 
 /// The [`GOT`] line of what `boot=` names now. Asked for before the files: a push between the two leaves an older line,
@@ -133,7 +121,7 @@ fn got(r: &str) -> Result<String, String> {
 
 /// Notes in /data what its boot files are from now.
 fn note(got: &str) {
-    if let Err(e) = write(GOT, &[got.as_bytes(), HANDS_OVER.as_bytes()]) {
+    if let Err(e) = write(GOT, &[got.as_bytes()]) {
         log(&e);
     }
 }
@@ -166,15 +154,14 @@ pub fn replaced() -> Option<String> {
 
 /// Whether /data's boot files are not those [`boot_ref`] names (the Advanced tag) any more, or not known to be. Only
 /// /data with boot files, which only an M.2 SSD install puts there, and only for a start from there: none with a
-/// USB drive that has boot files in, as the loader starts those. Without boot_follow=1 only old
-/// ones ([`HANDS_OVER`]) are replaced, so once; the others stay, and the log says so.
+/// USB drive that has boot files in, as the loader starts those. Without boot_follow=1 they stay, and the log says so.
 pub fn behind() -> bool {
     has_boot_files(&data_dir()) && disk::fat_dir().is_none() && {
         let conf = conf();
-        let (have, old) = noted();
+        let have = noted();
         match got(boot(&conf)) {
             Ok(now) if have.as_deref() == Some(&now) => false,
-            Ok(now) if !settings::replaces_boot_files(&conf, old) => {
+            Ok(now) if !settings::boot_follow(&conf) => {
                 let what = change(have.as_deref(), Some(&now));
                 log(&format!("boot files in {}: kept, without boot_follow=1 not replaced: {what}", data_dir_str()));
                 false
@@ -193,13 +180,12 @@ pub fn behind() -> bool {
 pub fn follow() -> Result<(), String> {
     let conf = conf();
     let r = boot(&conf);
-    let before = noted().0;
+    let before = noted();
     let now = got(r)?;
     update_in(&data_dir(), &boot_files(r)?, |_| from_conf().map(String::into_bytes))?;
     note(&now);
     let what = format!("replaced the boot files in {}: {}", data_dir_str(), change(before.as_deref(), Some(&now)));
-    let why = if settings::boot_follow(&conf) { "boot_follow=1 in" } else { "once, without boot_follow= in" };
-    log(&format!("{what} ({why} {CONF})"));
+    log(&format!("{what} (boot_follow=1 in {CONF})"));
     *REPLACED.lock().unwrap() = Some(what);
     crate::toast(&format!("The boot files in {} were replaced: see the page", data_dir_str()));
     Ok(())

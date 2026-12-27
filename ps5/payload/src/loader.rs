@@ -270,10 +270,6 @@ fn send(dir: &Path, from_data_dir: bool, make: impl FnOnce(&[u8]) -> Result<Hand
     let elf = loader()?;
     let elf = &elf[..elf_len(&elf).ok_or("ps5-linux-loader is not a whole ELF file")?];
     ps5os::dump(dir);
-    // The pairings go in memory: none in a file, where loaders before this one put them.
-    for d in disk::fat_dir().into_iter().chain([data_dir()]) {
-        let _ = std::fs::remove_file(d.join(handoff::BT_SYNC));
-    }
     let handoff = make(&handoff::archive(dir, from_data_dir)?)?;
     let mut sock = elf_loader()?;
     let out = sock.try_clone().map_err(|e| format!("the ELF loader's connection: {e}"))?;

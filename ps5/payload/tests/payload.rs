@@ -673,28 +673,6 @@ fn a_waiting_installers_settings() {
     assert!(payload.job("boot-files", r#"{"ref":"pr-8"}"#));
     assert!(!has(&ps5.installer_conf(DATA), "dryrun=1"));
 
-    eprintln!("=== an old installer keeps the runtime it needs named; new boot files name none ===");
-    let uki = ps5.p(DATA).join(UKI);
-    let old = |note: &str| {
-        let was = read(&uki);
-        let (conf, rest) = ps5_platform::conf::split_settings(&was).unwrap();
-        let conf = [conf, b"runtime=ghcr.io/x/runtime:1\n"].concat();
-        fs::write(&uki, [&ps5_platform::conf::settings_cpio(&conf).unwrap(), rest].concat()).unwrap();
-        fs::write(ps5.p(DATA).join("psboot-ps5.txt"), note).unwrap();
-        payload.post("settings", r#"{"dryrun":true}"#);
-        assert!(!payload.job("linux", "{}"), "no loader");
-        let conf = ps5.installer_conf(DATA);
-        assert!(has(&conf, "dryrun=1"), "{conf}");
-        payload.post("settings", r#"{"dryrun":false}"#);
-        has(&conf, "runtime=ghcr.io/x/runtime:1")
-    };
-    let note = fs::read_to_string(ps5.p(DATA).join("psboot-ps5.txt")).unwrap();
-    assert!(old("ghcr.io/x/psboot-ps5:latest sha256:1\n"));
-    assert!(payload.job("boot-files", "{}"));
-    assert!(!ps5.installer_conf(DATA).contains("runtime="));
-    assert!(!old(&note), "one with a runtime of its own");
-    assert!(payload.job("boot-files", "{}"));
-
     eprintln!("=== a start from a USB drive leaves it alone ===");
     payload.post("settings", r#"{"dryrun":true}"#);
     fs::create_dir_all(ps5.p(USB)).unwrap();
@@ -905,7 +883,6 @@ fn start_linux() {
     };
     // The files for Linux: the archive in front of the initrd.
     let names = |a: &[u8]| String::from_utf8(pipe(&ps5.w.0, "cpio", &["-t", "--quiet"], archive(a))).unwrap();
-    fs::write(p("fs/data/linux2/ps5-bt-sync.json"), r#"{"version":2,"devices":[{"peer":"AA:BB"}]}"#).unwrap();
     fs::create_dir_all(p("fs/data/linux2/lib/nxp")).unwrap();
     fs::write(p("fs/data/linux2/lib/nxp/pcieuartiw620_combo_v1.bin"), "wifi").unwrap();
     payload.post("settings", r#"{"wifi_ssid":"open","wifi_psk":"typed pass"}"#);
@@ -938,7 +915,6 @@ fn start_linux() {
         "key": "11111111111111111111111111111111"
     }]);
     assert_eq!(conn["devices"], pad, "the pairings from the registry, in memory");
-    assert!(!p("fs/data/linux2/ps5-bt-sync.json").exists(), "a stale copy on /data is gone");
     assert_eq!(
         conn["networks"],
         json!([{ "ssid": "open", "psk": "typed pass" }, { "ssid": "home \"5G\"", "psk": "pass\\word" }]),
@@ -958,13 +934,11 @@ fn start_linux() {
     fs::write(p("fs/mnt/usb0/initrd.img"), "i").unwrap();
     fs::write(p("fs/mnt/usb0/cmdline.txt"), "root=LABEL=x quiet\r\nsecond line\n").unwrap();
     fs::write(p("fs/mnt/usb0/vram.txt"), "40000000\n").unwrap();
-    fs::write(p("fs/mnt/usb0/ps5-bt-sync.json"), "{}").unwrap();
     let got = sent("{}");
     assert_eq!((&got.kernel[..], got.vram), (&b"k"[..], 0x4000_0000));
     assert!(got.initrd.ends_with(b"i"));
     let names_usb = "ps5-install.time\npsboot\npsboot/connection.json\n";
     assert_eq!(names(&got.initrd), names_usb, "a USB drive: the pairings in memory, Linux reads the rest itself");
-    assert!(!p("fs/mnt/usb0/ps5-bt-sync.json").exists(), "a stale copy on the USB drive is gone");
     assert_eq!(got.cmdline, "root=LABEL=x quiet");
 
     eprintln!("=== psboot's layout before bzImage ===");
@@ -1225,31 +1199,10 @@ fn the_boot_files_a_payload_is_built_with() {
     assert!(read(&p(DATA).join(SHIM)) == old);
     assert!(payload.json("status")["boot_replaced"].is_null());
 
-    eprintln!("=== files noted by a payload from before the hand-over, boot_follow unset: replaced once ===");
-    let noted = p(DATA).join("psboot-ps5.txt");
-    let conf = |follow: &str| fs::write(p("fs/data/psboot.conf"), format!("image=ghcr.io/x/y:t\n{follow}")).unwrap();
-    drop(payload);
-    let before = format!("ghcr.io/test/psboot-ps5@{d} sha256:1\n");
-    fs::write(&noted, &before).unwrap();
-    conf("boot_follow=0\n");
-    let d = digest();
-    let payload = start(&d);
-    assert!(payload.log().contains("kept, without boot_follow=1") && read(&p(DATA).join(SHIM)) == old);
-    drop(payload);
-    conf("");
-    let payload = start(&d);
-    assert!(until(30, || payload.log().contains("(once, without boot_follow= in /data/psboot.conf)")));
-    assert!(payload.json("status")["boot_replaced"].is_string());
-    assert!(read(&p(DATA).join(SHIM)) == read(&p("boot/uboot-shim")));
-    drop(payload);
-    fs::write(p("boot/uboot-shim"), shim(3 * MIB)).unwrap();
-    let old = read(&p(DATA).join(SHIM));
-    let payload = start(&digest());
-    assert!(payload.log().contains("kept, without boot_follow=1") && read(&p(DATA).join(SHIM)) == old);
-
     eprintln!("=== a newer payload with boot_follow off: kept, and the log says so ===");
     payload.post("settings", r#"{"boot_follow":false}"#);
     assert_eq!(payload.json("status")["install"]["boot_follow"], false);
+    assert!(!fs::read_to_string(p("fs/data/psboot.conf")).unwrap().contains("boot_follow"));
     drop(payload);
     let d2 = digest();
     let payload = start(&d2);
