@@ -24,7 +24,7 @@ All are built from the psboot commit in `psboot.rev` (`<commit> sha256:<hex>`, t
 | `web-bootc` | by hand, bootc images in the page's psboot |
 | `tests` | the PS5's crates and payload, `psboot.rev` against the lock files |
 | `bump` | daily, a pull request for each pin that moved; psboot's moves every platform |
-| `site` | <https://platforms.psboot.dev>: `ps5/`, the payload manager's repository, `asahi/`, the installer's, and `web/` (`ghcr.io/<owner>/psboot-site`), called by the workflow that made one anew |
+| `site` | <https://platforms.psboot.dev>: `ps5/`, the payload manager's repository, `asahi/`, the installer's, and `web/` (`ghcr.io/<owner>/psboot-site`, signed by the workflow that made it), called by the workflow that made one anew |
 
 A platform's workflows do nothing in a pull request that leaves its directory, `psboot.rev` and themselves as they are.
 The bundles are signed as `ps5.yml` and `asahi.yml` on main, and installed systems take no other: renaming one of these

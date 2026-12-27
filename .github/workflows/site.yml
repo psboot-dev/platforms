@@ -1,7 +1,7 @@
 name: site
 
 # The Pages site, one a repository: a directory for each platform, ps5/, asahi/ and web/, as its workflow last pushed it
-# from main (push-site.sh). web/ is a page, the others files for programs: psboot.dev has the guides.
+# from main and signed it (push-site.sh). web/ is a page, the others files for programs: psboot.dev has the guides.
 
 on:
   workflow_call:
@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
+      contents: read
       packages: read
       pages: write
       id-token: write
@@ -23,18 +24,20 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - name: Each platform's directory
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Each platform's directory, as its workflow signed it on main
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-site"
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           tags="$(sudo skopeo list-tags --retry-times 3 "docker://$i" | jq -r '.Tags[]')"
-          for p in $tags; do
-            sudo podman artifact pull -q "$i:$p"
-            sudo podman artifact extract "$i:$p" "$RUNNER_TEMP/$p.tar"
-            mkdir -p "site/$p"
-            tar -C "site/$p" -xf "$RUNNER_TEMP/$p.tar"
+          for p in ps5:ps5-payload asahi:asahi web:web; do
+            workflow="${p#*:}.yml" p="${p%:*}"
+            grep -qx "$p" <<<"$tags" || { echo "::warning::there is no $i:$p yet"; continue; }
+            .github/get-site.sh "site/$p" "$p" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/$workflow@refs/heads/main" ||
+              { echo "::error::$i:$p is not what $workflow signed on main: run that again, then this job"; exit 1; }
           done
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
