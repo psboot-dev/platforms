@@ -1,14 +1,11 @@
-//! What the loader put into the initramfs, kept in the deployment's /var:
-//! Linux cannot read /data. The Viola GPU firmware goes on to amdgpu too.
-use crate::reboot::COMMAND;
+//! What the loader put into the initramfs, for a system on the platform kernel's bundle: Linux cannot read /data. The
+//! firmware is kept in its /var; the pairings go on in memory. The Viola GPU firmware goes on to amdgpu too.
 use ps5_platform::VIOLA_FIRMWARE;
 use ps5_platform::pci;
-use ps5_platform::root::PSBOOT_EFI;
-use psboot::bls::Layout;
 use psboot::cpio::{self, DIR, Entry, FILE};
 use psboot::disk::{mount_at, node, remount_rw_at, umount};
 use psboot::{Boot, Plugin, log};
-use psboot_bootc_layout::Bootc;
+use psboot_bootc_layout::composefs;
 use psboot_formats::kernel_bundle;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -21,46 +18,25 @@ pub const IW620: &str = "nxp/pcieuartiw620_combo_v1.bin";
 /// Where the root is mounted when the entries came from another file system (composefs: the ESP).
 const ROOT_C: &std::ffi::CStr = c"/run/psboot-ps5-root";
 const ROOT: &str = crate::text(ROOT_C);
-/// The handed pairings, which the image's ps5-bt-sync-stage1.service imports into BlueZ.
-pub const KEPT_PAIRINGS: &str = "lib/psboot-ps5/ps5-bt-sync.json";
 /// In /run, the handed pairings for an OS on the platform kernel's bundle: `psboot-ps5 import-pairings` imports them, a
 /// warm reboot hands them to the next psboot.
 pub const HANDED_ON: &str = "psboot-ps5/ps5-bt-sync.json";
-/// Made in /var by psboot-ps5's image (rootfs/usr/lib/tmpfiles.d/psboot-ps5.conf), which has the units that read
-/// what stage-1 keeps: a composefs install's /var without it is not written.
-const IMAGE_MARK: &str = "lib/psboot-ps5/stage1-keeps";
-/// A unit by which the platform kernel's bundle is one with what the PS5's images have.
+/// A unit by which a kernel bundle is the PS5's.
 const BUNDLE_UNIT: &str = "ps5-warm-reboot.service";
-/// An older stage-1's copy of the handed connection.json, with the Wi-Fi passphrases.
-const OLD_CONNECTION: &str = "lib/psboot-ps5/connection.json";
 
-/// The deployment's /var ([`psboot_bootc_layout::var`]), on the root, or for composefs on the one `root=` names
-/// when the entries came from the ESP. Found once per boot: the plugins that keep files share it.
-#[cfg(feature = "display-debug")]
+/// The deployment's /var ([`psboot_bootc_layout::var`]) with the platform kernel's bundle, on the root, or for composefs
+/// on the one `root=` names when the entries came from the ESP. Found once per boot: the plugins that keep files share it.
 pub fn var(options: &[String]) -> Option<PathBuf> {
-    found(options).map(|v| v.dir)
-}
-
-/// A /var stage-1 keeps files in.
-#[derive(Clone)]
-struct Var {
-    dir: PathBuf,
-    /// psboot-ps5's image's, whose units import the pairings from there: another's keeps none.
-    pairings: bool,
-}
-
-fn found(options: &[String]) -> Option<Var> {
-    static VAR: OnceLock<Option<Var>> = OnceLock::new();
-    VAR.get_or_init(|| find_var(options).inspect(|v| crate::state::moved(&v.dir, || writable(&v.dir)))).clone()
-}
-
-fn find_var(options: &[String]) -> Option<Var> {
-    var_on(Path::new(psboot::MNT), options, || {
-        let dev = options.iter().find_map(|a| a.strip_prefix("root=")).and_then(node)?;
-        fs::create_dir_all(ROOT).ok()?;
-        mount_at(&dev, ROOT, 0).map_err(|e| log!("{}: {e}", dev.display())).ok()?;
-        Some(ROOT.into())
-    })
+    static VAR: OnceLock<Option<PathBuf>> = OnceLock::new();
+    let find = || {
+        var_on(Path::new(psboot::MNT), options, || {
+            let dev = options.iter().find_map(|a| a.strip_prefix("root=")).and_then(node)?;
+            fs::create_dir_all(ROOT).ok()?;
+            mount_at(&dev, ROOT, 0).map_err(|e| log!("{}: {e}", dev.display())).ok()?;
+            Some(ROOT.into())
+        })
+    };
+    VAR.get_or_init(find).clone()
 }
 
 /// Whether `var` has the platform kernel's bundle, which takes what stage-1 passes on ([`for_bundle`]).
@@ -69,25 +45,11 @@ fn has_bundle(var: &Path) -> bool {
     units.is_ok_and(|u| u.lines().any(|l| l == BUNDLE_UNIT))
 }
 
-/// On the root `top`, else composefs' on the one `root` mounts; only psboot-ps5's image's, or one with its bundle.
-/// An ostree deployment, which `ostree=` names, has stage-1 and [`COMMAND`] in its tree; composefs' tree is in an EROFS
-/// image, not looked into, so its /var has [`IMAGE_MARK`].
-fn var_on(top: &Path, options: &[String], root: impl FnOnce() -> Option<PathBuf>) -> Option<Var> {
+/// On the root `top`, else composefs' on the one `root` mounts; only one with the platform kernel's bundle.
+fn var_on(top: &Path, options: &[String], root: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
     let var = psboot_bootc_layout::var(options)?;
-    let args: Vec<&str> = options.iter().map(String::as_str).collect();
-    if let Some(tree) = Bootc.tree(&args) {
-        let tree = top.join(tree.trim_start_matches('/'));
-        let ours = [PSBOOT_EFI, COMMAND].iter().all(|f| tree.join(f).is_file());
-        return kept_in(top.join(var), |_| ours);
-    }
-    let there = |r: &Path| kept_in(r.join(&var), |v| v.join(IMAGE_MARK).is_file());
-    there(top).or_else(|| there(&root()?))
-}
-
-/// `dir` when it is psboot-ps5's image's, as `ours` says, or has the platform kernel's bundle.
-fn kept_in(dir: PathBuf, ours: impl FnOnce(&Path) -> bool) -> Option<Var> {
-    let pairings = ours(&dir);
-    (dir.is_dir() && (pairings || has_bundle(&dir))).then_some(Var { dir, pairings })
+    let there = |r: &Path| Some(r.join(&var)).filter(|v| has_bundle(v));
+    there(top).or_else(|| there(&composefs(options).then(root)??))
 }
 
 /// `v` writable: /mnt is mounted read-only, the root on its own read-write.
@@ -96,7 +58,7 @@ fn writable(v: &Path) -> bool {
 }
 
 /// dir, symlinks resolved, is in var: the OS's users can put symlinks in /var.
-pub fn inside(var: &Path, dir: &Path) -> io::Result<()> {
+fn inside(var: &Path, dir: &Path) -> io::Result<()> {
     let existing = dir.ancestors().find(|d| d.exists()).unwrap_or(dir);
     match fs::canonicalize(existing)?.starts_with(fs::canonicalize(var)?) {
         true => Ok(()),
@@ -137,15 +99,8 @@ pub fn same(a: &Path, b: &Path) -> bool {
 }
 
 pub fn keep(var: Option<&Path>, what: &str, from: &Path, to: &str, mode: u32) {
-    match File::open(from) {
-        Ok(f) => keep_from(var, what, f, to, mode),
-        Err(_) => log!("could not keep {what} in /var"),
-    }
-}
-
-fn keep_from(var: Option<&Path>, what: &str, from: impl io::Read, to: &str, mode: u32) {
-    let ok = var.is_some_and(|v| writable(v) && copy(v, from, &v.join(to), mode).is_ok());
-    log!("{} {what} in /var", if ok { "kept" } else { "could not keep" });
+    let kept = |v: &Path| writable(v) && File::open(from).and_then(|f| copy(v, f, &v.join(to), mode)).is_ok();
+    log!("{} {what} in /var", if var.is_some_and(kept) { "kept" } else { "could not keep" });
 }
 
 fn is_pro() -> bool {
@@ -284,36 +239,8 @@ pub fn bt_sync(connection: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Whether `kept` is a file only root reads that holds `data`.
-fn kept_as(kept: &Path, data: &[u8]) -> bool {
-    let private = fs::symlink_metadata(kept)
-        .is_ok_and(|m| m.is_file() && m.len() == data.len() as u64 && m.permissions().mode() & 0o777 == 0o600);
-    private && fs::read(kept).is_ok_and(|k| k == data)
-}
-
-/// The handed pairings in /var, for the OS and for warm reboots; the Wi-Fi networks stay in memory.
-fn keep_pairings(var: Option<&Path>, handed: Option<&[u8]>) {
-    if let Some(v) = var {
-        forget_networks(v);
-    }
-    let Some(pairings) = handed.and_then(bt_sync) else { return };
-    if !var.is_some_and(|v| kept_as(&v.join(KEPT_PAIRINGS), &pairings)) {
-        keep_from(var, "the Bluetooth pairings", pairings.as_slice(), KEPT_PAIRINGS, 0o600);
-    }
-}
-
-/// Removes the copy of connection.json an older stage-1 kept: it has the PS5 OS's Wi-Fi passphrases.
-fn forget_networks(var: &Path) {
-    let old = var.join(OLD_CONNECTION);
-    if fs::symlink_metadata(&old).is_err() {
-        return;
-    }
-    let ok = inside(var, old.parent().unwrap()).is_ok() && writable(var) && fs::remove_file(&old).is_ok();
-    log!("{} the Wi-Fi networks an older stage-1 kept in /var", if ok { "removed" } else { "could not remove" });
-}
-
-/// Keeps what the loader handed over in /var, last of the plugins that keep files: it unmounts the root it
-/// mounted for them. kexec unmounts only /mnt.
+/// Passes on what the loader handed over, last of the plugins that keep files: it unmounts the root it mounted for them.
+/// kexec unmounts only /mnt.
 pub struct Handed;
 
 impl Plugin for Handed {
@@ -322,26 +249,21 @@ impl Plugin for Handed {
     }
 
     fn prepare(&self, b: &mut Boot) {
-        let found = found(&b.options);
-        let var = found.as_ref().map(|v| v.dir.as_path());
+        let var = var(&b.options);
+        let var = var.as_deref();
         let handed = fs::read(Path::new("/").join(ps5_platform::root::CONNECTION)).ok();
-        if found.as_ref().is_none_or(|v| v.pairings) {
-            keep_pairings(var, handed.as_deref());
-        }
         if let Some(i) = viola(var, &b.initrd) {
             b.initrd = i;
         }
         keep_wifi(var);
-        if of_bundle(&b.kernel) || var.is_some_and(has_bundle) {
+        if of_bundle(&b.kernel) || var.is_some() {
             let kept = var.map(|v| v.join("lib/psboot-ps5/firmware"));
             let firmware: Vec<_> = [PathBuf::from("/lib/firmware")].into_iter().chain(kept).collect();
             if let Some(i) = for_bundle(&firmware, handed.as_deref(), &b.initrd, Path::new("/initrd-bundle.img")) {
                 b.initrd = i;
             }
         }
-        if var.is_some_and(|v| v.starts_with(ROOT)) {
-            umount(ROOT_C);
-        }
+        umount(ROOT_C);
     }
 }
 
@@ -354,29 +276,16 @@ mod tests {
     fn var_found() {
         let t = std::env::temp_dir().join(format!("psboot-ps5-var-{}", std::process::id()));
         let (ostree, cfs, other) = (t.join("ostree"), t.join("cfs"), t.join("other"));
-        for d in ["ostree/deploy/default/var", "ostree/deploy/fedora/var", "ostree/boot.1/fedora/cd/0"] {
-            fs::create_dir_all(ostree.join(d)).unwrap();
+        for v in [ostree.join("ostree/deploy/bazzite/var"), cfs.join("state/os/default/var")] {
+            let units = v.join(kernel_bundle::DIR).join(kernel_bundle::UNITS);
+            fs::create_dir_all(units.parent().unwrap()).unwrap();
+            fs::write(units, BUNDLE_UNIT).unwrap();
         }
-        // fedora and bazzite have psboot's own package, whose psboot.efi is not the PS5's.
-        let in_tree = [
-            ("default/ab", PSBOOT_EFI),
-            ("default/ab", COMMAND),
-            ("fedora/cd", PSBOOT_EFI),
-            ("bazzite/ef", PSBOOT_EFI),
-        ];
-        for (tree, file) in in_tree {
-            let file = ostree.join("ostree/boot.1").join(tree).join("0").join(file);
-            fs::create_dir_all(file.parent().unwrap()).unwrap();
-            fs::write(file, "").unwrap();
-        }
-        let units = ostree.join("ostree/deploy/bazzite/var").join(kernel_bundle::DIR).join(kernel_bundle::UNITS);
-        fs::create_dir_all(units.parent().unwrap()).unwrap();
-        fs::write(units, BUNDLE_UNIT).unwrap();
-        fs::create_dir_all(cfs.join("state/os/default/var/lib/psboot-ps5")).unwrap();
-        fs::write(cfs.join("state/os/default/var").join(IMAGE_MARK), "").unwrap();
+        // These have no bundle.
+        fs::create_dir_all(ostree.join("ostree/deploy/fedora/var")).unwrap();
         fs::create_dir_all(other.join("state/os/default/var/lib/psboot-ps5")).unwrap();
         let cases = [
-            "root=x ostree=/ostree/boot.1/default/ab/0 rw",
+            "root=x ostree=/ostree/boot.1/bazzite/ab/0 rw",
             "ostree=/ostree/boot.1/fedora/cd/0",
             "ostree=/ostree/boot.1/gone/ef/0",
             "ostree=/ostree/boot.1",
@@ -385,33 +294,24 @@ mod tests {
             "composefs.digest=v1-sha512-12:c0ffee",
             "root=x rw",
             "",
-            "ostree=/ostree/boot.1/bazzite/ef/0",
         ];
         let mut found = vec![];
         for (name, top) in [("ostree", &ostree), ("cfs", &cfs), ("none", &other.join("none"))] {
             for (with, root) in [("other", Some(other.clone())), ("cfs", Some(cfs.clone())), ("-", None)] {
                 for (i, c) in cases.iter().enumerate() {
                     let o: Vec<String> = c.split_whitespace().map(String::from).collect();
-                    found.extend(var_on(top, &o, || root.clone()).map(|v| (name, with, i, (v.dir, v.pairings))));
+                    found.extend(var_on(top, &o, || root.clone()).map(|v| (name, with, i, v)));
                 }
             }
         }
-        let ours = ostree.join("ostree/deploy/default/var");
-        let on_bundle = ostree.join("ostree/deploy/bazzite/var");
-        let ours = (ours, true);
-        // No pairings in the /var of an image that is not psboot-ps5's.
-        let on_bundle = (on_bundle, false);
-        let state = |r: &Path| (r.join("state/os/default/var"), true);
-        // Not other's: its /var has no IMAGE_MARK.
+        let bazzite = ostree.join("ostree/deploy/bazzite/var");
+        let state = |r: &Path| r.join("state/os/default/var");
         let want = [
-            ("ostree", "other", 0, ours.clone()),
-            ("ostree", "other", 9, on_bundle.clone()),
-            ("ostree", "cfs", 0, ours.clone()),
+            ("ostree", "other", 0, bazzite.clone()),
+            ("ostree", "cfs", 0, bazzite.clone()),
             ("ostree", "cfs", 5, state(&cfs)),
             ("ostree", "cfs", 6, state(&cfs)),
-            ("ostree", "cfs", 9, on_bundle.clone()),
-            ("ostree", "-", 0, ours),
-            ("ostree", "-", 9, on_bundle),
+            ("ostree", "-", 0, bazzite),
             ("cfs", "other", 5, state(&cfs)),
             ("cfs", "other", 6, state(&cfs)),
             ("cfs", "cfs", 5, state(&cfs)),
@@ -494,7 +394,7 @@ mod tests {
         fs::write(&kept, "iw620").unwrap();
         fs::write(&initrd, "rest").unwrap();
         let handed = Some(HANDED.as_bytes());
-        assert!(!has_bundle(&var), "an image's own units take them");
+        assert!(!has_bundle(&var));
         let units = var.join(kernel_bundle::DIR).join(kernel_bundle::UNITS);
         fs::create_dir_all(units.parent().unwrap()).unwrap();
         fs::write(&units, "psboot-kernel.service\n").unwrap();
@@ -533,50 +433,5 @@ mod tests {
             }
         }
         out
-    }
-
-    #[test]
-    fn only_the_pairings_are_kept() {
-        let var = std::env::temp_dir().join(format!("psboot-ps5-pairings-{}", std::process::id()));
-        fs::create_dir_all(var.join("lib/psboot-ps5")).unwrap();
-        fs::write(var.join(OLD_CONNECTION), HANDED).unwrap();
-        keep_pairings(Some(&var), Some(HANDED.as_bytes()));
-        let kept = files(&var);
-        assert_eq!(kept.len(), 1, "{kept:?}");
-        let (path, data) = &kept[0];
-        assert_eq!(path, &var.join(KEPT_PAIRINGS));
-        let has = |s: &str| data.windows(s.len()).any(|w| w == s.as_bytes());
-        assert!(!has("secret passphrase") && !has("Home") && !has("networks"), "{}", String::from_utf8_lossy(data));
-        let j: serde_json::Value = serde_json::from_slice(data).unwrap();
-        let handed: serde_json::Value = serde_json::from_str(HANDED).unwrap();
-        assert_eq!((&j["version"], &j["devices"], &j["skipped"]), (&handed["version"], &handed["devices"], &0.into()));
-        assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
-        assert!(kept_as(path, data), "the same pairings are not written again");
-
-        fs::write(var.join(OLD_CONNECTION), HANDED).unwrap();
-        keep_pairings(Some(&var), None);
-        assert!(!var.join(OLD_CONNECTION).exists(), "removed without a handed connection.json too");
-        keep_pairings(Some(&var), Some(br#"{"devices":[],"networks":[{"ssid":"a","psk":"b"}]}"#));
-        assert_eq!(files(&var), kept, "no pairings: the kept ones stay");
-        fs::remove_dir_all(&var).unwrap();
-    }
-
-    #[test]
-    fn old_networks_removed_only_in_var() {
-        let t = std::env::temp_dir().join(format!("psboot-ps5-forget-{}", std::process::id()));
-        let (var, out) = (t.join("var"), t.join("out"));
-        fs::create_dir_all(var.join("lib")).unwrap();
-        fs::create_dir_all(&out).unwrap();
-        fs::write(out.join("connection.json"), "theirs").unwrap();
-        symlink(&out, var.join("lib/psboot-ps5")).unwrap();
-        forget_networks(&var);
-        assert!(out.join("connection.json").exists(), "not through a symlink out of var");
-        fs::remove_file(var.join("lib/psboot-ps5")).unwrap();
-        fs::create_dir_all(var.join("lib/psboot-ps5")).unwrap();
-        symlink(out.join("connection.json"), var.join(OLD_CONNECTION)).unwrap();
-        forget_networks(&var);
-        assert!(fs::symlink_metadata(var.join(OLD_CONNECTION)).is_err(), "a symlink is removed itself");
-        assert!(out.join("connection.json").exists(), "not what it points to");
-        fs::remove_dir_all(&t).unwrap();
     }
 }

@@ -40,10 +40,6 @@ ln -s loader.1 "$B/loader"
 # The default entry's ostree= link to its deployment, as ostree makes it.
 mkdir -p "$W/mnt/ostree/boot.1/default/new" "$W/mnt/ostree/deploy/default/deploy/c0ffee.0"
 ln -s ../../../deploy/default/deploy/c0ffee.0 "$W/mnt/ostree/boot.1/default/new/0"
-# An ostree deployment of the PS5's: psboot-ps5 keeps files only in its /var.
-tree="$W/mnt/ostree/deploy/default/deploy/c0ffee.0"
-mkdir -p "$tree/usr/lib/psboot" "$tree/usr/libexec/ps5"
-touch "$tree/usr/lib/psboot/psboot.efi" "$tree/usr/libexec/ps5/psboot-ps5"
 for d in new old; do
     echo "kernel-$d" > "$B/ostree/default-$d/vmlinuz-7.3.3"
     echo "initrd-$d" > "$B/ostree/default-$d/initramfs-7.3.3.img"
@@ -219,37 +215,31 @@ expect "entry by its deployment, the last one given" "/mnt/boot/ostree/default-n
 run "psboot.root=LABEL=$LABEL psboot.wait=3 psboot.entry=gone.0"
 expect "an entry that is gone: the default one" "/mnt/boot/ostree/default-new/vmlinuz-7.3.3"
 
-# The loader put the PS5 OS's pairings and Wi-Fi networks into the initramfs:
-# the pairings go to the default deployment's stateroot /var, the networks
-# nowhere, and an older stage-1's copy of them is removed. Its state, in
-# /var/lib/ps5boot from before the rename, moves to /var/lib/psboot-ps5 first.
-echo '{"version":2,"devices":[{"peer":"A0:5A:5E:01:02:03","type":4,"key":"00112233445566778899AABBCCDDEEFF"}],"networks":[{"ssid":"Home","psk":"secret passphrase"}]}' > "$W/connection.json"
-d="$W/mnt/ostree/deploy/default/var/lib/psboot-ps5"
-before="$W/mnt/ostree/deploy/default/var/lib/ps5boot"
+# psboot-ps5 passes on what the loader handed over, and keeps the firmware, only for a deployment whose /var has the
+# platform kernel's bundle. Here that is only its list of units: there is no kernel in it, so the entry's boots.
+units="$W/mnt/ostree/deploy/default/var/lib/psboot/kernel/units"
 mount "$LOOP" "$W/mnt"
-rm -rf "$d"
-mkdir -p "$before"
-cp "$W/connection.json" "$before/connection.json"
-echo default/c0ffee.0 > "$before/blessed"
+mkdir -p "$(dirname "$units")"
+echo ps5-warm-reboot.service > "$units"
 umount "$W/mnt"
+
+# The loader put the PS5 OS's pairings and Wi-Fi networks into the initramfs: the pairings go on in front of the
+# deployment's initramfs, for the bundle's units, the networks nowhere, and neither onto the root.
+echo '{"version":2,"devices":[{"peer":"A0:5A:5E:01:02:03","type":4,"key":"00112233445566778899AABBCCDDEEFF"}],"networks":[{"ssid":"Home","psk":"secret passphrase"}]}' > "$W/connection.json"
+rm -f "$W/initrd.list" "$W/initrd.tail"
 run "psboot.root=LABEL=$LABEL psboot.wait=3" -v "$W/connection.json:/psboot/connection.json:ro"
 expect "boots with pairings" "/mnt/boot/ostree/default-new/vmlinuz-7.3.3"
+if grep -qx usr/lib/psboot-kernel/run/psboot-ps5/ps5-bt-sync.json "$W/initrd.list" 2>/dev/null &&
+    [ "$(cat "$W/initrd.tail")" = initrd-new ]; then
+    echo "ok   pairings in front of the deployment's initramfs"
+else
+    echo "FAIL pairings not passed on: $(cat "$W/initrd.list" 2>&1)"; fail=1
+fi
 mount -o ro "$LOOP" "$W/mnt"
-f="$d/ps5-bt-sync.json"
-if grep -q '"peer":"A0:5A:5E:01:02:03"' "$f" && [ "$(stat -c %a "$f")" = 600 ]; then
-    echo "ok   pairings kept in /var/lib/psboot-ps5, mode 600"
+if ! grep -rqs -e "secret passphrase" -e 00112233445566778899AABBCCDDEEFF "$W/mnt"; then
+    echo "ok   no pairing and no Wi-Fi passphrase on the root"
 else
-    echo "FAIL pairings: $(ls -l "$f" 2>&1)"; fail=1
-fi
-if [ ! -e "$d/connection.json" ] && ! grep -rqs "secret passphrase" "$W/mnt"; then
-    echo "ok   no Wi-Fi passphrase on the root"
-else
-    echo "FAIL Wi-Fi networks on the root: $(ls -l "$d" 2>&1)"; fail=1
-fi
-if [ ! -e "$before" ] && [ "$(cat "$d/blessed" 2>&1)" = default/c0ffee.0 ]; then
-    echo "ok   /var/lib/ps5boot moved to /var/lib/psboot-ps5"
-else
-    echo "FAIL state not moved: $(ls -l "$before" "$d" 2>&1)"; fail=1
+    echo "FAIL pairings or Wi-Fi networks on the root"; fail=1
 fi
 umount "$W/mnt"
 
@@ -302,6 +292,9 @@ if cmp -s "$W/iw620.bin" "$W/mnt/ostree/deploy/default/var/lib/psboot-ps5/firmwa
 else
     echo "FAIL Wi-Fi firmware not kept"; fail=1
 fi
+umount "$W/mnt"
+mount "$LOOP" "$W/mnt"
+rm "$units"
 umount "$W/mnt"
 
 run "psboot.root=LABEL=missing$$ psboot.wait=1"
