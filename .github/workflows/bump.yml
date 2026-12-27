@@ -89,7 +89,7 @@ jobs:
           # A commit made by hand on the branch stays: the bump waits until the branch is deleted.
           bash .github/bump-pr.sh pr --hand-commits leave psboot-bump "psboot ${NEW::7}" \
             "Every platform at psboot $NEW: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/psboot/compare/${OLD::12}...${NEW::12}
-          Tests, the PS5's and the Macs' builds, web, which boots the page's psboot, and asahi-stock, stock images on the Macs' bundles in QEMU, run on this branch; asahi-stock is no required check. Try it on a PS5 and a Mac before merging: every machine on a kernel bundle takes it by itself within about a day, and no older psboot after it." \
+          Tests, the PS5's and the Macs' builds, web, which boots the page's psboot, and asahi-stock, stock images on the Macs' bundles in QEMU, run on this branch; asahi-stock is no required check. Try it on a PS5 and a Mac before merging: a machine on a kernel bundle takes it with its next OS image, or by sudo systemctl start psboot-kernel-update.service, and no older psboot after it." \
             psboot.rev ps5/Cargo.lock ps5/shim/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- tests.yml ps5.yml asahi.yml asahi-stock.yml web.yml
 
   # The OGC kernel Bazzite's image has: 7.3.9-ogc1.1.fc45.x86_64 is OGC's v7.3.9-ogc1.
@@ -251,7 +251,7 @@ jobs:
           kernel() {
             echo "$tried On a system that runs on that kernel bundle, after the asahi run on this branch, then restart:"
             printf '\n```sh\n%s\n```\n\n' "sudo PSBOOT_KERNEL_BUNDLE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$1:<first 12 digits of the commit here> /run/psboot-kernel/update kernel"
-            echo 'The daily update stays at that tag; the same command with `:latest` goes back to the kernel on main, but not to its psboot: the bundle has this branch'"'"'s psboot and `boot.bin` too, which `psboot-update.service` puts on the ESP, and those on main are older. To try the kernel alone, run `sudo systemctl mask psboot-update` first, and `unmask` it after going back. Or, after going back, unzip https://platforms.psboot.dev/asahi/latest.zip over the ESP (README).'
+            echo 'Later updates stay at that tag; the same command with `:latest` goes back to the kernel on main, but not to its psboot: the bundle has this branch'"'"'s psboot and `boot.bin` too, which `psboot-update.service` puts on the ESP, and those on main are older. To try the kernel alone, run `sudo systemctl mask psboot-update` first, and `unmask` it after going back. Or, after going back, unzip https://platforms.psboot.dev/asahi/latest.zip over the ESP (README).'
           }
           install="$tried"' In macOS, run `sh install.sh` with the `install.sh` from the `site` artifact of the asahi run on this branch: a full install.'
           # pr <pin> <value> <title> <body>: asahi/<pin>.rev as <value> in the asahi-<pin>-bump pull request, on main.
