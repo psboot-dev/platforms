@@ -227,9 +227,8 @@ The method contract, version 4, is stated in psboot's
 [`docs/contracts.md`](https://github.com/psboot-dev/psboot/blob/main/docs/contracts.md), which is the reference. With
 `ps5-install` the method may rely on this:
 
-- The method is `/usr/libexec/psboot-install/method`. `method contract`, run with `METHOD_CONTRACT=4`, prints the
-  version that the method then runs by; `ps5-install` takes 4, and 3 from 0.1's runtimes, and refuses a runtime
-  whose method prints another version, or fails.
+- The method is `/usr/libexec/psboot-install/method`. `method contract` prints the contract the method speaks;
+  `ps5-install` takes 4 and refuses a runtime whose method prints another, or fails.
 - It runs chrooted into the runtime, as root, with `/dev` (the host's), `/dev/shm`, `/proc`, `/sys`,
   `/sys/fs/cgroup` (cgroup2) and `/tmp` mounted, the host's `/etc/resolv.conf`, and `PATH=/usr/sbin:/usr/bin`,
   `HOME=/root`, `TERM`, `LANG=C.UTF-8`, `METHOD_CONTRACT` and `METHOD_PLATFORM` in its environment. The host
@@ -244,8 +243,7 @@ The method contract, version 4, is stated in psboot's
   is at DIR, `/run/psboot-install/source`, which `ps5-install` bind-mounts read-only from an
   image store. The method installs from it and fetches nothing for the image; the installed root follows IMAGE on
   its registry all the same. For any command, IMAGE is its `--image` when no word is `--source`; `ps5-install` knows
-  nothing else of its options. `convert`'s last word, when it reads as an image reference, is taken for one release
-  more.
+  nothing else of its options.
 - `ps5-install method ARGS` runs the method with ARGS at the terminal, for its other commands, with
   `METHOD_COMMAND` (`sudo ps5-install method WORD [--target T]`, for its hints). `--target m2|usb` in ARGS
   becomes the drive's devices: `--root DEV --esp DEV --label LABEL` (the label when the root has none), on the
@@ -275,8 +273,7 @@ network:
   (`sda1`, `sda2`, `sdb1`).
 - The image comes from the first layout, stores in that order and a store's layouts by name, that was stored by its
   reference or holds the digest the image names itself (`…@sha256:…`). The runtime is the one `ps5-install` pins, from
-  the first layout in any store that holds it for the PS5 (amd64), else one stored with the image. Stores filled by
-  0.1's payload or `ps5-install`, which name their images in a `catalog.json`, are read too.
+  the first layout in any store that holds it for the PS5 (amd64), else one stored with the image.
 - Every blob taken is read and checked against its digest and size before the root is written; a bad copy
   stops the install with the blob's name. The image's layout is bind-mounted read-only into the runtime for the method
   (`--source`), and the runtime is unpacked from its own layout.
