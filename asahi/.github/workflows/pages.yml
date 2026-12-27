@@ -5,10 +5,18 @@ on:
     branches: [main]
     paths-ignore: ["**.md"]
   pull_request:
+  # With a commit, no build: its files and bundles go into the channel (the job channel).
   workflow_dispatch:
+    inputs:
+      commit:
+        description: Put this commit of main, already built, into the channel below
+        type: string
+      channel:
+        type: choice
+        options: [beta, latest]
 
 concurrency:
-  group: pages-${{ github.event.pull_request.number || github.ref }}
+  group: pages-${{ github.event.pull_request.number || inputs.commit || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -16,6 +24,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !inputs.commit }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     permissions:
@@ -192,3 +201,38 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # A commit of main in a channel: main's own in pre, or the one a run by hand names.
+  channel:
+    needs: build
+    if: ${{ !cancelled() && (inputs.commit || (needs.build.result == 'success' && github.ref == 'refs/heads/main')) }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      CHANNEL: ${{ inputs.commit && inputs.channel || 'pre' }}
+      COMMIT: ${{ inputs.commit || github.sha }}
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: The bundles, then what images takes
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq podman skopeo >/dev/null
+          commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" --jq .sha)"
+          i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          psboot="$i/psboot:$(cut -c1-12 psboot.rev)"
+          sudo podman artifact pull -q "$psboot"
+          sudo podman artifact extract --title psboot-install-aarch64 "$psboot" "$RUNNER_TEMP/psboot-install"
+          sudo chmod 0755 "$RUNNER_TEMP/psboot-install"
+          for b in psboot-asahi-platform psboot-asahi-platform-el10; do
+            .github/channel.sh "$RUNNER_TEMP/psboot-install" "$i/$b" "$commit" "$CHANNEL"
+          done
+          sudo skopeo copy -q --retry-times 3 --preserve-digests "docker://$i/psboot-asahi:${commit::12}" \
+            "docker://$i/psboot-asahi:$CHANNEL"

@@ -151,8 +151,13 @@ system's `/run`, and that ESP's psboot, plugins and `boot.bin`; `PIN=kernel-16k-
 (the `stock` workflow) installs a stock image with it and that layer, boots it in QEMU, and looks whether it updated
 psboot on the ESP. The `bump` workflow proposes the newest of each `*.rev` in its own pull request; one that changes what a Mac boots or installs is tried on a Mac before
 it is merged, as its text says. The `tests` workflow checks each `*.rev` against what it pins, and that
-`.github/bump-pr.sh` and `.github/changes.sh`, the same in psboot's four repositories, are those
+`.github/bump-pr.sh`, `.github/changes.sh` and `.github/channel.sh`, which psboot's repositories share, are those
 `.github/shared.sha256` names.
+
+The bundles come in psboot's channels too
+([Another kernel](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md)): `pre` has each commit of main,
+as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. The `pages` workflow run by hand on main with
+a commit puts that one's bundles, as they were built, into `beta` or `latest`, signed as that.
 
 ## License
 
