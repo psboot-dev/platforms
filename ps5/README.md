@@ -223,12 +223,12 @@ size (`drive=sda` and `drive_size=BYTES`, refused when they do not name one disk
 of it, and gets the layout above; the M.2 SSD is installed to as with `target=m2`. psboot's "Try without installing"
 boots an image stored with its live files (`store --live`) from the USB drive, in memory, by the live /init stage-1 has.
 
-The method contract, version 4, is stated in psboot's
+The method contract, version 5, is stated in psboot's
 [`docs/contracts.md`](https://github.com/psboot-dev/psboot/blob/main/docs/contracts.md), which is the reference. With
 `ps5-install` the method may rely on this:
 
 - The method is `/usr/libexec/psboot-install/method`. `method contract` prints the contract the method speaks;
-  `ps5-install` takes 4 and refuses a runtime whose method prints another, or fails.
+  `ps5-install` takes 5 and refuses a runtime whose method prints another, or fails.
 - It runs chrooted into the runtime, as root, with `/dev` (the host's), `/dev/shm`, `/proc`, `/sys`,
   `/sys/fs/cgroup` (cgroup2) and `/tmp` mounted, the host's `/etc/resolv.conf`, and `PATH=/usr/sbin:/usr/bin`,
   `HOME=/root`, `TERM`, `LANG=C.UTF-8`, `METHOD_CONTRACT` and `METHOD_PLATFORM` in its environment. The host
