@@ -25,7 +25,7 @@ The page and its API are on port 8085 on every address; from another address the
 
 Settings: `image=`, `boot=`, `dryrun=1`, `wifi_ssid=` (the passphrase stays in memory), `filesystem=`, `backend=`,
 `label=`, `data_dir=` (under `/data/`), `usb_data_gib=` (a data partition, exFAT, at the end of a USB drive the
-installer erases whole; none by default), `boot_follow=1` or `0`, `lan_token=0`.
+installer erases whole; none by default), `boot_follow=1`, `lan_token=0`.
 
 Starting Linux: the payload finds the boot files (`psboot/uboot-shim` and `EFI/BOOT/BOOTX64.EFI`, else `bzImage` with
 `initrd.img`; on a USB drive, else in `data_dir`, or as the page's From picks), reads them with `cmdline.txt` and
@@ -43,8 +43,7 @@ payload was built with (`PSBOOT_BOOT_FILES`, by their digest: `ps5-payload.yml` 
 against that digest as they download. Those in `data_dir` stay: of the psboot there and the one on the M.2 SSD, which
 its Linux updates, the newer goes on, and `data_dir`'s `cmdline.txt` counts whole when that is `data_dir`'s. With
 `boot_follow=1` the payload replaces them as it starts when they are not those any more (only
-without a USB drive with boot files), and the log and the page say from what to what. Files that can be too old to start
-that psboot (`psboot-ps5.txt` beside them has no line `hands over`) are replaced so once, unless `boot_follow=0`.
+without a USB drive with boot files), and the log and the page say from what to what.
 
 A request to the page has at most 64 KiB of body and ten seconds to come in.
 

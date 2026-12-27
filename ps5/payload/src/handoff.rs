@@ -5,8 +5,6 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 const WIFI_FW: (&str, &str) = ("lib/nxp/pcieuartiw620_combo_v1.bin", "lib/firmware/nxp/pcieuartiw620_combo_v1.bin");
-/// Where loaders before this one left the pairings, next to the boot files.
-pub const BT_SYNC: &str = "ps5-bt-sync.json";
 
 fn read(dir: &Path, name: &str, max: usize) -> Option<Vec<u8>> {
     std::fs::read(dir.join(name)).ok().filter(|b| !b.is_empty() && b.len() <= max)
