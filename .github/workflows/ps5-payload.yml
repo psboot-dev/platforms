@@ -190,6 +190,7 @@ jobs:
             '{icons: {($k): $v}}' > site/icons.json
 
           # https://github.com/itsPLK/ps5-payload-manager/blob/main/CUSTOM_REPOSITORIES.md
+          # A relative icons_url would be looked up at the address typed there, psboot.dev/ps5, not at this site.
           jq -n --arg rurl "$SITE/$rversioned" --arg rfile "$rversioned" \
                 --arg rversion "$RVERSION" --arg rdate "$RDATE" --arg rsum "$rsum" \
                 --arg version "$VERSION" --arg sdk "$SDK" --arg icon "$icon" '{
@@ -208,7 +209,7 @@ jobs:
               details_url: "https://raw.githubusercontent.com/\(env.GITHUB_REPOSITORY)/main/ps5/payload/README.md",
               icon_key: $icon
             }],
-            icons_url: "icons.json"
+            icons_url: "\(env.SITE)/icons.json"
           }' > site/payloads.json
           jq -n --arg c "$SHA" --arg v "$VERSION" --arg s "$SDK" \
                 --arg rc "$RSHA" --arg rv "$RVERSION" --arg b "$BOOT" \
