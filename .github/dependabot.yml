@@ -1,6 +1,24 @@
-# web/'s npm packages. unkernel moves by hand, together with web/build.sh's DISTROS_SHA256.
+# Pull requests for the actions' pinned commits, the crates of ps5/ and web/'s npm packages. bump.yml moves psboot's crates,
+# and the payload's all. unkernel moves by hand, together with web/build.sh's DISTROS_SHA256.
 version: 2
 updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directories: [/ps5, /ps5/shim]
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: psboot*
+      - dependency-name: uboot-shim
+    groups:
+      crates:
+        patterns: ["*"]
   - package-ecosystem: npm
     directories: [/web, /web/registry-proxy]
     schedule:
