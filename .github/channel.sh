@@ -1,12 +1,12 @@
 #!/bin/bash
-# Usage: .github/channel.sh <psboot-install> <artifact> <commit> <channel>
+# Usage: [SIGNER=<workflow>] .github/channel.sh <psboot-install> <artifact> <commit> <channel>
 # The kernel bundles <artifact>:<commit's first 12 digits>[-<variant>], as they are, in the channel latest, beta or pre
 # (psboot's docs/kernel-bundle.md): <artifact>:<channel>[-<variant>], each signed as that. For the workflow that signs
-# them, with podman logged in as root.
+# them, with podman logged in as root. SIGNER: who signed <commit>'s, when it is not the workflow that runs (trial.yml).
 set -euo pipefail
 
 installer="$(realpath "$1")" artifact="$2" commit="${3::12}" channel="$4"
-workflow="$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
+workflow="${SIGNER:-$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF}"
 header='# psboot kernel bundle '
 
 there="$(sudo skopeo list-tags --retry-times 3 "docker://$artifact" | jq -r '.Tags[]')"

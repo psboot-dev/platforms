@@ -1,0 +1,86 @@
+name: trial
+
+# The scripts of the steps that only main runs, in a pull request that changes them: a kernel bundle of main's in the
+# channel pr-<n>-try, and artifacts and a site in a registry of its own. All of it is signed by this workflow, whom no
+# install and no deploy takes. What is left to main: ps5.yml's and asahi.yml's own steps, and site.yml's deploy.
+
+on:
+  pull_request:
+    paths: [.github/channel.sh, .github/get-site.sh, .github/push-artifact.sh, .github/push-site.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/trial.yml]
+
+concurrency:
+  group: trial-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  scripts:
+    # A fork's has no token to push or sign with.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      MAIN: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/asahi.yml@refs/heads/main
+      CHANNEL: pr-${{ github.event.number }}-try
+      REGISTRY: localhost:5000
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: A registry
+        run: |
+          printf '[[registry]]\nlocation = "%s"\ninsecure = true\n' "$REGISTRY" |
+            sudo tee /etc/containers/registries.conf.d/trial.conf
+          sudo podman run -d -q --network host docker.io/library/registry:3
+          curl -sSf --retry 10 --retry-connrefused --retry-delay 1 "http://$REGISTRY/v2/"
+      - name: A site, pushed and taken by its signer alone
+        env:
+          SITE: localhost:5000/psboot-site
+        run: |
+          .github/push-site.sh asahi/artwork trial
+          .github/get-site.sh "$RUNNER_TEMP/site" trial "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
+          diff -r asahi/artwork "$RUNNER_TEMP/site"
+          if .github/get-site.sh "$RUNNER_TEMP/other" trial "$MAIN"; then
+            echo "::error::a site this workflow signed passes for asahi.yml's on main"
+            exit 1
+          fi
+          [ ! -e "$RUNNER_TEMP/other" ]
+      - name: main's newest Macs' bundle in the channel
+        run: |
+          i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          psboot="$i/psboot@$(cut -d' ' -f2 psboot.rev)"
+          sudo podman artifact pull -q "$psboot"
+          sudo podman artifact extract --title psboot-install-x86_64 "$psboot" "$RUNNER_TEMP/psboot-install"
+          sudo chmod 0755 "$RUNNER_TEMP/psboot-install"
+          tags="$(sudo skopeo list-tags --retry-times 3 "docker://$i/psboot-asahi-platform" | jq -r '.Tags[]')"
+          commits="$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=main&per_page=100" --jq '.[].sha')"
+          commit=
+          for c in $commits; do
+            if grep -qx "${c::12}" <<<"$tags"; then commit="$c"; break; fi
+          done
+          [ -n "$commit" ] || { echo "::error::none of main's last 100 commits has a bundle"; exit 1; }
+          SIGNER="$MAIN" .github/channel.sh "$RUNNER_TEMP/psboot-install" "$i/psboot-asahi-platform" "$commit" "$CHANNEL"
+      - name: That bundle pushed as a branch does, without the signature, then as main does
+        run: |
+          i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-asahi-platform:$CHANNEL"
+          signature=SHA256SUMS.sigstore.json push="$PWD/.github/push-artifact.sh"
+          mkdir "$RUNNER_TEMP/bundle"
+          sudo podman artifact pull -q "$i"
+          sudo podman artifact extract "$i" "$RUNNER_TEMP/bundle"
+          sudo chown -R "$(id -u)" "$RUNNER_TEMP/bundle"
+          cd "$RUNNER_TEMP/bundle"
+          export ONCE=1 INSTALLER="$RUNNER_TEMP/psboot-install"
+          mv "$signature" ..
+          "$push" "$REGISTRY/bundle" "commit branch" *
+          mv "../$signature" .
+          sudo podman artifact rm "$REGISTRY/bundle:commit"
+          "$push" "$REGISTRY/bundle" "commit latest" *
+          digest() { sudo skopeo inspect --raw "docker://$REGISTRY/bundle:$1" | sha256sum; }
+          [ "$(digest commit)" = "$(digest latest)" ] && [ "$(digest commit)" != "$(digest branch)" ]
