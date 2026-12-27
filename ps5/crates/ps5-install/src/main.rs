@@ -1,6 +1,6 @@
 //! ps5-install: the M.2 SSD's partitions and an install onto them, and stage-1's installer (`auto`).
 use ps5_install::platform::PS5;
-use ps5_install::{m2, plain, switch};
+use ps5_install::{m2, plain};
 use ps5_platform::gpt::ps5_table;
 use ps5_platform::root::M2_ROOT;
 use psboot_install::{
@@ -33,8 +33,6 @@ Usage:
   ps5-install kernel --channel NAME [ROOT]
                                  the same from the channel latest, beta or pre, now and by later updates
   ps5-install kernel --to DIR    the same into psboot's directory on the FAT, DIR, for other systems' installer images
-  ps5-install switch [IMAGE]     this ps5-* system onto the image it is made from (or IMAGE), on the platform kernel:
-                                 the bundle, then bootc switch, for the next start
 
 Options:
   -y, --yes                     do not ask
@@ -116,9 +114,6 @@ impl Program for Ps5Install {
                 Root::parse(fs, label, backend, None)
                     .and_then(|r| install(image.first().copied(), a.yes, a.switch("--dry-run"), r))
             }),
-            ["switch", image @ ..] if image.len() < 2 => {
-                as_root().and_then(|()| switch::command(image.first().copied(), a.yes, followed_image))
-            }
             _ => return None,
         };
         Some(r)

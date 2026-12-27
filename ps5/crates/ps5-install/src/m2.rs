@@ -455,7 +455,7 @@ impl Target for M2 {
             esp_files(&esp()?, dir, Some(&root.label))?;
         }
         // Last: nothing finds the partitions in the table again before the next start.
-        if self.init != Init::No && plain::known_to(dir) {
+        if self.init != Init::No {
             plain::new_table();
         }
         Ok(())

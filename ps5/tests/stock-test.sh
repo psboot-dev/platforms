@@ -83,7 +83,7 @@ echo "PSBOOT-TEST kexec $(systemctl show -P SuccessAction systemd-reboot.service
 modprobe bluetooth && udevadm settle && echo "PSBOOT-TEST ertm_off $(cat /sys/module/bluetooth/parameters/disable_ertm)"
 systemctl start bazzite-hardware-setup.service
 echo "PSBOOT-TEST bazzite $(grep -o 'bluetooth.disable_ertm=' /run/psboot-test.kargs)"
-/run/psboot-kernel/bin/ps5-install --help | grep -q '^  ps5-install switch' && echo "PSBOOT-TEST ps5-install"
+/run/psboot-kernel/bin/ps5-install --help | grep -q '^  ps5-install kernel' && echo "PSBOOT-TEST ps5-install"
 systemctl start psboot-ps5-pairings.service
 echo "PSBOOT-TEST pairings $(systemctl show -P LoadState psboot-ps5-pairings.service) $(systemctl show -P ConditionResult psboot-ps5-pairings.service)"
 systemctl start psboot-ps5-blessed.service
@@ -164,7 +164,7 @@ check "m2_ro 1 1" "a live image can write to the M.2 SSD"
 check "kexec kexec-force" "a restart does not kexec"
 check "ertm_off N" "bluetooth.disable_ertm=1 stays"
 check "bazzite bluetooth.disable_ertm=" "Bazzite's hardware setup does not see the kernel's arguments"
-check ps5-install "no ps5-install switch"
+check ps5-install "no ps5-install"
 check "pairings loaded no" "the pairings' unit is not there, or runs with none handed on"
 check "blessed active .+" "the deployment is not noted as good"
 check "kexec_loaded 1" "a restart loads no psboot"
