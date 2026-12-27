@@ -219,7 +219,7 @@ jobs:
             sudo podman artifact rm "$1" >/dev/null 2>&1 || true
             sudo podman artifact pull -q "$1" >/dev/null
             sudo podman artifact extract "$1" "$d"
-            sudo "$PWD/psboot/target/aarch64-unknown-linux-musl/release/psboot-install" signed "$d" \
+            sudo "$GITHUB_WORKSPACE/asahi/psboot/target/aarch64-unknown-linux-musl/release/psboot-install" signed "$d" \
               "${1%:*}:latest" "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
           }
           # push <image> <files>...: <image>:<sha12> once; the other tags name its digest.
