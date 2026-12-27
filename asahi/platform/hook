@@ -17,9 +17,11 @@ case ${1:-} in
             echo "The packages are added when the system has started again and has a network."
         fi
         ;;
-    # The platform's own, by psboot-asahi-sysext.service. One that is newer (its package's, in the layer) stays, and
-    # one that does not start is replaced.
-    update)
+    # rpm-sysext runs from /var/lib/rpm-sysext/bin, where `install` or `setup` put it: an update of the bundle brings a
+    # newer one only beside the kernel. One there that is newer (its package's, in the layer) stays, and one that does
+    # not start is replaced.
+    good)
+        [ -e /var/lib/rpm-sysext/bin/rpm-sysext ] || exit 0
         there=$(/var/lib/rpm-sysext/bin/rpm-sysext --version) || there=
         here_is=$(sysext --version)
         if [ "$there" = "$here_is" ] || [ "$(printf '%s\n' "$there" "$here_is" | sort -V | tail -n 1)" = "$there" ]; then

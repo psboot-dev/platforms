@@ -24,7 +24,7 @@ say "speakersafetyd $(systemctl is-enabled speakersafetyd.service) $(systemctl i
 [ ! -e /usr/lib64/dri/asahi_dri.so ] || say "asahi_dri.so"
 say "modules $(findmnt -n -o SOURCE /usr/lib/modules) $(modprobe -n -v dummy)"
 # They may come after the target this waits for.
-for u in psboot-update psboot-asahi-sysext; do
+for u in psboot-update psboot-kernel-hook; do
     for _ in $(seq 100); do
         case $(systemctl show -P ActiveState $u.service) in active | failed) break ;; esac
         sleep 3
