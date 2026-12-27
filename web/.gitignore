@@ -1,0 +1,5 @@
+/node_modules/
+/registry-proxy/node_modules/
+/psboot/
+/psboot-aarch64
+/site/

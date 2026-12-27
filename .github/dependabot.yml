@@ -1,0 +1,12 @@
+# web/'s npm packages. unkernel moves by hand, together with web/build.sh's DISTROS_SHA256.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: [/web, /web/registry-proxy]
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: unkernel
+    groups:
+      npm:
+        patterns: ["*"]

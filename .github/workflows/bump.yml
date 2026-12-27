@@ -88,7 +88,7 @@ jobs:
           bash .github/bump-pr.sh pr --hand-commits leave psboot-bump "psboot ${NEW::7}" \
             "Both platforms at psboot $NEW: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/psboot/compare/${OLD::12}...${NEW::12}
           Tests and both platforms' builds run on this branch. Try it on a PS5 and a Mac before merging: every machine on a kernel bundle takes it by itself within about a day, and no older psboot after it." \
-            psboot.rev ps5/Cargo.lock ps5/shim/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- tests.yml ps5.yml asahi.yml
+            psboot.rev ps5/Cargo.lock ps5/shim/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- tests.yml ps5.yml asahi.yml web.yml
 
   # The OGC kernel Bazzite's image has: 7.3.9-ogc1.1.fc45.x86_64 is OGC's v7.3.9-ogc1.
   ogc:

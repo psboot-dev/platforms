@@ -1,0 +1,97 @@
+name: web
+
+# The site's web/: psboot in a browser, on unkernel, at psboot.rev; its tests boot it under Node.
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", psboot.rev, .github/push-site.sh, .github/workflows/web.yml, "!**.md"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: web-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: web
+
+jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      # As on.push.paths.
+      paths: web/*|psboot.rev|.github/push-site.sh|.github/workflows/web.yml
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: psboot
+        run: echo "rev=$(cut -d' ' -f1 ../psboot.rev)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/psboot
+          ref: ${{ steps.psboot.outputs.rev }}
+          path: web/psboot
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: psboot
+        run: ./psboot.sh
+      - name: psboot hands its entries to the host, which boots them
+        run: |
+          sh psboot/.github/apt.sh install fdisk
+          node test.mjs psboot-aarch64
+          node container-test.mjs psboot-aarch64
+          node registry-proxy/test.mjs
+      - name: The page, with its sample disks
+        run: |
+          sh psboot/.github/apt.sh install qemu-user-binfmt
+          ./build.sh psboot-aarch64 site
+      - name: The arm64 Alpine sample boots to a login prompt
+        run: |
+          cp site/samples/alpine-arm64.img "$RUNNER_TEMP/alpine-arm64.img"
+          node login.mjs psboot-aarch64 "$RUNNER_TEMP/alpine-arm64.img" 5 login
+      - name: The page's directory of the site
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          ../.github/push-site.sh site web
+
+  site:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/site.yml
+    permissions:
+      packages: read
+      pages: write
+      id-token: write
+
+  web-ok:
+    if: always()
+    needs: [changes, build, site]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        working-directory: .
+        run: |
+          echo "$RESULTS"
+          ! grep -qE 'failure|cancelled' <<<"$RESULTS"

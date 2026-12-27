@@ -5,9 +5,10 @@
 - [`ps5/`](ps5/README.md): the PlayStation 5, installed by a payload, <https://psboot.dev/ps5>
 - [`asahi/`](asahi/README.md): Apple Silicon Macs, installed from macOS with Asahi Linux's installer,
   <https://psboot.dev/asahi>
+- [`web/`](web/README.md): a browser, <https://platforms.psboot.dev/web/>
 
-Both are built from the psboot commit in `psboot.rev` (`<commit> sha256:<hex>`, the digest of the manifest of
-`ghcr.io/<owner>/psboot:<commit>`), and give a system without a kernel for its machine psboot's
+All are built from the psboot commit in `psboot.rev` (`<commit> sha256:<hex>`, the digest of the manifest of
+`ghcr.io/<owner>/psboot:<commit>`); the first two give a system without a kernel for its machine psboot's
 [kernel bundle](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md).
 
 ## CI
@@ -19,9 +20,11 @@ Both are built from the psboot commit in `psboot.rev` (`<commit> sha256:<hex>`, 
 | `ps5-packages` | the PS5's kernel as packages of the distributions |
 | `asahi` | the Macs' installer repository, which is their directory of the site, and kernel bundles |
 | `asahi-stock` | stock images on the Macs' bundles in QEMU |
+| `web` | the page, its boot tests and its directory of the site |
+| `web-bootc` | by hand, bootc images in the page's psboot |
 | `tests` | the PS5's crates and payload, `psboot.rev` against the lock files |
-| `bump` | daily, a pull request for each pin that moved; psboot's moves both platforms |
-| `site` | <https://platforms.psboot.dev>: `ps5/`, the payload manager's repository, and `asahi/`, the installer's (`ghcr.io/<owner>/psboot-site`), called by the workflow that made one anew |
+| `bump` | daily, a pull request for each pin that moved; psboot's moves every platform |
+| `site` | <https://platforms.psboot.dev>: `ps5/`, the payload manager's repository, `asahi/`, the installer's, and `web/` (`ghcr.io/<owner>/psboot-site`), called by the workflow that made one anew |
 
 A platform's workflows do nothing in a pull request that leaves its directory, `psboot.rev` and themselves as they are.
 The bundles are signed as `ps5.yml` and `asahi.yml` on main, and installed systems take no other: renaming one of these

@@ -1,0 +1,54 @@
+name: web-bootc
+
+# By hand: arm64 bootc images booted by psboot in unkernel, pulled through the registry proxy onto a disk as the page
+# does, and installed by bootc.
+
+on:
+  workflow_dispatch:
+    inputs:
+      images:
+        description: Images, as a JSON list
+        default: '["quay.io/fedora/fedora-bootc:45", "quay.io/centos-bootc/centos-bootc:stream10"]'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: web
+
+jobs:
+  boot:
+    name: ${{ matrix.how }} (${{ matrix.image }})
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(inputs.images) }}
+        how: [pull, ostree, composefs]
+    runs-on: ${{ matrix.how == 'pull' && 'ubuntu-26.04' || 'ubuntu-26.04-arm' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: psboot
+        run: echo "rev=$(cut -d' ' -f1 ../psboot.rev)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/psboot
+          ref: ${{ steps.psboot.outputs.rev }}
+          path: web/psboot
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: psboot
+        run: ./psboot.sh
+      - name: psboot boots it
+        env:
+          IMAGE: ${{ matrix.image }}
+          HOW: ${{ matrix.how }}
+        run: |
+          if [ "$HOW" = pull ]; then
+            node login.mjs psboot-aarch64 "$IMAGE" 50 shell
+          else
+            command -v podman || sh psboot/.github/apt.sh install podman
+            sudo env "PATH=$PATH" ./bootc.sh "$IMAGE" "$HOW" psboot-aarch64 20
+          fi
