@@ -149,12 +149,12 @@ for text in 'Apache License' 'GNU GENERAL PUBLIC LICENSE' 'crates/sigstore'; do
     grep -q "$text" "$w/files/LICENSES" || { echo "$licenses: no \"$text\", of psboot-install or the kernel" >&2 && exit 1; }
 done
 
-# The other bundles, as build.sh's install.conf names them (variants=): an update in an installed system, which has
+# The other bundles (variants), as build.sh's install.conf names them: an update in an installed system, which has
 # no such file, reads them in the bundle it runs on.
 owner=$(echo "${GITHUB_REPOSITORY:-psboot-dev/platforms}" | cut -d/ -f1 | tr '[:upper:]' '[:lower:]')
 cp -r "$here/platform/run" "$w/run"
 mkdir "$w/run/psboot-kernel"
-echo "CONFIG_RHEL_DIFFERENCES ghcr.io/$owner/psboot-asahi-platform-el10:latest" > "$w/run/psboot-kernel/variants"
+sed "s|^\([^ ]*\) \(.*\)|\1 ghcr.io/$owner/psboot-asahi-platform-\2:latest|" "$here/variants" > "$w/run/psboot-kernel/variants"
 PSBOOT_BUNDLE_NATIVE=CONFIG_DRM_ASAHI PSBOOT_BUNDLE_ESP=vendorfw/firmware.cpio PSBOOT_BUNDLE_RUN=$w/run \
     PSBOOT_BUNDLE_UPDATER=$installer PSBOOT_BUNDLE_PSBOOTCTL=$ctl PSBOOT_BUNDLE_EFI=$esp/EFI/BOOT/BOOTAA64.EFI \
     PSBOOT_BUNDLE_FILES="$(echo "$w"/files/*)" \

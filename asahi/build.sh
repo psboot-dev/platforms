@@ -221,8 +221,9 @@ if [ -z "${PSBOOT:-}" ]; then
     {
         bundle=ghcr.io/$(echo "$owner" | tr '[:upper:]' '[:lower:]')/psboot-asahi-platform
         echo "kernel=$bundle:latest"
-        # An EL's own kernel sets it, no Fedora's does: PIN=kernel-16k-el10's bundle. bundle.sh has the same for updates.
-        echo "variants=CONFIG_RHEL_DIFFERENCES $bundle-el10:latest"
+        # The other bundles, each by a symbol of the image's kernel (variants): an EL's own sets RHEL_DIFFERENCES, no
+        # Fedora's does. bundle.sh has the same for updates.
+        echo "variants=$(sed "s|^\([^ ]*\) \(.*\)|\1 $bundle-\2:latest|" "$here/variants" | paste -sd ' ' -)"
         # Who signs both there (asahi.yml): an install takes no other.
         echo "signer=$repository/.github/workflows/asahi.yml@refs/heads/main"
         # bundle.sh's PSBOOT_BUNDLE_NATIVE: an install without the network knows an image with an Asahi kernel.
