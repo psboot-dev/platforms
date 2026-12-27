@@ -98,7 +98,7 @@ cmp "$sysext" "$BUNDLE/rpm-sysext"
 cat "$W/rpm-sysext" >"$sysext"
 for e in "$entries"/*.conf; do
     # No first user is asked for: nobody answers. This tree's bundle stays, not the published one.
-    sed -i 's/^options .*/& console=ttyAMA0 systemd.firstboot=no systemd.mask=psboot-kernel-update.timer/' "$e"
+    sed -i 's/^options .*/& console=ttyAMA0 systemd.firstboot=no systemd.mask=psboot-kernel-update.service/' "$e"
     cat "$e"
 done
 [ "$BACKEND" = ostree ] || umount "$W/e"

@@ -26,9 +26,10 @@ and show its console, to boot from a USB drive. Updating psboot is replacing the
 On a Mac with a notch, U-Boot passes psboot `psboot.screen_top_offset=` with the notch's height from m1n1's device
 tree, so that psboot draws its logo where m1n1 drew it.
 
-A system on the kernel bundle ([Installing Linux](#installing-linux)) updates psboot by itself: the daily timer that
-fetches a new bundle gets psboot with it, and `psboot-update.service` puts a newer one on the ESP at the next start, with
-its plugins and `boot.bin` (the one before stays as `m1n1/boot.bin.old`); `sudo systemctl mask psboot-update` stops that.
+A system on the kernel bundle ([Installing Linux](#installing-linux)) updates psboot by itself: a new bundle, which comes
+with the OS's own update, brings psboot with it, and `psboot-update.service` puts a newer one on the ESP at the next
+start, with its plugins and `boot.bin` (the one before stays as `m1n1/boot.bin.old`); `sudo systemctl mask psboot-update`
+stops that.
 The settings at the end of the `boot.bin` it replaces (`display=`, `chosen.*=` and m1n1's others) go into the new one;
 a `boot.bin` with a newer m1n1, or whose parts are not all known, stays as it is.
 Without such a system, unzip [latest.zip](https://platforms.psboot.dev/asahi/latest.zip) over psboot's ESP (the EFI
@@ -108,8 +109,8 @@ An image without an Asahi kernel (fedora-bootc, a Fedora or EL image as it comes
 ([Another kernel](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md)) in its `/var/lib/psboot/kernel`, with the ESP's
 `vendorfw/firmware.cpio` for the Mac's own firmware: Fedora Asahi Remix's kernel-16k (`psboot-asahi-platform`), or for an
 EL 10 image the CentOS Hyperscale SIG's (`psboot-asahi-platform-el10`), which is often some releases behind but built with
-EL's compiler, for the kernel modules a system builds. "Install from bootc" puts it there for such an image; a daily timer
-keeps it at the kernel-16k that `kernel-16k.rev` or `kernel-16k-el10.rev` names on main. Both take it only as
+EL's compiler, for the kernel modules a system builds. "Install from bootc" puts it there for such an image; its updates
+keep it at the kernel-16k that `kernel-16k.rev` or `kernel-16k-el10.rev` names on main. Both take it only as
 `asahi.yml` on main signed it (cosign, without a key). What is not the
 kernel's (the speakers' speakersafetyd and asahi-audio, the Touch Bar's tiny-dfr, the battery's charge limit, on EL Mesa
 with the GPU's driver) is packages the image does not have: the bundle names them, and where they come from, in
