@@ -151,11 +151,10 @@ reboot hands them to psboot's menu again. Bazzite's hardware setup sees the bund
 own that break the DualSense. An image without a setup of its own (Bazzite, fedora-bootc) asks for its first
 user on the console, which takes a USB keyboard.
 
-`sudo ps5-install switch` moves an installed ps5-* system onto the image it is made from, by that image's label
-`dev.psboot.images.base` (`switch IMAGE`: onto that one): it asks, fetches the bundle, and has `bootc switch` prepare
-it for the next start. /etc, /var and the users stay, and the system from before is the rollback. An image with OGC's
-kernel (by its label `ostree.linux`; an install goes by the kernel's configuration) gets the bundle on OGC's;
-`PSBOOT_KERNEL_BUNDLE=REF` names another. Only `latest` and `latest-ogc` have their signature checked: one you name
+A system with a PS5 kernel of its own goes onto an image without one by `sudo ps5-install kernel`, then
+`sudo bootc switch IMAGE`: /etc, /var and the users stay, and the system from before is the rollback. An install takes
+the bundle on OGC's kernel for an image with that kernel, by its configuration; `PSBOOT_KERNEL_BUNDLE=REF` names
+another, for `ps5-install kernel` too. Only `latest` and `latest-ogc` have their signature checked: one you name
 yourself, such as `pr-N`, is taken as it is.
 
 CI compiles the platform kernel (the PS5 kernel source with `kernel/os.config`) as `psboot-ps5-os-kernel`, with

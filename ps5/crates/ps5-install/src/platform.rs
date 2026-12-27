@@ -29,7 +29,7 @@ fn kernel_signer() -> String {
 }
 
 /// The bundle of the platform kernel on OGC's, Bazzite's.
-pub fn ogc_bundle() -> String {
+fn ogc_bundle() -> String {
     kernel_bundle() + "-ogc"
 }
 
@@ -46,7 +46,7 @@ pub fn ours(named: Option<&str>) -> String {
 const OGC: &str = "CONFIG_DRM_AMD_COLOR_STEAMDECK";
 
 /// The kernel config symbol of a PS5 kernel, by which an install needs no bundle (kernel/bundle.sh's NATIVE).
-pub const NATIVE: &str = "CONFIG_X86_PS5";
+const NATIVE: &str = "CONFIG_X86_PS5";
 
 fn bundle_of(repository: &str) -> String {
     let owner = repository.trim_end_matches('/').rsplit('/').nth(1).unwrap_or_default();

@@ -2,11 +2,9 @@
 //! change; it stays where it is, as do the partitions and what is on them, which may be mounted.
 use crate::m2::disk_path;
 use ps5_platform::gpt::{self, PS5_MBR_LBA, Place, crc32, le, put};
-use ps5_platform::root::INSTALLER;
 use psboot_install::{Res, ask, log, warn};
-use std::fs::{self, File};
+use std::fs::File;
 use std::os::unix::fs::FileExt;
-use std::path::Path;
 
 const SECTOR: usize = 512;
 
@@ -99,13 +97,6 @@ pub fn new_table() {
         Ok(false) => {}
         Err(e) => warn(&format!("the M.2 SSD is not made a disk like any other: {e}")),
     }
-}
-
-/// Whether the system in `tree` finds its partitions on a plain SSD: one with a ps5-install of its own has its own
-/// kernel, from the same revision; any other starts on the platform's.
-pub fn known_to(tree: &Path) -> bool {
-    let own = fs::read(tree.join(INSTALLER));
-    own.map_or(true, |b| b.windows(9).any(|w| w == b"ps5_plain"))
 }
 
 /// The two copies of the table and the LBAs [`convert`] writes them at, the primary first.
