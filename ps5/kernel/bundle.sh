@@ -54,7 +54,7 @@ ln -s ../update "$W/run/psboot-kernel/bin/ps5-install"
 # As kernel/build.sh names OGC's.
 case "$(ls "$MODULES")" in *-ogc*) export OGC=1 ;; esac
 {
-    echo "The kernel, its modules and its firmware, by psboot-ps5's kernel/bundle.sh:"
+    echo "The kernel, its modules and its firmware, by ps5/kernel/bundle.sh of https://github.com/${GITHUB_REPOSITORY:-psboot-dev/platforms}:"
     echo
     if [ -f "$(dirname "$MODULES")/LICENSES" ]; then
         cat "$(dirname "$MODULES")/LICENSES"

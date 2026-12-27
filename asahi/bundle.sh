@@ -135,7 +135,7 @@ echo "$sha  $w/files/rpm-sysext" | sha256sum --quiet -c
 # psboot's plugins and boot.bin, by the names psbootctl update takes them from beside psboot.efi.
 find "$esp/psboot" -name '*.psb' -exec cp {} "$w/files/" \;
 cp "$esp/m1n1/boot.bin" "$w/files/"
-self=https://github.com/psboot-dev/platforms/tree/$(git -C "$here" rev-parse HEAD 2>/dev/null || echo main)/asahi
+self=https://github.com/${GITHUB_REPOSITORY:-psboot-dev/platforms}/tree/$(git -C "$here" rev-parse HEAD 2>/dev/null || echo main)/asahi
 {
     echo "What this kernel bundle holds, the licence of each and where its source is."
     echo
