@@ -28,7 +28,7 @@ All are built from the psboot commit in `psboot.rev` (`<commit> sha256:<hex>`, t
 
 A platform's workflows do nothing in a pull request that leaves its directory, `psboot.rev` and themselves as they are.
 The bundles are signed as `ps5.yml` and `asahi.yml` on main, and installed systems take no other: renaming one of these
-files or the repository means moving each system by hand.
+files or the repository means moving each system by hand, as the two READMEs say for 0.2.0-pre.0.
 
 `.github/bump-pr.sh` and `.github/changes.sh` are psboot's too (`.github/shared.sha256`).
 

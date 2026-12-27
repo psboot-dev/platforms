@@ -120,6 +120,14 @@ is a network. A server image (fedora-bootc, almalinux-bootc, centos-bootc) comes
 for that. AlmaLinux 10.3 has no LLVM for that Mesa and stays without the GPU; CentOS Stream 10 and AlmaLinux Kitten have
 it.
 
+A system whose bundle is 0.2.0-pre.0's gets no more updates by itself: it takes only what the workflow of the former
+repository psboot-asahi signed. Once, then restart (not yet tried on a Mac):
+
+```sh
+sudo sed -i 's,psboot-asahi/.github/workflows/pages.yml,platforms/.github/workflows/asahi.yml,' /run/psboot-kernel/signer
+sudo systemctl start psboot-kernel-update.service
+```
+
 ## Displays on USB-C
 
 `boot.bin`'s device trees have what Asahi's experimental
@@ -151,8 +159,9 @@ it is merged, as its text says. The `asahi` workflow checks each `*.rev` against
 
 The bundles come in psboot's channels too
 ([Another kernel](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md)): `pre` has each commit of main,
-as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. The `asahi` workflow run by hand on main with
-a commit puts that one's bundles, as they were built, into `beta` or `latest`, signed as that.
+tagged or not, as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. The `asahi` workflow run by hand
+on main with a commit puts that one's bundles, as they were built, into `beta` or `latest`, signed as that. The site has
+no channels: its `install.sh`, `latest.zip` and `update-m1n1/` are main's newest, whatever `latest` has.
 
 ## License
 

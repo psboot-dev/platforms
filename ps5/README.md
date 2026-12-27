@@ -174,8 +174,18 @@ HDR with. A bundle is updated from the reference it came from, so a system stays
 
 The bundles come in psboot's channels too
 ([Another kernel](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md)): `pre` has each commit of main,
-as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. `ps5.yml` run by hand on main with a commit
-puts that one's bundles and boot files, as they were built, into `beta` or `latest`, signed as that.
+tagged or not, as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. `ps5.yml` run by hand on main
+with a commit puts that one's bundles and boot files, as they were built, into `beta` or `latest`, signed as that.
+
+A system whose bundle is 0.2.0-pre.0's gets no more updates by itself: its updater takes only what the workflow of the
+former repository psboot-ps5 signed. Once, with podman 5.5 or newer, then restart (not yet tried on a PS5):
+
+```sh
+sudo podman artifact pull ghcr.io/psboot-dev/psboot-ps5:latest
+sudo podman artifact extract --title ps5-install ghcr.io/psboot-dev/psboot-ps5:latest /run/ps5-install
+sudo chmod 0755 /run/ps5-install
+sudo /run/ps5-install kernel
+```
 
 ## Packages
 
