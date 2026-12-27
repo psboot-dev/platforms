@@ -523,7 +523,7 @@ fn a_usb_drive_without_linux() {
     pipe(&ps5.w.0, "sfdisk", &["--quiet", "fs/dev/da1"], b"label: gpt\nstart=2048, size=4096, name=ps5root\n");
     sized(&p("fs/dev/da1p1"), 2 << 20);
     let payload = ps5.serve(&[("PSBOOT_LOADER_SHA256", &sum(&elf)), ("PSBOOT_ELF_LOADER", &at)]);
-    payload.post("settings", r#"{"usb_data_gib":"64"}"#);
+    payload.post("settings", r#"{"usb_data_gib":"64","boot":"pr-7"}"#);
 
     eprintln!("=== the page lists the USB drives, with their sizes and whether they have Linux ===");
     let s = payload.json("status");
@@ -562,6 +562,7 @@ fn a_usb_drive_without_linux() {
         assert!(payload.job("reinstall", &install(dev)));
         got.join().unwrap()
     });
+    assert!(ps5.manifest("pr-7"), "the boot files the settings name");
     let installer = &got.initrd[archive(&got.initrd).len()..];
     let conf = ps5.installer_conf_of(installer);
     let want = "image=ghcr.io/someone/ps5-bazzite:latest\nfilesystem=ext4\nbackend=ostree\nusb_data_gib=64\ntarget=usb\n\
@@ -585,6 +586,7 @@ fn install_at_the_next_start() {
     let p = |rel: &str| ps5.p(rel);
     ps5.usb();
     let payload = ps5.serve(&[]);
+    payload.post("settings", r#"{"boot":"pr-7"}"#);
 
     eprintln!("=== btrfs: the installer in stage-1 makes it at the next start ===");
     let mut btrfs = vec![0; 128 * MIB];
@@ -594,6 +596,7 @@ fn install_at_the_next_start() {
     fs::write(p(USB).join("initrd.img"), "from an earlier layout").unwrap();
     assert_eq!(payload.json("status")["usb"]["fs"], "btrfs");
     assert!(payload.job("reinstall", &erase(r#"{"image":"ghcr.io/someone/ps5-bazzite:latest","filesystem":"btrfs"}"#)));
+    assert!(ps5.manifest("pr-7"), "the boot files the settings name");
     let now = read(&ps5.root_dev());
     assert!(now.starts_with(b"ps5-install: ") && now[64..MIB].iter().all(|&b| b == 0) && now[MIB..] == btrfs[MIB..]);
     assert_eq!(payload.json("status")["usb"]["fs"], "pending");
