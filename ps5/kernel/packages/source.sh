@@ -16,6 +16,8 @@ L="$W/linux"
 rm -rf "${OUT:?}"/*
 
 inputs=("$HERE" ":(exclude)$HERE/obs" "$K"/{linux,ps5-linux-patches,ps5-linux-image,nxp-mwifiex,ps5-linux-mwifiex}.rev "$K/source.sh" "$K/mwifiex.sh" "$K/patches" "$K/os.config" ${OGC:+"$K/ogc"})
+# And where they were before ps5/: the count goes on from there.
+inputs+=(":(top)kernel/packages" ":(top,exclude)kernel/packages/obs" ":(top)kernel/"{linux,ps5-linux-patches,ps5-linux-image,nxp-mwifiex,ps5-linux-mwifiex}.rev ":(top)kernel/"{source.sh,mwifiex.sh,patches,os.config} ${OGC:+":(top)kernel/ogc"})
 [ "$(git -C "$K" rev-parse --is-shallow-repository)" = false ] || { echo "a shallow clone cannot count commits" >&2; exit 1; }
 N="$(git -C "$K" rev-list --count HEAD -- "${inputs[@]}")"
 DATE="$(git -C "$K" log -1 --format=%ct -- "${inputs[@]}")"
