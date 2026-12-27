@@ -223,6 +223,17 @@ jobs:
           push "$image-platform" *
           cd "$GITHUB_WORKSPACE/asahi/psboot-asahi-platform-el10"
           push "$image-platform-el10" *
+      # On main the latest pushed above, by the names and the signer an install gets; in a pull request main's.
+      - name: Both bundles as an install takes them, by psboot-install's install.conf
+        continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+        run: |
+          images="$(grep -oE 'ghcr\.io/[^ ]+:latest' kept/install.conf)"
+          for i in $images; do
+            mkdir "$RUNNER_TEMP/psboot"
+            sudo PSBOOT_KERNEL_BUNDLE="$i" psboot/target/aarch64-unknown-linux-musl/release/psboot-install kernel \
+              --to "$RUNNER_TEMP/psboot" --config kept/install.conf
+            sudo rm -rf "$RUNNER_TEMP/psboot"
+          done
       # An install that read the live installer_data.json before this deploy still downloads the package it named.
       - name: The live package
         if: github.ref == 'refs/heads/main'

@@ -9,7 +9,8 @@
 #                            m1n1_<tag>-source.tar.xz and u-boot_<tag>-source.tar.xz, the sources of these two;
 #                            SHA256SUMS of all these.
 #                            <esp>: the ESP's files one by one, for bundle.sh
-# KEPT=<dir>                 the Asahi kernel, hostap and Asahi's U-Boot builds kept there, each while its sources are the same
+# KEPT=<dir>                 the Asahi kernel, hostap and Asahi's U-Boot builds kept there, each while its sources are the same,
+#                            and psboot-install's install.conf
 # PSBOOT=<psboot-aarch64.zip> psboot's ESP files, built on the Asahi kernel, in place of building them here
 # PSBOOT_SRC=<dir>           a checkout of psboot at ../psboot.rev, in place of fetching it
 # REPO_BASE=<url>            where <site> is published (default https://platforms.psboot.dev/asahi)
@@ -228,7 +229,7 @@ if [ -z "${PSBOOT:-}" ]; then
         echo "signer=$repository/.github/workflows/asahi.yml@refs/heads/main"
         # bundle.sh's PSBOOT_BUNDLE_NATIVE: an install without the network knows an image with an Asahi kernel.
         echo "native=CONFIG_DRM_ASAHI"
-    } > "$w/install.conf"
+    } > "$KEPT/install.conf"
     # "Install from bootc" in free space and "Partition": psboot with its install feature, and in the initramfs
     # psboot-install with install.conf, and https, by which it downloads. m1n1's logo is psboot's boot
     # logo too, where m1n1 draws it: U-Boot gives none.
@@ -243,7 +244,7 @@ if [ -z "${PSBOOT:-}" ]; then
         PSBOOT_LICENSE_KERNEL="Linux $(tag linux): GPL-2.0-only; https://github.com/AsahiLinux/linux/tree/$(rev linux) with $(tr '\n' ' ' < "$here/patches/series" | sed 's/ $//') of patches/, configured by psboot-aarch64.config with kernel.config" \
         PSBOOT_LICENSES=$w/licenses \
         PSBOOT_INSTALLER="${CARGO_TARGET_DIR:-$p/target}/aarch64-unknown-linux-musl/release/psboot-install" \
-        PSBOOT_INSTALLER_CONF=$w/install.conf PSBOOT_LOGO=$here/artwork/m1n1-256.png \
+        PSBOOT_INSTALLER_CONF=$KEPT/install.conf PSBOOT_LOGO=$here/artwork/m1n1-256.png \
         sh "$p/build/psboot.sh" aarch64 "$k" "$w/out"
     # Where the boot command adds to psboot's command line, it gives the whole line in place of the UKI's: psboot-build's.
     c=$("${CARGO_TARGET_DIR:-$p/target}/aarch64-unknown-linux-musl/release/psboot-build" cmdline)
