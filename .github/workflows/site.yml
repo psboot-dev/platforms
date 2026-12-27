@@ -1,7 +1,7 @@
 name: site
 
-# The Pages site, one a repository: a directory for each platform, ps5/ and asahi/, as its workflow last pushed it from
-# main (push-site.sh). Files for programs only: psboot.dev has the guides.
+# The Pages site, one a repository: a directory for each platform, ps5/, asahi/ and web/, as its workflow last pushed it
+# from main (push-site.sh). web/ is a page, the others files for programs: psboot.dev has the guides.
 
 on:
   workflow_call:
