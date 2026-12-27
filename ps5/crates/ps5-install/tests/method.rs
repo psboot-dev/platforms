@@ -30,22 +30,21 @@ fn method() {
     // ps5-install's libraries for the platform's copy.
     let reg = Registry::start(psboot_test::standin::runtime(&w, "rt", script, &[], &[BIN], None), None);
 
-    // init as it was before the ESP: the method gets the room the root gives up for one.
     sized(&w.p("ssd.img"), 8 << 30);
     write_at(&w.p("ssd.img"), 0, b"PS5 OS");
-    let ssd = w.p("ssd.img").to_string_lossy().into_owned();
+    let ssd = &Ssd::new(&w, "ssd.img").0;
     let runtime = format!("ghcr.io/test/runtime@{}", reg.with(|s| sha256(&s.manifest())));
     let env = [
         ("PSBOOT_REGISTRY", reg.url.as_str()),
         ("PSBOOT_INSTALL_RUNTIME", runtime.as_str()),
-        ("PSBOOT_INSTALL_DISK", ssd.as_str()),
+        ("PSBOOT_INSTALL_DISK", ssd.0.as_str()),
     ];
-    assert!(output(BIN, &w, &[env[2], ("PSBOOT_INSTALL_ESP", "0")], &["init", "--yes"]).0);
+    assert!(output(BIN, &w, &env[2..], &["init", "--yes"]).0);
 
     let (ok, out) = output(BIN, &w, &env, &["method", "convert", "--target", "m2", "-y"]);
     assert!(!ok && out.contains("failed (exit status: 3)"), "the method's exit status is ps5-install's failure");
-    let want = format!("args: convert --root {ssd}1 --esp {ssd}2 --label ps5root-m2 --format-esp --shrink-for-esp");
-    assert!(out.lines().any(|l| l.starts_with(&want) && l.ends_with(" -y")), "{want}");
+    let want = format!("args: convert --root {} --esp {} --label ps5root-m2 --format-esp -y", ssd.part(1), ssd.part(2));
+    assert!(out.lines().any(|l| l == want), "{want}");
     assert!(out.contains("\ncommand: sudo ps5-install method convert --target m2\n"));
     assert!(out.contains("\nenv: [SYSTEMD_RELAX_ESP_CHECKS=1]\n"), "{out}");
     assert!(out.contains("\ndevices: done\n") && out.contains("\nfrobnicate: refused\n"));
@@ -80,8 +79,8 @@ fn method_on_a_divided_ssd() {
     let convert = || output(BIN, &w, &env, &["method", "convert", "--target", "m2", "-y"]).1;
 
     let out = convert();
-    let want = format!("args: convert --root {} --esp {} --label ps5root-m2 --format-esp", ssd.part(1), ssd.part(2));
-    assert!(out.lines().any(|l| l.starts_with(&want)) && !out.contains("--shrink-for-esp"), "{want}");
+    let want = format!("args: convert --root {} --esp {} --label ps5root-m2 --format-esp -y", ssd.part(1), ssd.part(2));
+    assert!(out.lines().any(|l| l == want), "{want}");
     for e in &table {
         let size = fs::read_to_string(format!("/sys/class/block/{}/size", &ssd.part(e.n)[5..])).unwrap();
         assert_eq!(size.trim().parse(), Ok(e.last_lba - e.first_lba + 1), "partition {}", e.n);

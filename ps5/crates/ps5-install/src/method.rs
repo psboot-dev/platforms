@@ -53,28 +53,23 @@ pub fn drive(target: &str) -> Res<Drive> {
     }
 }
 
-/// The M.2 SSD's root and ESP as `ps5-install init` makes them, which the method may format; without the ESP
-/// (an older init), how far the root shrinks for the one [`step`]'s `esp` adds. A new install's psboot goes onto
-/// the ESP, with the root's label in its cmdline.txt.
+/// The M.2 SSD's root and ESP as `ps5-install init` makes them, which the method may format. A new install's psboot goes
+/// onto the ESP, with the root's label in its cmdline.txt.
 fn m2_drive() -> Res<Drive> {
     let disk = disk_path()?;
     let (d, place) = open_disk(false)?;
-    // Checked as the kernel checks it, before anything is changed: add_esp writes only such a table again.
+    // Checked as the kernel checks it, before anything is changed.
     let table = gpt::read_layout(&d.f, place.header(), 512);
     drop(d);
     let (_, table) = table.ok_or_else(|| format!("{disk} has no PS5 M.2 GPT that passes its checks"))?;
     let root =
         table.iter().find(|e| e.n == 1 && e.name == M2_ROOT).ok_or_else(|| format!("{disk} has no {M2_ROOT}"))?;
+    m2::esp()?;
     let parts = init_parts(&table, root, place)
         .ok_or_else(|| format!("{disk}'s partitions are not as ps5-install init makes them"))?;
-    let mut args =
-        ["--root", &part(1)?, "--esp", &part(2)?, "--label", M2_ROOT, "--format-esp"].map(String::from).to_vec();
-    if parts.len() == 2 {
-        kernel_parts(&parts)?;
-    } else {
-        let (start, end, _) = layout(place);
-        args.extend(["--shrink-for-esp".into(), (end - start + 1).to_string()]);
-    }
+    let args = ["--root", &part(1)?, "--esp", &part(2)?, "--label", M2_ROOT, "--format-esp"].map(String::from).to_vec();
+    // The PS5 kernel re-reads the table when its writer closes the SSD, others (a test's loop disk) cannot read it.
+    psboot_install::kernel_parts(&disk, 512, &parts).map_err(|e| format!("{e}; restart and run the command again"))?;
     let then = |tree: &Path| {
         let (esp, root) = (part(2)?, part(1)?);
         let label = probe(Path::new(&root)).map(|f| f.label).filter(|l| !l.is_empty());
@@ -83,19 +78,16 @@ fn m2_drive() -> Res<Drive> {
     Ok(Drive { args, parts: vec![disk], then: Some(Box::new(then)) })
 }
 
-/// (n, first LBA, last LBA) of `root`, partition 1, and of the ESP when there is one, as `table` has them. A person may
-/// have made the root smaller. None when there is another partition, or no ESP and no room for one within the root.
-fn init_parts(table: &[Entry], root: &Entry, place: Place) -> Option<Vec<(u32, u64, u64)>> {
-    let (start, end, _) = layout(place);
-    let esp = table.iter().find(|e| e.n == 2 && e.kind == gpt::ESP && e.name == M2_ESP);
-    let parts: Vec<_> = [Some(root), esp].into_iter().flatten().map(|e| (e.n, e.first_lba, e.last_lba)).collect();
-    let as_made = root.first_lba == start && (esp.is_some() || root.last_lba >= end) && parts.len() == table.len();
-    as_made.then_some(parts)
+/// (n, first LBA, last LBA) of `root`, partition 1, and of the ESP, as `table` has them. A person may have made the root
+/// smaller. None when there is another partition.
+fn init_parts(table: &[Entry], root: &Entry, place: Place) -> Option<[(u32, u64, u64); 2]> {
+    let esp = table.iter().find(|e| e.n == 2 && e.kind == gpt::ESP && e.name == M2_ESP)?;
+    let as_made = root.first_lba == layout(place).0 && table.len() == 2;
+    as_made.then(|| [root, esp].map(|e| (e.n, e.first_lba, e.last_lba)))
 }
 
-/// The steps the method asks for, run as the runtime's METHOD_PLATFORM (psboot_install::METHOD_PLATFORM) inside
-/// it: `devices DEV`, udev's database for DEV's disk, which lsblk and bootc read and udev cannot write for the M.2
-/// SSD's GPT; `esp`, the M.2 SSD's ESP after its root, which the method has shrunk to make room.
+/// The step the method asks for, run as the runtime's METHOD_PLATFORM (psboot_install::METHOD_PLATFORM) inside it:
+/// `devices DEV`, udev's database for DEV's disk, which lsblk and bootc read and udev cannot write for the M.2 SSD's GPT.
 pub fn step(step: &[String]) -> Res {
     match step.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["devices", dev] => match dev_name(dev) {
@@ -104,23 +96,8 @@ pub fn step(step: &[String]) -> Res {
             }
             None => Ok(()),
         },
-        ["esp"] => {
-            let (dev, place) = open_disk(true)?;
-            let (start, end, esp_end) = layout(place);
-            log(&format!("adding {}, the ESP", part(2)?));
-            m2::add_esp(&dev.f, place, m2::guid()?).map_err(|e| format!("{}: {e}", disk_path().unwrap_or_default()))?;
-            drop(dev);
-            kernel_parts(&[(1, start, end), (2, end + 1, esp_end)])
-        }
         _ => Err(format!("unknown step: {}", step.join(" "))),
     }
-}
-
-/// The M.2 SSD's partitions n, first..=last (LBA), as its table now says: the PS5 kernel re-reads the table when
-/// the writer closes the SSD, others (a test's loop disk) cannot read it.
-fn kernel_parts(parts: &[(u32, u64, u64)]) -> Res {
-    psboot_install::kernel_parts(&disk_path()?, 512, parts)
-        .map_err(|e| format!("{e}; restart and run the command again"))
 }
 
 #[cfg(test)]
@@ -140,15 +117,13 @@ mod tests {
         let root = |last_lba| Entry { last_lba, ..table[0].clone() };
         let parts = |t: &[Entry]| init_parts(t, &t[0], place);
         let esp = (2, end + 1, esp_end);
-        assert_eq!(parts(&table), Some(vec![(1, start, end), esp]));
+        assert_eq!(parts(&table), Some([(1, start, end), esp]));
         let smaller = [root(end - 2048), table[1].clone()];
-        assert_eq!(parts(&smaller), Some(vec![(1, start, end - 2048), esp]));
+        assert_eq!(parts(&smaller), Some([(1, start, end - 2048), esp]));
         let third = Entry { n: 3, first_lba: end - 2047, last_lba: end, ..root(end) };
         assert_eq!(parts(&[&smaller[..], std::slice::from_ref(&third)].concat()), None);
-        // Without the ESP: the root as an older init made it, one with no room for the ESP, and one before another
-        // partition 2.
-        assert_eq!(parts(&[root(esp_end)]), Some(vec![(1, start, esp_end)]));
-        assert_eq!(parts(&[root(end - 2048)]), None);
+        // No ESP, and another partition 2.
+        assert_eq!(parts(&[root(end)]), None);
         assert_eq!(parts(&[root(end), Entry { n: 2, first_lba: end + 1, last_lba: esp_end, ..third }]), None);
     }
 }
