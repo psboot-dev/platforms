@@ -59,7 +59,7 @@ fn method() {
 fn method_on_a_divided_ssd() {
     let _one = INSTALLING.lock().unwrap_or_else(|e| e.into_inner());
     let w = Work::new("ps5-install-method-divided");
-    let script = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 4; exit 0; }\necho \"args: $*\"\nexit 3\n";
+    let script = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 5; exit 0; }\necho \"args: $*\"\nexit 3\n";
     let reg = Registry::start(psboot_test::standin::runtime(&w, "rt", script, &[], &[BIN], None), None);
     sized(&w.p("ssd.img"), 8 << 30);
     let ssd = &Ssd::new(&w, "ssd.img").0;
