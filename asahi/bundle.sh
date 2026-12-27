@@ -45,8 +45,13 @@ else
     cp "$here/$kernel.rev" "$w/rev"
 fi
 
+# A pull can stall for good.
+for i in 1 2 3; do
+    timeout 120 ${PODMAN:-podman} pull -q --arch arm64 "$base" >&2 && break
+    [ "$i" != 3 ] || exit 1
+done
 # Its output on stderr: stdout is newest's lines alone.
-${PODMAN:-podman} run --rm --arch arm64 -e NEWEST="$newest" -e COPR="$copr" -e CHROOT="$chroot" -e KEY="$key" \
+${PODMAN:-podman} run --rm --pull=never --arch arm64 -e NEWEST="$newest" -e COPR="$copr" -e CHROOT="$chroot" -e KEY="$key" \
     -v "$w:/out" -v "$here/fairydust:/fairydust:ro" "$base" sh -euc '
     dnf -y -q install cpio curl dnf-plugins-core elfutils-libelf-devel findutils gawk gcc gnupg2 kmod make >/dev/null
     copr=https://download.copr.fedorainfracloud.org/results/$COPR
