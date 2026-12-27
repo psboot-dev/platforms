@@ -185,13 +185,15 @@ for (const { label } of saved().filter((i) => i.pending)) {
     shown();
   });
 }
-// The images this tab pulls or boots are held, shared, until its boot ends: Forget in another tab leaves them.
+// The images this tab pulls or boots are held until its boot ends: their disks are written to, so another tab
+// neither boots nor forgets them.
 const useLock = (label) => `psboot.use ${label}`;
 const inUse = new Map();
+// Whether this tab holds `label`: not when another one does.
 const hold = (label) =>
   new Promise((ok, no) => {
-    if (!navigator.locks || inUse.has(label)) return ok();
-    navigator.locks.request(useLock(label), { mode: "shared" }, () => new Promise((end) => (inUse.set(label, end), ok()))).catch(no);
+    if (!navigator.locks || inUse.has(label)) return ok(true);
+    navigator.locks.request(useLock(label), { ifAvailable: true }, (held) => held ? new Promise((end) => (inUse.set(label, end), ok(true))) : ok(false)).catch(no);
   });
 const release = () => {
   for (const end of inUse.values()) end();
@@ -211,7 +213,13 @@ $("forget").addEventListener("click", async () => {
   status(kept ? `Pulled images forgotten, but for ${kept} in use in another tab.` : "Pulled images forgotten.");
 });
 
-// The disks of the pulled images, and the label of the one typed in, which is pulled first if it was not before.
+const labelOf = async (ref) => {
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ref)));
+  return `psb-${hex(sum.slice(0, 6))}`;
+};
+
+// The disks of the pulled images that no other tab uses, how many one does (`busy`), and the label of the one typed
+// in, which is pulled first if it was not before.
 // Images are known by their full reference: alpine is docker.io/library/alpine:latest.
 async function images(kernel) {
   const template = bundledBoot(kernel).datadisk;
@@ -219,10 +227,9 @@ async function images(kernel) {
   const typed = $("image").value.trim();
   const ref = typed && normalRef(typed);
   let chosen = ref && finished().find((i) => typeof i.ref === "string" && normalRef(i.ref) === ref)?.label;
+  const label = chosen ?? (ref && await labelOf(ref));
+  if (ref && !(await hold(label))) throw new Error(`${ref} is in use in another tab`);
   if (ref && !chosen) {
-    const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ref)));
-    const label = `psb-${hex(sum.slice(0, 6))}`;
-    await hold(label);
     const stage = new Uint8Array(await (await get("pull.cpio")).arrayBuffer());
     const pullNew = async () => {
       await resetDataDisk({ name: label }).catch(() => {});
@@ -258,10 +265,11 @@ async function images(kernel) {
     open.set(label, disk);
     chosen = label;
   }
-  for (const i of finished()) await hold(i.label);
+  let busy = 0;
+  for (const i of finished()) if (!(await hold(i.label))) busy++;
   // Read again: another tab may have forgotten one before it was held.
   const attached = await Promise.all(finished().filter((i) => !navigator.locks || inUse.has(i.label)).map((i) => open.get(i.label) ?? openDataDisk({ name: i.label, template })));
-  return { attached, chosen };
+  return { attached, chosen, busy };
 }
 
 $("form").addEventListener("submit", async (e) => {
@@ -273,7 +281,7 @@ $("form").addEventListener("submit", async (e) => {
   try {
     status("Loading the kernel…");
     const kernel = await WebAssembly.compileStreaming(get("unkernel/unkernel.wasm"));
-    const { attached: pulled, chosen } = await images(kernel);
+    const { attached: pulled, chosen, busy } = await images(kernel);
     status("Loading psboot…");
     const [stage1, d] = await Promise.all([
       get("stage1.cpio").then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)),
@@ -308,7 +316,7 @@ $("form").addEventListener("submit", async (e) => {
         screen.hidden = true;
         // The screen had the focus, and keys reach the console only through the terminal's.
         term.focus();
-        status(what === "psboot" ? "psboot: pick an entry" : `Booted with ${what}; rebooting goes back to psboot`);
+        status(what === "psboot" ? `psboot: pick an entry${busy ? ` (pulled images in use in another tab: ${busy})` : ""}` : `Booted with ${what}; rebooting goes back to psboot`);
         v.onOutput((b) => term.write(b));
       },
     });
