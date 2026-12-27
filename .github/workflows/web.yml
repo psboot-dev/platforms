@@ -11,7 +11,7 @@ on:
 
 concurrency:
   group: web-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -58,6 +58,11 @@ jobs:
           node test.mjs psboot-aarch64
           node container-test.mjs psboot-aarch64
           node registry-proxy/test.mjs
+      - name: The registry proxy as Cloudflare bundles it, not deployed
+        working-directory: web/registry-proxy
+        run: |
+          npm ci
+          npx wrangler deploy --dry-run
       - name: The page, with its sample disks
         run: |
           sh psboot/.github/apt.sh install qemu-user-binfmt
