@@ -56,7 +56,10 @@ printf '%s\n' "image=$IMAGE" target=free "drive=${LOOP#/dev/}" "drive_size=$(blo
     label=stock filesystem=ext4 "backend=$BACKEND" >"$W/settings"
 # composefs keeps its boot files on the ESP psboot was started from.
 [ "$BACKEND" = ostree ] || echo "esp=${LOOP}p1" >>"$W/settings"
-"$PSBOOT/psboot-install-aarch64" --config "$W/install.conf" auto LABEL=stock --settings "$W/settings" --net "$net" </dev/null
+"$PSBOOT/psboot-install-aarch64" --config "$W/install.conf" auto LABEL=stock --settings "$W/settings" --net "$net" </dev/null 2>&1 |
+    tee "$W/install.log"
+# The published bundle's hook, which an install goes on without when it fails.
+! grep -q 'the install goes on without' "$W/install.log" || { echo "::error::$IMAGE: the bundle's hook failed in the install"; exit 1; }
 udevadm settle || sleep 1
 sfdisk --dump "$LOOP"
 
