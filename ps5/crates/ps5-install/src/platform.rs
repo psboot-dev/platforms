@@ -36,10 +36,22 @@ pub fn ogc_bundle() -> String {
 /// psboot-install's variable that names the bundle, in place of any other.
 pub const ENV: &str = "PSBOOT_KERNEL_BUNDLE";
 
-/// The bundle of this repository's that [`ENV`]'s value `named` names, else the platform's: the one whose signature
-/// `ps5-install kernel` asks for.
-pub fn ours(named: Option<&str>) -> String {
-    Some(ogc_bundle()).filter(|o| named.map(str::trim) == Some(o)).unwrap_or_else(kernel_bundle)
+/// The bundles of the distributions' own builds (ps5.yml's `distribution`): os-release's ID and VERSION_ID, as
+/// psboot-install's variants have them, and the end of the tag.
+const DISTRIBUTIONS: [(&str, &str); 5] = [
+    ("fedora:45", "fedora-45"),
+    ("rhel:10", "el10"),
+    ("ubuntu:26.04", "ubuntu-26.04"),
+    ("debian:13", "debian-13"),
+    ("arch", "arch"),
+];
+/// Those on OGC's kernel.
+const DISTRIBUTIONS_OGC: [(&str, &str); 1] = [("fedora:45", "fedora-45-ogc")];
+
+/// The bundle for `distribution`, on OGC's kernel or not.
+pub fn distributions_bundle(distribution: &str, ogc: bool) -> Option<String> {
+    let of: &[_] = if ogc { &DISTRIBUTIONS_OGC } else { &DISTRIBUTIONS };
+    of.iter().find(|(d, _)| *d == distribution).map(|(_, tag)| format!("{}-{tag}", kernel_bundle()))
 }
 
 /// The kernel config symbol of an image with OGC's kernel, which has it and Linux does not.
@@ -135,7 +147,10 @@ impl Platform for Ps5 {
     }
 
     fn kernel_variants(&self) -> Vec<(String, String)> {
-        vec![(OGC.into(), ogc_bundle())]
+        let of = |tag: &str| format!("{}-{tag}", kernel_bundle());
+        let ogc = DISTRIBUTIONS_OGC.iter().map(|(d, tag)| (format!("{OGC},{d}"), of(tag)));
+        let ogc = ogc.chain([(OGC.into(), ogc_bundle())]);
+        ogc.chain(DISTRIBUTIONS.iter().map(|(d, tag)| (d.to_string(), of(tag)))).collect()
     }
 }
 
@@ -154,10 +169,12 @@ mod tests {
             kernel_signer(),
             "https://github.com/psboot-dev/platforms/.github/workflows/ps5.yml@refs/heads/main"
         );
-        assert_eq!(ours(Some("ghcr.io/psboot-dev/psboot-ps5-platform:latest-ogc")), ogc_bundle());
-        for named in [None, Some(""), Some("ghcr.io/psboot-dev/psboot-ps5-platform:pr-1-ogc")] {
-            assert_eq!(ours(named), kernel_bundle());
+        // Each is one that ps5.yml makes.
+        let made = include_str!("../../../../.github/workflows/ps5.yml");
+        for (_, tag) in DISTRIBUTIONS.iter().chain(&DISTRIBUTIONS_OGC) {
+            assert!(made.contains(&format!("\"{tag}\": \"")), "{tag}");
         }
+        assert!(PS5.kernel_variants().iter().all(|(_, i)| i.starts_with(&kernel_bundle())));
         assert_eq!(bundle_of("https://github.com/Someone/platforms/"), "ghcr.io/someone/psboot-ps5-platform:latest");
     }
 

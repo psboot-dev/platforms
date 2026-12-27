@@ -82,10 +82,6 @@ impl Program for Ps5Install {
         log(e);
     }
 
-    fn kernel_bundle(&self, _: &Args) -> Option<String> {
-        Some(ps5_install::platform::ours(std::env::var(ps5_install::platform::ENV).ok().as_deref()))
-    }
-
     fn config(&self, a: &Args, c: &mut Config) {
         c.disk = a.value("--disk").map(String::from).or(c.disk.take());
     }

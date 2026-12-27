@@ -1,7 +1,7 @@
 //! `ps5-install switch [IMAGE]`: an installed ps5-* system onto the image it is made from, which boots on the
 //! platform kernel's bundle. The bundle comes first; the switch itself is bootc's, a new deployment for the next
 //! start, with the running one kept for a rollback.
-use crate::platform::{ENV, NATIVE, ogc_bundle};
+use crate::platform::{ENV, NATIVE, distributions_bundle, ogc_bundle};
 use psboot_install::{Res, ask, log, me, run};
 use psboot_registry::size;
 use std::path::Path;
@@ -26,10 +26,14 @@ fn label(image: &str, name: &str) -> Res<String> {
     Ok(String::from_utf8_lossy(&o.stdout).trim().into())
 }
 
-/// The platform kernel's bundle for an image with the kernel `linux`, unless `named` names one: the one on OGC's for
-/// an OGC kernel; None: the one the system has, or the default.
+/// The platform kernel's bundle for an image with the kernel `linux`, unless `named` names one: its distribution's, else
+/// the one on OGC's for an OGC kernel; None: the one the system has, or the default.
 fn bundle(linux: &str, named: Option<String>) -> Option<String> {
-    named.filter(|n| !n.trim().is_empty()).or_else(|| linux.contains("-ogc").then(ogc_bundle))
+    let ogc = linux.contains("-ogc");
+    let version = |tag| linux.split('.').find_map(|w| w.strip_prefix(tag)?.parse::<u32>().ok());
+    let distribution = version("fc").map(|v| format!("fedora:{v}")).or(version("el").map(|v| format!("rhel:{v}")));
+    let its = || distribution.and_then(|d| distributions_bundle(&d, ogc));
+    named.filter(|n| !n.trim().is_empty()).or_else(its).or_else(|| ogc.then(ogc_bundle))
 }
 
 /// `image` as bootc takes it: a registry's reference.
@@ -81,12 +85,18 @@ mod tests {
 
     #[test]
     fn which_bundle() {
-        let ogc = Some(ogc_bundle());
-        assert_eq!(bundle("7.3.9-ogc1.1.fc45.x86_64", None), ogc);
-        assert_eq!(bundle("7.3.9-ogc1.1.fc45.x86_64", Some(String::new())), ogc);
+        let f45 = distributions_bundle("fedora:45", true);
+        assert!(f45.as_ref().is_some_and(|b| b.ends_with(":latest-fedora-45-ogc")));
+        assert_eq!(bundle("7.3.9-ogc1.1.fc45.x86_64", None), f45);
+        assert_eq!(bundle("7.3.9-ogc1.1.fc45.x86_64", Some(String::new())), f45);
+        assert_eq!(bundle("7.3.9-ogc1.1.fc46.x86_64", None), Some(ogc_bundle()));
         let named = Some("ghcr.io/x/y:pr-1".to_string());
         assert_eq!(bundle("7.3.9-ogc1.1.fc45.x86_64", named.clone()), named);
-        for linux in ["7.3.8-200.fc45.x86_64", "", "<no value>"] {
+        for (linux, distribution) in [("7.3.8-200.fc45.x86_64", "fedora:45"), ("6.12.0-55.9.1.el10.x86_64", "rhel:10")]
+        {
+            assert_eq!(bundle(linux, None), distributions_bundle(distribution, false), "{linux}");
+        }
+        for linux in ["7.3.8-200.fc46.x86_64", "", "<no value>"] {
             assert_eq!(bundle(linux, None), None);
         }
     }
