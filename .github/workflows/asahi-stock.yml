@@ -33,7 +33,7 @@ jobs:
           - { image: "quay.io/fedora/fedora-bootc:45", backend: ostree, pin: kernel-16k }
           - { image: "quay.io/fedora/fedora-bootc:45", backend: composefs, pin: kernel-16k }
           - { image: "quay.io/almalinuxorg/almalinux-bootc:10-kitten", backend: ostree, pin: kernel-16k-el10 }
-          - { image: "ghcr.io/psboot-dev/almalinux-gnome-bootc:10-kitten", backend: composefs, pin: kernel-16k-el10 }
+          - { image: "quay.io/almalinuxorg/almalinux-bootc:10-kitten", backend: composefs, pin: kernel-16k-el10 }
           - { image: "ghcr.io/ublue-os/bluefin:lts", backend: ostree, pin: kernel-16k-el10 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
