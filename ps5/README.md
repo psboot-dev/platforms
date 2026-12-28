@@ -30,6 +30,8 @@ a pull request writes neither `latest` nor the tag of a commit on `main`, nor th
 `bzImage`, `initrd.img` (psboot's kernel and stage-1, as the upstream PS5 loader starts them), `install.img` (the
 installer after stage-1), `uboot-shim`, `psboot.efi` (a UKI of both), `psboot-ps5`, `ps5-install`, `psbootctl`,
 `ps5-modprobe.conf` (the module options the PS5 needs, as stage-1 loads them) and `LICENSES`.
+`psboot.efi` is a shell script too, which puts `psbootctl` in `/usr/local/bin` and runs it: on a PS5's Linux
+`sudo sh /boot/EFI/BOOT/BOOTX64.EFI` (`/boot/efi/…` on ostree) says which psboot is on the ESP.
 
 An image with a PS5 kernel of its own has `psboot.efi` and `uboot-shim` in `/usr/lib/psboot/`, `psboot-ps5` in
 `/usr/libexec/ps5/`, `ps5-install` in `/usr/bin/`, the units and udev rules of `platform/run/` with these paths and,

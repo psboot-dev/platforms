@@ -172,11 +172,13 @@ pack "$R" "$1"
 # psbootctl update orders builds by. As psboot_core::version::version makes it, the version is <the pinned psboot's,
 # a - as ~>+<PSBOOT_BUILD_ID>, which sorts after that release and before the next; without a build id the release alone,
 # older than any build of it. .psbmach: psbootctl puts no psboot.efi for another machine over it.
+# .psbctl: psbootctl, which makes psboot.efi a shell script too, as psboot's own is (sh psboot.efi <command>).
 if [ -n "${M:-}" ] && [ -e "$M/vmlinuz" ]; then
     id="$(cargo pkgid --quiet --locked --manifest-path /src/Cargo.toml -p psboot-core)"
     v=".psbver:$(echo "${id##*[#@]}" | sed 's/-/~/')${PSBOOT_BUILD_ID:++$PSBOOT_BUILD_ID}"
+    gzip -9 < /shim/psbootctl > /tmp/psbootctl.gz
     "$PSBOOT_BUILD" uki /shim/psboot-stub.efi "$(dirname "$1")/psboot.efi" "$v" .psbmach:ps5 \
-        ".initrd:@$1" ".linux:@$M/vmlinuz"
+        ".initrd:@$1" ".linux:@$M/vmlinuz" .psbctl:@/tmp/psbootctl.gz
 fi
 
 # psboot's psbootctl, which an OS's update unit runs with this psboot.efi.
