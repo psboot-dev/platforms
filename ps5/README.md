@@ -43,8 +43,10 @@ starts the uboot-shim and `psboot.efi` on that FAT with its `cmdline.txt`, as a 
 deployment's: a new deployment's newer psboot gets onto the FAT at the deployment's first boot and runs from the
 warm reboot after it. `ps5-install` leaves a `cmdline.txt` on every FAT it writes the boot files to, with the
 default arguments (`console=tty0 idle=halt preempt=full`) when there was none.
-When the FAT has no psboot or no `cmdline.txt`, a warm reboot starts the next deployment's psboot (the running one's
-when the next ships none) with `psboot.root=` from the kernel's `root=`; `reboot psboot-shim` still takes the FAT's.
+Without a `cmdline.txt` on the FAT, the default arguments and `psboot.root=` from the kernel's `root=` take its place.
+When the FAT has no psboot, or one older than the running system's and no `cmdline.txt`, a warm reboot starts the next
+deployment's psboot (the running one's when the next ships none) with that `psboot.root=`; `reboot psboot-shim` still
+takes the FAT's.
 A warm reboot names that FAT in `psboot.ps5.started_from=UUID=`.
 A new deployment's boots are counted when its image, or its kernel bundle, has psboot-bless.service: `psboot-ps5 load` gives its entry
 tries, `psbootctl health` runs `/usr/lib/psboot/health.d` and `/etc/psboot/health.d` before boot-complete.target,

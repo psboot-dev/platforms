@@ -2,6 +2,9 @@
 use psboot::{boolean, kernel_option, option};
 use std::path::Path;
 
+/// What a psboot.efi for the PS5 says it is for (mkinitramfs.sh's .psbmach).
+pub const MACHINE: &str = "ps5";
+
 pub const BOOT_LOGS: &str = "ps5.boot_logs";
 pub const BOOT_TRIES: &str = "ps5.boot_tries";
 pub const CHAINED: &str = "ps5.chained";
