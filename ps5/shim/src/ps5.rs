@@ -1,7 +1,7 @@
 //! psboot's uboot-shim for the PS5: no COM1 and no PIT, so U-Boot and
 //! psboot-stub show their steps on the power LED. Their hook is icc_led, which
 //! sends the Salina (104d:9107) the ICC message of Linux's ps5_led_set_raw.
-//! It lights the screen first: display.rs.
+//! It lights the screen first, unless the kernel before left it on: display.rs.
 
 use crate::display;
 use core::arch::asm;
@@ -28,7 +28,7 @@ unsafe fn platform(bp: u64) -> Platform {
     if let Some([db, mb]) = salina
         && display::wanted(bp)
     {
-        acpi = match display::light(bp, db, mb) {
+        acpi = match display::screen(bp, db, mb) {
             0 => [0, 0],
             r => [r, bgrt::SIZE],
         };

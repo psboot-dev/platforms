@@ -10,6 +10,7 @@
 //! psboot.ps5.shim_mode=<mode>; without an EDID, 1080p60. The bridge's HDCP is stopped only on event 4, as Linux
 //! does. After the replay it holds until 1 s passes with no bridge event and no unplug pending, at most 10 s: the TV
 //! may relink once HDCP stops.
+//! After a kexec that kept the picture (amdgpu.keep_display=1) there is nothing to light: keep().
 //! What happened goes to LOG, readable from Linux in /dev/mem.
 
 use crate::edid::{self, dtd, takes};
@@ -26,6 +27,8 @@ const LOG: u64 = uboot_shim::SCRATCH;
 const LOG_SIZE: u64 = uboot_shim::SCRATCH_SIZE;
 /// BAR5's size, in dwords.
 const REGS: usize = 0x2_0000;
+/// The display engine's two timing generators (mmOTG0_OTG_CONTROL, mmOTG1_OTG_CONTROL), in dwords; bit 0 is on.
+const OTG_CONTROL: [usize; 2] = [0x34c0 + 0x1b41, 0x34c0 + 0x1bc1];
 /// uboot-shim's bootargs buffer: at most 2047 bytes and their NUL (its cmdline()).
 const CMDLINE_MAX: usize = 2048;
 
@@ -624,26 +627,59 @@ impl Icc {
     }
 }
 
-pub unsafe fn light(bp: u64, db: u64, mb: u64) -> u64 {
-    let mut log = Log::new();
-    log.at().s("shim_display: ").dec(TRACE.len() as u64).s(" bytes of trace");
+/// The GPU's registers (BAR5), mapped.
+unsafe fn registers(log: &mut Log) -> Option<u64> {
     let Some(bdf) = gpu() else {
         log.at().s("no GPU");
-        return 0;
+        return None;
     };
     let cmd = pci32(bdf, 4);
     let m = bar(bdf, 0x24);
     log.at().s("GPU ").hex(bdf as u64, 4).s(" command ").hex(cmd as u64, 4).s(" BAR5 ").hex(m, 10);
     if m == 0 {
-        return 0;
+        return None;
     }
     if cmd & 2 == 0 {
         pci_write(bdf, 4, cmd & 0xffff | 6);
     }
     if !uncached_now(m) {
         log.at().s("BAR5 not mapped");
-        return 0;
+        return None;
     }
+    Some(m)
+}
+
+/// The screen for U-Boot, as the kernel before kept it, else lit here. Returns the BGRT's RSDP, or 0.
+pub unsafe fn screen(bp: u64, db: u64, mb: u64) -> u64 {
+    let mut log = Log::new();
+    let Some(m) = registers(&mut log) else { return 0 };
+    match keep(&mut log, bp, m) {
+        Some((w, h)) => {
+            linux_args(bp);
+            bgrt_for(&mut log, bp, w, h)
+        }
+        None => light(log, bp, db, mb, m),
+    }
+}
+
+/// The size of the picture that amdgpu.keep_display=1 left on across the kexec: a timing generator runs, and
+/// screen_info has amdgpu's framebuffer as an EFI one, which neither the loader nor light() writes.
+unsafe fn keep(log: &mut Log, bp: u64, m: u64) -> Option<(u64, u64)> {
+    let otg = OTG_CONTROL.map(|r| rd::<u32>(m + r as u64 * 4));
+    let vga = rd::<u8>(bp + si::ORIG_VIDEO_IS_VGA);
+    let (w, h) = (rd::<u16>(bp + si::LFB_WIDTH) as u64, rd::<u16>(bp + si::LFB_HEIGHT) as u64);
+    log.at().s("OTG ").hex(otg[0] as u64, 8).s(" ").hex(otg[1] as u64, 8).s(", screen_info ").hex(vga as u64, 2);
+    log.s(" ").dec(w).s("x").dec(h);
+    let on = otg.iter().any(|&o| o != u32::MAX && o & 1 != 0);
+    if !on || vga != si::VIDEO_TYPE_EFI || w == 0 || h == 0 {
+        return None;
+    }
+    log.s(": kept");
+    Some((w, h))
+}
+
+unsafe fn light(mut log: Log, bp: u64, db: u64, mb: u64, m: u64) -> u64 {
+    log.at().s("shim_display: ").dec(TRACE.len() as u64).s(" bytes of trace");
     let mut asked = asked(bp);
     let mut mode = Mode::new();
     mode.load(asked.unwrap_or(b""));
@@ -886,12 +922,7 @@ pub unsafe fn light(bp: u64, db: u64, mb: u64) -> u64 {
     wr(bp + si::CAPABILITIES, rd::<u32>(bp + si::CAPABILITIES) | si::CAPABILITY_64BIT_BASE);
     wr(bp + si::EXT_LFB_BASE, (fb >> 32) as u32);
     log.at().s("screen_info set");
-    // quiet loglevel=3, as psboot's UKI has them: the logo stays (fbcon takes over only when written to), psboot's
-    // log under it (psboot.logo_log).
-    let words =
-        [b"spcie.keep_display=1".as_slice(), b"amdgpu.seamless=1", b"printk.devkmsg=on", b"quiet", b"loglevel=3"];
-    let quiet = option(bp, b"psboot.ps5.shim_quiet=") != Some(b"0");
-    kernel_args(&words[..if quiet { 5 } else { 3 }]);
+    linux_args(bp);
     if drawn.is_none() {
         return 0;
     }
@@ -899,6 +930,21 @@ pub unsafe fn light(bp: u64, db: u64, mb: u64) -> u64 {
     // the picture as it is, not scaled.
     let edid = &icc.edid[..icc.edid_n];
     let (w, h) = edid.get(54..72).and_then(dtd).map_or((w, h), |d| (d.0, d.1));
+    bgrt_for(&mut log, bp, w, h)
+}
+
+/// The words psboot's kernel takes the screen over with.
+unsafe fn linux_args(bp: u64) {
+    // quiet loglevel=3, as psboot's UKI has them: the logo stays (fbcon takes over only when written to), psboot's
+    // log under it (psboot.logo_log).
+    let words =
+        [b"spcie.keep_display=1".as_slice(), b"amdgpu.seamless=1", b"printk.devkmsg=on", b"quiet", b"loglevel=3"];
+    let quiet = option(bp, b"psboot.ps5.shim_quiet=") != Some(b"0");
+    kernel_args(&words[..if quiet { 5 } else { 3 }]);
+}
+
+/// The BGRT for a `w` x `h` screen: its RSDP, or 0.
+unsafe fn bgrt_for(log: &mut Log, bp: u64, w: u64, h: u64) -> u64 {
     log.at().s("BGRT for ").dec(w).s("x").dec(h);
     let r = bgrt::add(bp, w, h);
     match r {
