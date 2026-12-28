@@ -1,0 +1,145 @@
+ps5: debugfs ps5-nvs, three parts of the southbridge's NVS to read
+
+For a test only: to compare with what the PS5 OS reads of the same parts, and
+find what makes it say that the console was not turned off properly. Root
+reads it, and nothing in it writes.
+
+diff --git a/drivers/ps5/Makefile b/drivers/ps5/Makefile
+index 9e24eb2..b69a30d 100644
+--- a/drivers/ps5/Makefile
++++ b/drivers/ps5/Makefile
+@@ -1,6 +1,7 @@
+ obj-y += spcie.o tpcie.o hdmi.o mp1.o buzzer.o svm.o vmenter.o fan.o ps5-cec.o usbc_dp.o
+ obj-y += gpufreq.o
+ obj-y += ps5_rtc.o
++obj-$(CONFIG_DEBUG_FS) += nvs-dump.o
+ obj-y += led/
+ obj-y += ps5-cpufreq.o
+ # Rest mode (S3), needs ACPI sleep
+diff --git a/drivers/ps5/nvs-dump.c b/drivers/ps5/nvs-dump.c
+new file mode 100644
+index 0000000..a7df5d4
+--- /dev/null
++++ b/drivers/ps5/nvs-dump.c
+@@ -0,0 +1,121 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* debugfs ps5-nvs/{emc,os,six}: three parts of the southbridge's NVS, for root to read. Nothing here writes. */
++#include <linux/debugfs.h>
++#include <linux/fs.h>
++#include <linux/init.h>
++#include <linux/pci.h>
++#include <linux/ps5.h>
++#include <linux/slab.h>
++#include <linux/unaligned.h>
++#include <linux/vmalloc.h>
++
++#define NVS_CHUNK	0x200
++#define NVS_MAX		0x3000
++
++struct nvs_part {
++	const char *name;
++	u8 id;
++	u16 size;
++};
++
++static const struct nvs_part nvs_parts[] = {
++	{ "emc", 0, 0x3000 },
++	{ "os", 4, 0x2000 },
++	{ "six", 6, 0x1000 },
++};
++
++struct nvs_copy {
++	size_t len;
++	u8 data[NVS_MAX];
++};
++
++static int nvs_chunk(u8 *packet, u8 part, u16 offset, u8 *to)
++{
++	struct icc_msg *msg = (void *)packet;
++	int ret;
++
++	memset(packet, 0, ICC_MSG_MAX_SIZE);
++	msg->service_id = ICC_SERVICE_ID_NVS;
++	msg->msg_type = 1; /* read */
++	msg->length = ICC_MSG_MIN_SIZE;
++	msg->data[1] = part;
++	put_unaligned_le16(offset, &msg->data[2]);
++	put_unaligned_le16(NVS_CHUNK, &msg->data[4]);
++	ret = icc_query(packet, packet);
++	if (ret)
++		return ret;
++	if (msg->service_id != ICC_SERVICE_ID_NVS || msg->msg_type != 0x4001 ||
++	    msg->length < 14 || get_unaligned_le16(&msg->data[0]))
++		return -EIO;
++	if (msg->length < 14 + NVS_CHUNK)
++		return -EPROTO;
++	memcpy(to, &msg->data[2], NVS_CHUNK);
++	return 0;
++}
++
++static int nvs_open(struct inode *inode, struct file *file)
++{
++	const struct nvs_part *part = inode->i_private;
++	struct nvs_copy *copy;
++	u8 *packet;
++	int ret = 0;
++
++	if (!spcie_is_initialized())
++		return -ENODEV;
++	copy = vzalloc(sizeof(*copy));
++	packet = kzalloc(ICC_MSG_MAX_SIZE, GFP_KERNEL);
++	if (!copy || !packet)
++		ret = -ENOMEM;
++	while (!ret && copy->len < part->size) {
++		ret = nvs_chunk(packet, part->id, copy->len, copy->data + copy->len);
++		if (!ret)
++			copy->len += NVS_CHUNK;
++	}
++	kfree(packet);
++	if (ret) {
++		pr_info("ps5-nvs: %s at %#zx: %d\n", part->name, copy ? copy->len : 0, ret);
++		vfree(copy);
++		return ret;
++	}
++	file->private_data = copy;
++	return 0;
++}
++
++static ssize_t nvs_read(struct file *file, char __user *buf, size_t count, loff_t *pos)
++{
++	struct nvs_copy *copy = file->private_data;
++
++	return simple_read_from_buffer(buf, count, pos, copy->data, copy->len);
++}
++
++static int nvs_release(struct inode *inode, struct file *file)
++{
++	vfree(file->private_data);
++	return 0;
++}
++
++static const struct file_operations nvs_fops = {
++	.open = nvs_open,
++	.read = nvs_read,
++	.llseek = default_llseek,
++	.release = nvs_release,
++};
++
++static const struct pci_device_id nvs_console[] = {
++	{ PCI_DEVICE(PCI_VENDOR_ID_SONY, 0x9107) }, /* spcie */
++	{ }
++};
++
++static int __init nvs_dump_init(void)
++{
++	struct dentry *dir;
++	int i;
++
++	if (!pci_dev_present(nvs_console))
++		return 0;
++	dir = debugfs_create_dir("ps5-nvs", NULL);
++	for (i = 0; i < ARRAY_SIZE(nvs_parts); i++)
++		debugfs_create_file(nvs_parts[i].name, 0400, dir, (void *)&nvs_parts[i], &nvs_fops);
++	return 0;
++}
++late_initcall(nvs_dump_init);
