@@ -99,6 +99,14 @@ pub fn load() -> Result<(), String> {
             }
         }
     }
+    // Without cmdline.txt too, or the next deployment's psboot would hand the boot on to the FAT's.
+    if txt_there.is_none()
+        && let (Some((_, uki)), Some(root)) = (&fat, root(&cmdline))
+        && psboot::not_older(uki, opt::MACHINE)
+    {
+        log!("no {CMDLINE_TXT} in {}: the default one, with this root", b.display());
+        txt_there = Some(ps5_platform::cmdline::set(DEFAULT_CMDLINE, ps5_platform::cmdline::ROOT, root));
+    }
     let shim = param.split_whitespace().any(|w| w == SHIM);
     if shim {
         cold_display(fat.is_some(), &b);
@@ -163,7 +171,7 @@ struct Load {
     args: String,
 }
 
-/// The FAT's psboot with its cmdline.txt, which `started_from` names the FAT on; without cmdline.txt the next
+/// The FAT's psboot with its cmdline.txt, which `started_from` names the FAT on; without a line for it the next
 /// deployment's psboot (`reboot psboot-shim`: the FAT's) with this kernel's root= as psboot.root=. Then the reboot
 /// parameter, and psboot's menu when `held`. None when there is no psboot or no root= for it.
 fn plan(f: Found, started_from: impl FnOnce(&str) -> String, held: impl FnOnce() -> bool) -> Option<Load> {

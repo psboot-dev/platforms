@@ -23,8 +23,6 @@ use std::path::{Path, PathBuf};
 const MOUNT_C: &CStr = c"/run/psboot-ps5-esp";
 const MOUNT: &str = crate::text(MOUNT_C);
 const WORK: &str = "/run/psboot-ps5-trampoline";
-/// What a psboot.efi for the PS5 says it is for (mkinitramfs.sh's .psbmach).
-const MACHINE: &str = "ps5";
 
 /// Goes on in the psboot on the ESP of the disk of `dev`, the root found, when this one is /data's and that one is
 /// the PS5's and not older; returns when it does not. `picture` readies the screen for the kexec.
@@ -91,7 +89,7 @@ pub fn boot(b: &Boot, plugins: &[&'static dyn Plugin]) {
 /// psboot gives way to no other, and says so.
 fn to_give_way(esp: &Path) -> Option<PathBuf> {
     let dir = Path::new(MOUNT).join(fat::mount_with_boot_files(esp, MOUNT_C)?);
-    if boot_files(&dir).is_some_and(|(_, uki)| psboot::not_older(&uki, MACHINE)) {
+    if boot_files(&dir).is_some_and(|(_, uki)| psboot::not_older(&uki, opt::MACHINE)) {
         return Some(dir);
     }
     umount(MOUNT_C);

@@ -525,6 +525,16 @@ mkdir -p "$W/efi/psboot" && echo s > "$W/efi/psboot/uboot-shim"
 load -v "$W/efi:/boot/efi:ro"
 expect "load: psboot/uboot-shim before bzImage" \
     "^-l /boot/efi/psboot/uboot-shim --initrd=/boot/efi/EFI/BOOT/BOOTX64.EFI --command-line=a=1  b\$"
+# No cmdline.txt: the FAT's all the same, unless it is older than the system's (which this container has none of).
+mv "$W/efi/cmdline.txt" "$W/cmdline.txt"
+cp "$W/uki.efi" "$W/efi/EFI/BOOT/BOOTX64.EFI"
+load -v "$W/efi:/boot/efi:ro" -e PSBOOT_CMDLINE="BOOT_IMAGE=x root=UUID=r rw"
+expect "load: no cmdline.txt, the default arguments and this root" \
+    "^-l /boot/efi/psboot/uboot-shim --initrd=/boot/efi/EFI/BOOT/BOOTX64.EFI --command-line=console=tty0 .*psboot.root=UUID=r"
+cp "$W/old.efi" "$W/efi/EFI/BOOT/BOOTX64.EFI"
+load -v "$W/efi:/boot/efi:ro" -e PSBOOT_CMDLINE="BOOT_IMAGE=x root=UUID=r rw"
+if [ -e "$W/kexec.log" ]; then echo "FAIL load: an older psboot without cmdline.txt"; fail=1; else echo "ok   load: no cmdline.txt, not an older psboot"; fi
+mv "$W/cmdline.txt" "$W/efi/cmdline.txt"
 echo '#### LoaderInfo: systemd-boot 262.2 ####' > "$W/efi/EFI/BOOT/BOOTX64.EFI"
 load -v "$W/efi:/boot/efi:ro"
 if grep -q '^-l /boot/efi/' "$W/kexec.log" 2>/dev/null; then
