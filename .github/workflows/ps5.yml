@@ -177,6 +177,8 @@ jobs:
           sudo env STAGE1_CACHE="$PWD/work/stage1-cache" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
             bash stage1/build.sh out/initrd.img out/install.img "work/kmod/lib/modules/$kver"
           sudo cp "work/kmod/lib/modules/$kver/vmlinuz" out/bzImage
+          PSBOOTCTL_DIR="$PWD/work/bin" sh out/psboot.efi --help > /dev/null
+          cmp work/bin/psbootctl out/psbootctl
           ls -l out
       - name: The platform kernels' bundles
         env:
