@@ -47,7 +47,7 @@ pub use psboot_images::installer::{CANCEL, Words};
 pub use root::{PSBOOT_EFI, Root, find_runtime, image_psboot};
 pub use runtime::{PLATFORM as METHOD_PLATFORM, get_partitioner};
 pub use store::{on_disk as store_on_disk, pick as pick_stored};
-pub use target::{Target, fs_on, install, named as named_drive, unfinished};
+pub use target::{Target, fs_on, install, named as named_drive, signature_at, unfinished};
 
 use mounts::mount_points;
 use std::collections::VecDeque;

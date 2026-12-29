@@ -1,8 +1,9 @@
 //! GPT (psboot's), and PS5 OS's areas of the M.2 SSD, which the kernel leaves out once a GPT is between them
 //! (kernel/patches/ps5-m2-plain.patch).
-use crate::root::{M2_ESP, is_m2};
+use crate::root::{M2_ESP, M2_ROOT, is_m2};
 pub use psboot_blk::gpt::*;
 use std::fs::{self, File};
+use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::FileExt;
 use std::path::Path;
@@ -47,8 +48,68 @@ pub fn unread(f: &File, sectors: u64) -> Option<&'static str> {
         (Some(false), _) => Some("its partition table is not read yet: restart first"),
         (None, Some(false)) => Some(
             "its partition table is gone but for the copy at its end, which no start reads; only \
-             `sudo ps5-install init` makes a new one, erasing the SSD",
+             `ps5-install init` (in psboot's shell, or with sudo in a running Linux) makes a new one, erasing the SSD",
         ),
         (None, None) => None,
     }
+}
+
+/// Whether `mbr` is a GPT's protective one.
+fn protective(mbr: &[u8; 512]) -> bool {
+    mbr[510..] == [0x55, 0xaa] && (0..4).any(|i| mbr[450 + 16 * i] == 0xee)
+}
+
+/// Whether a GPT on the M.2 SSD of `sectors`, shown `plain` or whole, has the root `ps5-install init` makes as its
+/// partition 1; `Ok(false)`: the SSD may be erased without asking whether Linux is on it. Read from the disk, not from
+/// the kernel's partitions, which may not be there yet, with its backup. An error when that cannot be told: the disk is
+/// not read, a table on it fails its checks, one is where the kernel does not read it ([`unread`]), it holds partitions
+/// init did not make, or `signature` (psboot_install's `signature_at`) knows what is at its start or after PS5 OS's
+/// first sectors, where an SSD shown plain starts.
+pub fn m2_root(
+    f: &File,
+    sectors: u64,
+    plain: bool,
+    signature: fn(&File, u64) -> io::Result<Option<&'static str>>,
+) -> Result<bool, String> {
+    let refused = |why: &str| {
+        Err(format!(
+            "{why}, so Linux may be on it; not erasing it. To erase it all the same: ps5-install init, in psboot's \
+             shell, or with sudo in a running Linux"
+        ))
+    };
+    if !plain && let Some(why) = unread(f, sectors) {
+        return refused(why);
+    }
+    let read = |lba: u64| {
+        let mut b = [0; 512];
+        f.read_exact_at(&mut b, lba * 512).map(|()| b).map_err(|e| format!("read: {e}"))
+    };
+    // On an SSD shown whole a backup counts only as Linux counts it: PS5 OS's format may leave a PC's there.
+    let backup = plain || protective(&read(0)?);
+    let (mut found, mut failed, mut others) = (false, false, false);
+    for lba in [Some(1), backup.then_some(sectors - 1)].into_iter().flatten() {
+        if !read(lba)?.starts_with(SIGNATURE) {
+            continue;
+        }
+        match read_at(f, lba, 512) {
+            Some(t) if t.iter().any(|e| e.n == 1 && e.name == M2_ROOT) => return Ok(true),
+            // Without the root, init's has only the ESP.
+            Some(t) => (found, others) = (true, others || t.iter().any(|e| Some(e.n) != m2_esp(&t))),
+            None => failed = true,
+        }
+    }
+    if failed {
+        return refused("a partition table on it does not pass its checks");
+    }
+    if others {
+        return refused("its partitions are not the ones ps5-install init makes");
+    }
+    if !(plain && found) {
+        for at in [0, PS5_START * 512] {
+            if let Some(kind) = signature(f, at).map_err(|e| format!("read: {e}"))? {
+                return refused(&format!("it has a {kind} signature"));
+            }
+        }
+    }
+    Ok(false)
 }

@@ -8,7 +8,7 @@ use psboot_install::{
     BLKRRPART, Dev, Res, confirm, dev_name, log, mounted, open, part_path, sysfs, wait_for, with_mounted,
 };
 use psboot_install::{Root, image_psboot};
-use psboot_install::{Target, fs_on, unfinished};
+use psboot_install::{Target, fs_on, signature_at, unfinished};
 use psboot_install::{config, test_hook as hook};
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -105,7 +105,10 @@ pub fn open_disk() -> Res<Dev> {
 
 /// Why an SSD of `sectors` that is shown whole has no partitions.
 pub fn no_table(f: &File, sectors: u64) -> &'static str {
-    gpt::unread(f, sectors).unwrap_or("it has no partition table yet, which `sudo ps5-install init` makes")
+    gpt::unread(f, sectors).unwrap_or(
+        "it has no partition table yet, which `ps5-install init` (in psboot's shell, or with sudo in a running Linux) \
+         makes",
+    )
 }
 
 /// The sectors of the SSD between PS5 OS's areas, and where the first is on the disk as the kernel shows it.
@@ -187,43 +190,11 @@ fn init_ready(write: bool) -> Res<Dev> {
     Ok(d)
 }
 
-/// Whether a GPT on the disk, shown `plain` or whole, has the root init makes as its partition 1. Read from the disk,
-/// not from the kernel's partitions, which may not be there yet, with its backup. An error when that cannot be told:
-/// the disk is not read, a table on it fails its checks, one is where the kernel does not read it ([`gpt::unread`]), or
-/// it holds partitions init did not make (another tool's Linux, a distribution's own installer's).
-fn root_in(f: &File, sectors: u64, plain: bool) -> Res<bool> {
-    let refused = |why: &str| {
-        Err(format!("{why}, so Linux may be on it; not erasing it. To erase it all the same: sudo ps5-install init"))
-    };
-    if !plain && let Some(why) = gpt::unread(f, sectors) {
-        return refused(why);
-    }
-    let (mut failed, mut others) = (false, false);
-    for lba in [1, sectors - 1] {
-        let mut h = [0; 512];
-        f.read_exact_at(&mut h, lba * 512).map_err(|e| format!("read: {e}"))?;
-        if !h.starts_with(gpt::SIGNATURE) {
-            continue;
-        }
-        match gpt::read_at(f, lba, 512) {
-            Some(t) if t.iter().any(|e| e.n == 1 && e.name == M2_ROOT) => return Ok(true),
-            // init_empty's, with nothing in it yet.
-            Some(t) => others |= t.iter().any(|e| Some(e.n) != gpt::m2_esp(&t)),
-            None => failed = true,
-        }
-    }
-    match (failed, others) {
-        (false, false) => Ok(false),
-        (true, _) => refused("a partition table on it does not pass its checks"),
-        (false, true) => refused("its partitions are not the ones ps5-install init makes"),
-    }
-}
-
-/// [`root_in`] for the disk at `path`.
+/// [`gpt::m2_root`] for the disk at `path`.
 fn has_root(path: &str) -> Res<bool> {
     let size = File::open(path).and_then(|mut f| Ok((f.seek(SeekFrom::End(0))?, f)));
     let (size, f) = size.map_err(|e| format!("{path}: {e}"))?;
-    root_in(&f, size / 512, gpt::plain(&f)).map_err(|e| format!("{path}: {e}"))
+    gpt::m2_root(&f, size / 512, gpt::plain(&f), signature_at).map_err(|e| format!("{path}: {e}"))
 }
 
 pub fn init(yes: bool) -> Res {
@@ -262,7 +233,7 @@ fn init_as(yes: bool, first: bool, root: bool) -> Res {
     let path = disk_path()?;
     let d = init_ready(true)?;
     let (sectors, from) = between(&d);
-    if first && root_in(&d.f, d.size / 512, gpt::plain(&d.f)).map_err(|e| format!("{path}: {e}"))? {
+    if first && gpt::m2_root(&d.f, d.size / 512, gpt::plain(&d.f), signature_at).map_err(|e| format!("{path}: {e}"))? {
         return Err(format!("{path} has a Linux partition now; not erasing it"));
     }
     let (start, end, esp_end) = layout(sectors);
@@ -549,10 +520,10 @@ mod tests {
     #[test]
     fn a_linux_root_is_looked_for_on_the_disk() {
         let (img, f) = image("root");
-        let root_in = |f: &File, sectors| super::root_in(f, sectors, gpt::plain(f));
+        let root_in = |f: &File, sectors| gpt::m2_root(f, sectors, gpt::plain(f), signature_at);
         let refused = |sectors, why: &str| {
             let e = root_in(&f, sectors).unwrap_err();
-            assert!(e.contains(why) && e.ends_with("sudo ps5-install init"), "{e}");
+            assert!(e.contains(why) && e.contains("ps5-install init, in psboot's shell"), "{e}");
         };
         let all = SIZE / 512;
         assert_eq!(root_in(&f, all), Ok(false), "no table");
@@ -581,7 +552,7 @@ mod tests {
         write(&named("other"));
         refused(SECTORS, "not the ones ps5-install init makes");
         // The kernel shows an SSD with such a table whole: PS5 OS's areas are not left out.
-        let whole = super::root_in(&f, SECTORS, false).unwrap_err();
+        let whole = gpt::m2_root(&f, SECTORS, false, signature_at).unwrap_err();
         assert!(whole.contains("not the ones ps5-install init makes"), "{whole}");
         write(&named(M2_ROOT));
         assert_eq!(root_in(&f, SECTORS), Ok(true));
@@ -591,6 +562,56 @@ mod tests {
         // The backup's entries changed under its CRC32: no table says there is a root, and none that there is not.
         f.write_all_at(b"X", (SECTORS - 33) * 512 + 56).unwrap();
         refused(SECTORS, "does not pass its checks");
+        let _ = fs::remove_file(&img);
+    }
+
+    /// An SSD shown whole is erased only when nothing on it is known: PS5 OS's areas have no table and no signature.
+    #[test]
+    fn an_ssd_shown_whole_is_erased_only_without_a_system() {
+        let (img, f) = image("shown-whole");
+        let all = SIZE / 512;
+        let empty = || {
+            f.set_len(0).unwrap();
+            f.set_len(SIZE).unwrap();
+        };
+        let ask = || gpt::m2_root(&f, all, false, signature_at);
+        let refused = |why: &str| {
+            let e = ask().unwrap_err();
+            assert!(e.contains(why) && e.contains("not erasing it"), "{e}");
+        };
+        let theirs = || {
+            empty();
+            write_table(&f, 0, all, &[entry(1, gpt::ROOT_X86_64, g(1), 2048, 1 << 20, "other")], &g(0)).unwrap();
+        };
+        assert_eq!(ask(), Ok(false), "an empty SSD");
+        for at in [0, PS5_START * 512] {
+            for (off, magic, name) in [(0, &b"LUKS\xba\xbe"[..], "crypto_LUKS"), (0x10040, b"_BHRfS_M", "btrfs")] {
+                empty();
+                f.write_all_at(magic, at + off).unwrap();
+                refused(&format!("it has a {name} signature"));
+            }
+        }
+        empty();
+        write_table(&f, PS5_START, SECTORS, &parts(SECTORS, true).unwrap(), &g(0)).unwrap();
+        refused("not read yet: restart first");
+        theirs();
+        refused("not the ones ps5-install init makes");
+        // The header at LBA 1 damaged, with nothing behind it.
+        f.write_all_at(&[0; 512], (all - 1) * 512).unwrap();
+        f.write_all_at(b"X", 512 + 60).unwrap();
+        refused("does not pass its checks");
+        // The backup behind the protective MBR, whole and damaged.
+        theirs();
+        f.write_all_at(&[0; 512], 512).unwrap();
+        refused("not the ones ps5-install init makes");
+        f.write_all_at(b"X", (all - 1) * 512 + 60).unwrap();
+        refused("does not pass its checks");
+        // PS5 OS's format over the start: no system starts from the backup alone.
+        theirs();
+        f.write_all_at(&vec![0; 1 << 20], 0).unwrap();
+        assert_eq!(ask(), Ok(false), "a backup alone");
+        f.write_all_at(b"LUKS\xba\xbe", PS5_START * 512).unwrap();
+        refused("it has a crypto_LUKS signature");
         let _ = fs::remove_file(&img);
     }
 }
