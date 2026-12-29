@@ -14,3 +14,4 @@ psboot-core.workspace = true
 psboot-formats.workspace = true
 psboot-rt.workspace = true
 libc.workspace = true
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }

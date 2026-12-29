@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [own, bootc, fedora, debian, ubuntu, ubuntu-24.04, arch, opensuse, almalinux, alpine]
+        name: [own, bootc, fedora, debian, ubuntu, ubuntu-24.04, arch, opensuse, almalinux, alpine, namios]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: psboot
@@ -86,11 +86,19 @@ jobs:
           sudo cp -r "$(sudo podman image mount "$image")/usr/lib/modules/." work/kernel/
           sudo chmod -R a+rX work/kernel
       - name: bundle/tests/classic.sh
-        if: matrix.name != 'bootc' && matrix.name != 'own'
+        if: matrix.name != 'bootc' && matrix.name != 'own' && matrix.name != 'namios'
         run: |
           BUNDLE_MAKE=$PWD/out/bundle-make PSBOOT_BUILD=$PWD/out/psboot-build-x86_64 PSBOOTCTL=$PWD/out/psbootctl-x86_64 \
             STUB=$PWD/out/psboot-stub-x86_64.efi INSTALLER=$PWD/out/psboot-install OVMF=/usr/share/OVMF/OVMF_CODE_4M.fd \
             bundle/tests/classic.sh ${{ matrix.name }} out/psboot.efi work/kernel work/log
+      - name: bundle/tests/namios.sh
+        if: matrix.name == 'namios'
+        run: |
+          (cd psboot && sh .github/apt.sh install busybox-static mtools squashfs-tools xorriso)
+          image="quay.io/fedora/fedora-bootc:$FEDORA"
+          sudo bash psboot/tests/pull.sh "$image"
+          BUNDLE_MAKE=$PWD/out/bundle-make OVMF=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            bundle/tests/namios.sh out/psboot.efi work/kernel "$(sudo podman image mount "$image")" work/log
       - name: A bootc install with the composefs backend and systemd-boot
         if: matrix.name == 'bootc'
         run: |
