@@ -1,8 +1,8 @@
 #!/bin/bash
 # Usage: .github/sign.sh <file> [<installer> <reference>]
 # <file>'s signature, cosign's by the workflow that runs, with no key, as <file>.sigstore.json. With <installer>,
-# psboot-install or ps5-install, <file> is the SHA256SUMS of the kernel bundle <reference> (psboot's docs/contracts.md,
-# "Kernel bundle"), checked as an install checks it.
+# psboot-install or ps5-install, <file> is the SHA256SUMS of the kernel bundle <reference> (docs/bundle.md,
+# "The contract"), checked as an install checks it.
 set -euo pipefail
 
 signature="$(mktemp)"

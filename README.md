@@ -7,11 +7,12 @@
   <https://psboot.dev/asahi>
 - [`web/`](web/README.md): a browser, <https://platforms.psboot.dev/web/>
 
-[`bundle/`](bundle) is what the first two share: `bundle/boot`, psboot's plugin that boots the kernel bundle.
+[`bundle/`](bundle) is what the first two share: `bundle/boot`, psboot's plugin that boots a kernel bundle, and
+`bundle/make`, which makes one; [docs/bundle.md](docs/bundle.md) has how it works, and the contract between them.
 
 All are built from the psboot commit in `psboot.rev` (`<commit> sha256:<hex>`, the digest of the manifest of
-`ghcr.io/<owner>/psboot:<commit>`); the first two give a system without a kernel for its machine psboot's
-[kernel bundle](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md).
+`ghcr.io/<owner>/psboot:<commit>`); the first two give a system without a kernel for its machine a
+[kernel bundle](docs/bundle.md).
 
 ## CI
 
@@ -33,7 +34,7 @@ A platform's workflows do nothing in a pull request that leaves its directory, t
 The bundles are signed as `ps5.yml` and `asahi.yml` on main, and installed systems take no other: renaming one of these
 files or the repository means moving each system by hand, as the two READMEs say for 0.2.0-pre.0.
 
-`.github/bump-pr.sh` and `.github/changes.sh` are psboot's too (`.github/shared.sha256`).
+`.github/bump-pr.sh`, `.github/changes.sh` and `.github/rust.sh` are psboot's too (`.github/shared.sha256`).
 
 ## License
 

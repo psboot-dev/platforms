@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage: [SIGNER=<workflow>] .github/channel.sh <psboot-install> <artifact> <commit> <channel>
 # The kernel bundles <artifact>:<commit's first 12 digits>[-<variant>], as they are, in the channel latest, beta or pre
-# (psboot's docs/kernel-bundle.md): <artifact>:<channel>[-<variant>], each signed as that. For the workflow that signs
+# (docs/bundle.md): <artifact>:<channel>[-<variant>], each signed as that. For the workflow that signs
 # them, with podman logged in as root. SIGNER: who signed <commit>'s, when it is not the workflow that runs (trial.yml).
 set -euo pipefail
 

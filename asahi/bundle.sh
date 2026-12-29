@@ -1,9 +1,9 @@
 #!/bin/sh
-# The Asahi kernel bundles (README): a copr's kernel-16k as psboot's kernel bundle (`psboot-build bundle`), which psboot
+# The Asahi kernel bundles (README): a copr's kernel-16k as psboot's kernel bundle (bundle/make), which psboot
 # boots for an image whose kernel is not an Asahi one (no CONFIG_DRM_ASAHI), with the ESP's vendorfw/firmware.cpio (the
 # Mac's own firmware) after it, and psboot-install as its updater. With psboot itself (psboot.efi, its plugins, boot.bin),
 # which the bundle's psbootctl puts on the ESP when it is newer.
-# Usage: ./bundle.sh <psboot-build> <psboot-install> <psbootctl> <esp> <out>
+# Usage: ./bundle.sh <bundle-make> <psboot-install> <psbootctl> <esp> <out>
 #            the kernel-16k of $PIN.rev; the programs aarch64's, <esp> as build.sh's
 #        ./bundle.sh newest
 #            $PIN.rev for the copr's newest, on stdout
@@ -36,7 +36,7 @@ newest=
 if [ "$1" = newest ]; then
     newest=1
 else
-    build=$(realpath "$1")
+    make=$(realpath "$1")
     installer=$(realpath "$2")
     ctl=$(realpath "$3")
     esp=$(realpath "$4")
@@ -158,7 +158,7 @@ sed "s|^\([^ ]*\) \(.*\)|\1 ghcr.io/$owner/psboot-asahi-platform-\2:latest|" "$h
 PSBOOT_BUNDLE_NATIVE=CONFIG_DRM_ASAHI PSBOOT_BUNDLE_ESP=vendorfw/firmware.cpio PSBOOT_BUNDLE_RUN=$w/run \
     PSBOOT_BUNDLE_UPDATER=$installer PSBOOT_BUNDLE_PSBOOTCTL=$ctl PSBOOT_BUNDLE_EFI=$esp/EFI/BOOT/BOOTAA64.EFI \
     PSBOOT_BUNDLE_FILES="$(echo "$w"/files/*)" \
-    "$build" bundle "$w/modules" "$out"
+    "$make" "$w/modules" "$out"
 chmod 0755 "$out/hook" "$out/rpm-sysext"
 # What runs platform/hook in a system that came up on the bundle, and platform/run has a drop-in for.
-grep -qx psboot-kernel-hook.service "$out/units" || { echo "$build: no psboot-kernel-hook.service" >&2 && exit 1; }
+grep -qx psboot-kernel-hook.service "$out/units" || { echo "$make: no psboot-kernel-hook.service" >&2 && exit 1; }

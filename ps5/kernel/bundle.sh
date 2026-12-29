@@ -1,10 +1,9 @@
 #!/bin/bash
-# The platform kernel's bundle (README), made by `psboot-build bundle` (PSBOOT_BUILD=<file>: psboot-build-x86_64 of
-# ghcr.io/psboot-dev/psboot at the revision Cargo.lock pins, which stage1/build.sh pulls): the PS5's kernel arguments
-# (platform/cmdline), its Cyan Skillfish firmware uncompressed (amdgpu writes into it) from <firmware>, a
+# The platform kernel's bundle (README), made by bundle/make (BUNDLE_MAKE=<file>: the program, default <boot>/bundle-make):
+# the PS5's kernel arguments (platform/cmdline), its Cyan Skillfish firmware uncompressed (amdgpu writes into it) from <firmware>, a
 # linux-firmware tree, platform/run with the modprobe.d beside <modules> (kernel/build.sh's, moal's options), and from
 # <boot>, stage1/build.sh's output, psboot.efi with uboot-shim, psbootctl, ps5-install, which is the updater, and
-# psboot-ps5. PSBOOT_BUNDLE_IMAGE=<reference> and PSBOOT_BUNDLE_SIGNER=<workflow> are psboot-build's: what the bundle's
+# psboot-ps5. PSBOOT_BUNDLE_IMAGE=<reference> and PSBOOT_BUNDLE_SIGNER=<workflow> are bundle-make's: what the bundle's
 # list is signed as, and by whom. Its LICENSES: this kernel's (kernel/obs.sh's beside <modules>, when it is from there)
 # and the firmware's lines before <boot>'s.
 # Usage: kernel/bundle.sh <modules, with <version>/vmlinuz> <out> <firmware> <boot>
@@ -58,4 +57,4 @@ PSBOOT_BUNDLE_NATIVE=CONFIG_X86_PS5 PSBOOT_BUNDLE_CMDLINE="$ROOT/platform/cmdlin
     PSBOOT_BUNDLE_FIRMWARE="$W/firmware" PSBOOT_BUNDLE_RUN="$W/run" PSBOOT_BUNDLE_UPDATER="$BOOT/ps5-install" \
     PSBOOT_BUNDLE_PSBOOTCTL="$BOOT/psbootctl" PSBOOT_BUNDLE_EFI="$BOOT/psboot.efi" \
     PSBOOT_BUNDLE_FILES="$W/LICENSES" \
-    "${PSBOOT_BUILD:?psboot-build-x86_64 of the pinned psboot artifact}" bundle "$MODULES" "$OUT"
+    "${BUNDLE_MAKE:-$BOOT/bundle-make}" "$MODULES" "$OUT"

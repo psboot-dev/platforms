@@ -1,5 +1,5 @@
 #!/bin/sh
-# The bundle's hook (psboot's docs/contracts.md, "Kernel bundle"): what a Mac wants of an image beside the kernel is
+# The bundle's hook (docs/bundle.md): what a Mac wants of an image beside the kernel is
 # packages, and rpm-sysext makes a layer of them. psboot knows this file only, rpm-sysext nothing of psboot.
 set -eu
 here=$(cd "${0%/*}" && pwd)
