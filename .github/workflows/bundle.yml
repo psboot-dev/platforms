@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [bootc, fedora, debian, ubuntu, ubuntu-24.04, arch, opensuse, almalinux, alpine]
+        name: [own, bootc, fedora, debian, ubuntu, ubuntu-24.04, arch, opensuse, almalinux, alpine]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: psboot
@@ -84,7 +84,7 @@ jobs:
           sudo cp -r "$(sudo podman image mount "$image")/usr/lib/modules/." work/kernel/
           sudo chmod -R a+rX work/kernel
       - name: bundle/tests/classic.sh
-        if: matrix.name != 'bootc'
+        if: matrix.name != 'bootc' && matrix.name != 'own'
         run: |
           BUNDLE_MAKE=$PWD/out/bundle-make PSBOOT_BUILD=$PWD/out/psboot-build-x86_64 PSBOOTCTL=$PWD/out/psbootctl-x86_64 \
             STUB=$PWD/out/psboot-stub-x86_64.efi OVMF=/usr/share/OVMF/OVMF_CODE_4M.fd \
@@ -94,13 +94,22 @@ jobs:
         run: |
           sudo bash psboot/tests/bootc-install.sh "quay.io/fedora/fedora-bootc:$FEDORA" composefs work/bootc.img
           sudo chmod a+r work/bootc.img
-      - name: bundle/tests/bootc.sh
-        if: matrix.name == 'bootc'
+      # psboot's test harness makes its own disks of a kernel: the bundle's.
+      - name: psboot's test harness
+        if: matrix.name == 'bootc' || matrix.name == 'own'
         run: |
           (cd psboot && sh .github/rust.sh && sh .github/apt.sh install busybox-static e2fsprogs xorriso systemd-ukify \
             systemd-boot-efi dosfstools mtools fdisk)
-          # psboot's test harness makes its own disks of a kernel: the bundle's.
           mkdir -p work/tree/usr/lib && cp -r work/kernel work/tree/usr/lib/modules
+      - name: bundle/tests/own.sh
+        if: matrix.name == 'own'
+        run: |
+          (cd psboot && cargo build -q --release --locked --manifest-path plugins/Cargo.toml -p psboot-files)
+          KVM=1 PSBOOT_SRC=psboot PSBOOT_FILES=psboot/plugins/target/release/libpsboot_files.so \
+            bundle/tests/own.sh out/psboot work/tree work/log
+      - name: bundle/tests/bootc.sh
+        if: matrix.name == 'bootc'
+        run: |
           KVM=1 PSBOOT_SRC=psboot BOOTC_DISK=work/bootc.img BUNDLE_MODULES=work/kernel OVMF=/usr/share/OVMF/OVMF_CODE_4M.fd \
             BUNDLE_MAKE=$PWD/out/bundle-make PSBOOTCTL=$PWD/out/psbootctl-x86_64 STUB=$PWD/out/psboot-stub-x86_64.efi \
             bundle/tests/bootc.sh out/psboot work/tree work/log
