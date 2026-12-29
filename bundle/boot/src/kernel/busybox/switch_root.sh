@@ -13,7 +13,7 @@ case "$sh" in
 	cp "$d/start.sh" /run/psboot-kernel/
 	mkdir "$1$run"
 	mount --move /run "$1$run"
-	exec busybox switch_root "$1" "${sh#??}" "$run/psboot-kernel/start.sh" "$2"
+	exec busybox switch_root "$1" "/${sh#*/}" "$run/psboot-kernel/start.sh" "$2"
 	;;
 esac
 echo "psboot-kernel: $2 is no bash script: the system gets no files of the kernel bundle" > "$1/dev/kmsg"

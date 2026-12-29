@@ -28,7 +28,8 @@ cd "$d" || exit
 		find /sys/devices -name modalias -exec cat {} + | sort -u > now
 		sort seen seen now | uniq -u | xargs -r modprobe -qa
 		mv now seen
-		sleep 0.5
+		# Gone with the initramfs, where nothing stopped this in time.
+		sleep 0.5 || exit
 	done
 	: > stopped
 } > /dev/null 2>&1 &

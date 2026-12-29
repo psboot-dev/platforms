@@ -57,6 +57,37 @@ mod tests {
     use super::*;
     use psboot_formats::cpio::{Entry, FILE, write};
 
+    /// The system's init script is run by its own bash, and one that begins with redirections goes on.
+    #[test]
+    fn the_systems_init_script() {
+        use std::process::Command;
+        let t = std::env::temp_dir().join(format!("bundle-boot-switch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        let at = t.display();
+        for d in ["lib", "run/psboot-kernel", "root/dev"] {
+            fs::create_dir_all(t.join(d)).unwrap();
+        }
+        let file = |name: &str| FILES.iter().find(|(n, _)| *n == name).unwrap().1;
+        fs::write(t.join("lib/start.sh"), file("start.sh")).unwrap();
+        fs::write(t.join("lib/stopped"), "").unwrap();
+        let switch = file("switch_root.sh").replace("/usr/lib/psboot-kernel", &format!("{at}/lib"));
+        let switch = switch.replace(" /run/psboot-kernel/\n", &format!(" {at}/run/psboot-kernel/\n"));
+        let switch = format!("mount() {{ :; }}\n{}", switch.replace("exec busybox", "exec echo"));
+        for line in ["#!/nix/store/a-bash/bin/bash", "#! /nix/store/a-bash/bin/bash"] {
+            let _ = fs::remove_dir(t.join("root/dev/psboot-run"));
+            fs::write(t.join("root/init"), format!("{line}\nexec 3> /dev/null\necho up\n")).unwrap();
+            let o = Command::new("sh").args(["-c", &switch, "sh"]).arg(t.join("root")).arg("/init").output().unwrap();
+            let said = String::from_utf8(o.stdout).unwrap();
+            let want = "/nix/store/a-bash/bin/bash /dev/psboot-run/psboot-kernel/start.sh /init";
+            assert_eq!(said, format!("switch_root {at}/root {want}\n"), "{line}");
+        }
+        let o =
+            Command::new("bash").arg(t.join("run/psboot-kernel/start.sh")).arg(t.join("root/init")).output().unwrap();
+        assert_eq!(o.stdout, b"up\n");
+        assert!(t.join("run/psboot-kernel/start.sh").exists());
+        fs::remove_dir_all(&t).unwrap();
+    }
+
     #[test]
     fn a_script_of_busybox() {
         let file = std::env::temp_dir().join(format!("bundle-boot-busybox-{}", std::process::id()));
