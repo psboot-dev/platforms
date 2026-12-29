@@ -7,12 +7,12 @@ use crate::signature::{Signed, Signer};
 use crate::store::Layout;
 use crate::variant::{self, Os};
 use crate::{Res, esp, label, log, step, wait_for, warn};
-use psboot_bootc_layout::root_var;
-use psboot_core::home;
-use psboot_formats::kernel_bundle::{
+use bundle_format::{
     DIGESTS, DIR, DUE, EFI, ESP, FILES, FORMAT, GOOD, HOOK, IMAGE, KERNEL, NATIVE, NEW, PREVIOUS, RELEASE, RUN,
     SIGNATURE, SIGNED, SIGNER, SUMS, TRIES, VARIANTS, kept, native_in, readable, words,
 };
+use psboot_bootc_layout::root_var;
+use psboot_core::home;
 use psboot_images::oci::{self, Image};
 use psboot_registry::store as st;
 use psboot_rt::efivar;

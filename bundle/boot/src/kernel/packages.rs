@@ -1,7 +1,7 @@
 //! A root that is the image itself, not a tree of a layout's: a distribution installed from its packages.
 use super::{MNT, VAR, VAR_C, Var, bls, disk, node, on_root, read_only, text};
 use psboot_core::bls::Subvolume;
-use psboot_core::{kernel_bundle, rooted, uki};
+use psboot_core::{rooted, uki};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -53,8 +53,8 @@ fn own_var(tree: &Path, replay: bool, has: &dyn Fn(&Var) -> bool) -> Option<Var>
 /// The configurations of `kernel`, a kernel's file or a UKI, booted with the root `tree`: of its release, in the
 /// modules' directory or beside it, as Debian and Ubuntu have it; of every kernel in the tree when it does not say.
 pub fn configs(tree: &Path, kernel: &Path) -> Vec<PathBuf> {
-    let Some(release) = release(kernel) else { return kernel_bundle::configs(tree, None) };
-    kernel_bundle::kernel_configs(tree, &release, kernel)
+    let Some(release) = release(kernel) else { return bundle_format::configs(tree, None) };
+    bundle_format::kernel_configs(tree, &release, kernel)
 }
 
 /// The configuration beside `kernel`, where that says its release: without its root.

@@ -3,12 +3,12 @@
 //! the firmware, files/initrd's unit, and files/run with PSBOOT_BUNDLE_RUN over it, which the unit puts in /run. The
 //! image's initramfs must start systemd (dracut's do), be initramfs-tools' or, for another init, have an /init that keeps
 //! the /run it finds.
-use psboot_build::{PSBOOTCTL_UNITS, Result, bzimage, depmod, pack, run, scratch};
-use psboot_formats::cpio;
-use psboot_formats::kernel_bundle::{
+use bundle_format::{
     ARCHIVE, CMDLINE, DIR, EFI, ESP, FILE_MAX, FILES, FORMAT, KERNEL, NATIVE, OPTIONAL, RELEASE, SIGNER, SUMS, TO_RUN,
     TO_RUN_OWN, UNITS, VERSION, kept,
 };
+use psboot_build::{PSBOOTCTL_UNITS, Result, bzimage, depmod, pack, run, scratch};
+use psboot_formats::cpio;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
@@ -499,7 +499,7 @@ mod tests {
         let (hook, wants) = ("psboot-kernel-hook.service", format!("{systemd}/system/multi-user.target.wants"));
         let unit = String::from_utf8_lossy(get(&format!("{systemd}/system/{hook}")).unwrap().1);
         assert!(unit.contains("\nExecCondition=/bin/sh /run/psboot-kernel/came-up.sh\n"), "{unit}");
-        assert!(unit.contains(&format!("/var/{DIR}/{} good /'\n", psboot_formats::kernel_bundle::HOOK)), "{unit}");
+        assert!(unit.contains(&format!("/var/{DIR}/{} good /'\n", bundle_format::HOOK)), "{unit}");
         assert_eq!(get(&format!("{wants}/{hook}")).unwrap().1, format!("../{hook}").as_bytes());
         // psbootctl's units run the bundle's, on the psboot.efi in /var.
         assert_eq!(
@@ -525,7 +525,7 @@ mod tests {
         let requires = get(&format!("{system}/boot-complete.target.requires/psboot-health.service")).unwrap();
         assert_eq!(requires, (cpio::LINK | 0o777, &b"../psboot-health.service"[..]));
         // Where psboot adds the digests of the bundle it boots.
-        let run = format!("{}/psboot-kernel", psboot_formats::kernel_bundle::TO_RUN);
+        let run = format!("{}/psboot-kernel", bundle_format::TO_RUN);
         assert_eq!(get(&run).unwrap().0 & 0o170000, cpio::DIR);
         assert_eq!(get("usr/lib/psboot-kernel/run/psboot-kernel/update").unwrap().0, cpio::FILE | 0o755);
         let signer = get("usr/lib/psboot-kernel/run/psboot-kernel/signer").unwrap().1;

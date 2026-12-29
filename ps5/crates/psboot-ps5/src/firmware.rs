@@ -1,12 +1,12 @@
 //! What the loader put into the initramfs, for a system on the platform kernel's bundle: Linux cannot read /data. The
 //! firmware is kept in its /var; the pairings go on in memory. The Viola GPU firmware goes on to amdgpu too.
+use bundle_format as bundle;
 use ps5_platform::VIOLA_FIRMWARE;
 use ps5_platform::pci;
 use psboot::cpio::{self, DIR, Entry, FILE};
 use psboot::disk::{mount_at, node, remount_rw_at, umount};
 use psboot::{Boot, Plugin, log};
 use psboot_bootc_layout::composefs;
-use psboot_formats::kernel_bundle;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -41,7 +41,7 @@ pub fn var(options: &[String]) -> Option<PathBuf> {
 
 /// Whether `var` has the platform kernel's bundle, which takes what stage-1 passes on ([`for_bundle`]).
 fn has_bundle(var: &Path) -> bool {
-    let units = fs::read_to_string(var.join(kernel_bundle::DIR).join(kernel_bundle::UNITS));
+    let units = fs::read_to_string(var.join(bundle::DIR).join(bundle::UNITS));
     units.is_ok_and(|u| u.lines().any(|l| l == BUNDLE_UNIT))
 }
 
@@ -277,7 +277,7 @@ mod tests {
         let t = std::env::temp_dir().join(format!("psboot-ps5-var-{}", std::process::id()));
         let (ostree, cfs, other) = (t.join("ostree"), t.join("cfs"), t.join("other"));
         for v in [ostree.join("ostree/deploy/bazzite/var"), cfs.join("state/os/default/var")] {
-            let units = v.join(kernel_bundle::DIR).join(kernel_bundle::UNITS);
+            let units = v.join(bundle::DIR).join(bundle::UNITS);
             fs::create_dir_all(units.parent().unwrap()).unwrap();
             fs::write(units, BUNDLE_UNIT).unwrap();
         }
@@ -395,7 +395,7 @@ mod tests {
         fs::write(&initrd, "rest").unwrap();
         let handed = Some(HANDED.as_bytes());
         assert!(!has_bundle(&var));
-        let units = var.join(kernel_bundle::DIR).join(kernel_bundle::UNITS);
+        let units = var.join(bundle::DIR).join(bundle::UNITS);
         fs::create_dir_all(units.parent().unwrap()).unwrap();
         fs::write(&units, "psboot-kernel.service\n").unwrap();
         assert!(!has_bundle(&var), "a bundle without the PS5's units");

@@ -3,10 +3,9 @@
 //! os-release's (`arch`, `fedora:45`): the image is that distribution, or like it, with that VERSION_ID or one of its
 //! minor versions.
 use crate::Res;
-use psboot_core::kernel_bundle::configs;
+use bundle_format::{configs, native_in};
 use psboot_core::rooted::real;
 use psboot_core::uki::osrel;
-use psboot_formats::kernel_bundle::native_in;
 use std::fs;
 use std::path::Path;
 

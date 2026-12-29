@@ -1,15 +1,14 @@
 //! Another kernel (docs/bundle.md): an entry whose image's kernel is not one the machine runs boots the kernel bundle in
-//! its root's /var ([`psboot_formats::kernel_bundle`]) instead, with the entry's own initramfs and the bundle's
+//! its root's /var ([`bundle_format`]) instead, with the entry's own initramfs and the bundle's
 //! archive after it. An update keeps the bundle before it that started: "Previous kernel" beside an entry's versions
 //! boots it on that one, and so does psboot itself once the new one failed to start [`TRIES`] times. A system that has
 //! none (a live image, one just installed from it) boots the one in psboot's own directory ([`OWN_BUNDLE`]).
+use bundle_format::{self as bundle, configs, native, other_init, words};
 use psboot::disk::Root;
 use psboot::{Boot, MNT, Plugin, bls, cpio, disk, entry_options, failed_boot, kexec, log, modules, ui};
 use psboot_blk::root::{Disks, Sysfs, members};
 use psboot_core::bls::Subvolume;
-use psboot_core::kernel_bundle::{configs, native, other_init};
 use psboot_core::rooted;
-use psboot_formats::kernel_bundle::{self as bundle, words};
 use psboot_formats::loader::add;
 use std::ffi::CStr;
 use std::fs;
