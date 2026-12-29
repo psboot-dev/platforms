@@ -20,7 +20,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-podman pull -q "$IMAGE" "$KERNEL_IMAGE" >/dev/null
+# podman gives up at once on some of a registry's dropped connections.
+for i in "$IMAGE" "$KERNEL_IMAGE"; do
+    podman pull -q "$i" >/dev/null || { sleep 30 && podman pull -q "$i" >/dev/null; } ||
+        { sleep 90 && podman pull -q "$i" >/dev/null; }
+done
 
 echo "=== the bundle, of $KERNEL_IMAGE's kernel ==="
 c="$(podman create "$KERNEL_IMAGE")"
