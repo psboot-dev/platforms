@@ -44,6 +44,8 @@ mkdir -p "$W/esp/EFI/BOOT" "$W/esp/m1n1" "$W/esp/vendorfw" "$W/fw/vendorfw"
 cp "$PSBOOT/psboot-aarch64.efi" "$W/esp/EFI/BOOT/BOOTAA64.EFI"
 older "$W/esp/EFI/BOOT/BOOTAA64.EFI"
 cp "$FORMER" "$W/esp/m1n1/boot.bin"
+# On a Mac U-Boot is the firmware, and psboot-stub starts no entry itself; under AAVMF it would, without the bundle.
+mkdir -p "$W/esp/psboot/kernel"
 echo firmware >"$W/fw/vendorfw/psboot-test.fw"
 (cd "$W/fw" && find vendorfw | cpio -o -H newc -R 0:0 --quiet) >"$W/esp/vendorfw/firmware.cpio"
 mcopy -s -i "${LOOP}p1" "$W"/esp/* ::/
