@@ -72,7 +72,7 @@ jobs:
           # As build.sh's <esp>.
           mkdir -p esp/EFI/BOOT esp/psboot esp/m1n1
           cp psboot/psboot-aarch64.efi esp/EFI/BOOT/BOOTAA64.EFI
-          cp psboot/LICENSES esp/psboot/
+          { ../install/licenses.sh aarch64-unknown-linux-musl -p psboot-install && cat psboot/LICENSES; } > esp/psboot/LICENSES
           cp boot.bin esp/m1n1/
           sudo PIN=${{ matrix.pin }} ./bundle.sh ../target/release/bundle-make psboot/psboot-install-aarch64 \
             psboot/psbootctl-aarch64 esp bundle

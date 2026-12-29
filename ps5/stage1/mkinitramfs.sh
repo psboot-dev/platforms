@@ -202,12 +202,7 @@ took /bin/busybox.static
         sed "s/^\\(linux-firmware-\\([a-z]*\\) [^:]*\\): custom;/\\1: its maker's (the text \\2 below);/"
     echo "Rust's core, alloc and std $(rustc -V | cut -d' ' -f2): MIT OR Apache-2.0; https://github.com/rust-lang/rust"
     # psboot's crates are in its LICENSES.
-    cargo tree -q --locked --manifest-path /src/Cargo.toml -p psboot-ps5 -p ps5-install -e normal,no-proc-macro \
-        --target "$target" --prefix none -f '{p}: {l}' | sed '/^$/d; / (/d' | LC_ALL=C sort -u |
-        while read -r name v licence; do
-            v="${v#v}" && v="${v%:}"
-            echo "$name $v: $licence; https://crates.io/crates/$name/$v"
-        done
+    sh /src/install/licenses.sh "$target" -p psboot-ps5 -p ps5-install
     for f in /src/ps5/stage1/licenses/*; do printf '\n==> %s <==\n\n' "$(basename "$f" .txt)" && cat "$f"; done
     printf "\n==> psboot's LICENSES: its release's, which has the stub, U-Boot, psbootctl and the plugins used here <==\n\n"
     cat /shim/LICENSES
