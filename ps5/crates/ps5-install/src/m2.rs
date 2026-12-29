@@ -1,7 +1,7 @@
 //! The M.2 SSD: its partition table (init) and an install onto it.
 use crate::{DEVICE_WAIT, keep_cmdline, own_kernel, set_root_arg, shipped_boot_files};
 use ps5_platform::gpt::{self, Entry, Layout, PS5_START, PS5_TAIL};
-use ps5_platform::root::{M2_ESP, M2_ROOT, disk_of, is_m2};
+use ps5_platform::root::{M2_DISK, M2_ESP, M2_ROOT, disk_of, is_m2};
 use ps5_platform::{boot_files, cmdline, fat_dir, is_ps5};
 use psboot_install::cancel_point;
 use psboot_install::{
@@ -23,7 +23,6 @@ use std::time::Duration;
 const ESP_SECTORS: u64 = 2048 * 1024;
 /// The least room for the root.
 const ROOT_MIN_SECTORS: u64 = 4 * 2048 * 1024;
-const PS5_DISK: &str = "/dev/nvme0n1";
 /// How long `auto` waits before it erases the SSD for its first install, and how often it says so.
 const ERASE_DELAY: Duration = Duration::from_secs(30);
 const ERASE_NOTICE: Duration = Duration::from_secs(5);
@@ -55,7 +54,7 @@ impl Fat {
 pub fn disk_path() -> Res<String> {
     match &config().disk {
         Some(d) => Ok(d.clone()),
-        None if is_ps5() => Ok(PS5_DISK.into()),
+        None if is_ps5() => Ok(M2_DISK.into()),
         None => Err("this is not a PS5: name the disk with --disk".into()),
     }
 }
