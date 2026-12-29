@@ -1,5 +1,4 @@
-//! udev properties for a GPT that only a platform's kernel reads, where libblkid does not find it: lsblk and bootc
-//! would see no partition types, and bootc no ESP. And for an ordinary GPT, where bootc is to see one ESP alone.
+//! A udev database for a disk's GPT in which bootc, which asks lsblk, is to see one ESP alone.
 use psboot_blk::gpt::{self, ESP, Entry};
 use psboot_blk::probe::probe;
 use std::fs;
@@ -7,11 +6,7 @@ use std::path::{Path, PathBuf};
 
 const SYS: &str = "/sys/class/block";
 
-/// A disk's GPT that only the platform's kernel reads: its entries, of sectors of the size given; None for a disk
-/// with an ordinary one, which udev reads itself.
-pub type Table = fn(&Path, u64) -> Option<Vec<Entry>>;
-
-/// How the properties read a disk's table.
+/// How the properties read a disk's table, of sectors of the size given.
 type Read<'a> = &'a dyn Fn(&Path, u64) -> Option<Vec<Entry>>;
 
 fn read(p: PathBuf) -> Option<String> {
@@ -54,12 +49,8 @@ pub(crate) fn disk_of(sys: &Path, name: &str) -> Option<(String, Option<u32>)> {
     }
 }
 
-/// What udev's blkid builtin would say of name (nvme0n1, nvme0n1p2), had it
-/// found its disk's `table`; nothing for disks with an ordinary one. No ID_PART_TABLE_UUID, which `table` does not say.
-pub fn props(name: &str, table: Table) -> Vec<(String, String)> {
-    props_in(Path::new(SYS), Path::new("/dev"), name, &table)
-}
-
+/// What udev's blkid builtin would say of name (nvme0n1, nvme0n1p2) by its disk's `table`; nothing without one. No
+/// ID_PART_TABLE_UUID, which `table` does not say.
 fn props_in(sys: &Path, dev: &Path, name: &str, table: Read) -> Vec<(String, String)> {
     let Some((disk, n)) = disk_of(sys, name) else { return vec![] };
     let sector = read(sys.join(&disk).join("queue/logical_block_size")).and_then(|s| s.parse().ok());
@@ -98,16 +89,7 @@ fn props_in(sys: &Path, dev: &Path, name: &str, table: Read) -> Vec<(String, Str
     v
 }
 
-/// A udev database under root (`run/udev/data`) for the disk name is or is
-/// on and its partitions, by `table`, for lsblk where no udev runs; false when that
-/// disk's table is an ordinary one.
-pub fn write_db(root: &Path, name: &str, table: Table) -> std::io::Result<bool> {
-    settle();
-    write_db_in(Path::new(SYS), Path::new("/dev"), root, name, &table)
-}
-
-/// A udev database under root, as [`write_db`] writes one, for the disk of the partition `name` with an ordinary
-/// GPT, in which only the partition `show` names, given the table and the number of `name`, has an ESP's type:
+/// A udev database under root (`run/udev/data`) for the disk of the partition `name` and its partitions, in which only the partition `show` names, given the table and the number of `name`, has an ESP's type:
 /// every other ESP of the disk is there without a type, which lsblk then lists for it, so that bootc, which takes
 /// the first ESP lsblk lists on a root's disk, does not take it. The partition shown; None, nothing written, when
 /// `show` names none or the disk has no GPT that passes its checks.
@@ -150,6 +132,7 @@ fn write_db_one_esp_in(
     Ok(wrote.then_some(esp))
 }
 
+/// The database for the disk name is or is on and its partitions, by `table`; false without one.
 fn write_db_in(sys: &Path, dev: &Path, root: &Path, name: &str, table: Read) -> std::io::Result<bool> {
     let Some((disk, _)) = disk_of(sys, name) else { return Ok(false) };
     if props_in(sys, dev, &disk, table).is_empty() {
@@ -176,42 +159,30 @@ mod tests {
     use super::*;
     use psboot_blk::gpt;
     use std::fs::File;
-    use std::os::unix::fs::FileExt;
 
-    /// A table at LBA 65537, none for a disk with one at LBA 1.
-    fn at_65537(disk: &Path, sector: u64) -> Option<Vec<Entry>> {
-        let f = File::open(disk).ok()?;
-        match gpt::table_at(&f, 1, sector) {
-            Some(_) => None,
-            None => gpt::table_at(&f, 65537, sector),
-        }
+    fn table(disk: &Path, sector: u64) -> Option<Vec<Entry>> {
+        gpt::read(&File::open(disk).ok()?, sector)
     }
 
-    /// A disk with its GPT at LBA 65537, nothing at LBA 1.
-    fn disk_at_65537(path: &Path) {
-        let f = File::create(path).unwrap();
-        f.set_len(70000 * 512).unwrap();
-        let mut entries = vec![0u8; 32 * 128];
-        // Entry 2: the ESP.
-        let e = &mut entries[128..256];
-        e[..16].copy_from_slice(&gpt::guid_bytes(gpt::ESP));
-        e[16..32].copy_from_slice(&gpt::guid_bytes("01234567-89ab-cdef-0123-456789abcdef"));
-        gpt::put(e, 32, 67584, 8);
-        gpt::put(e, 40, 69631, 8);
-        for (i, c) in "linux-esp".encode_utf16().enumerate() {
-            gpt::put(e, 56 + 2 * i, c as u64, 2);
-        }
-        let mut h = vec![0u8; 512];
-        h[..8].copy_from_slice(gpt::SIGNATURE);
-        gpt::put(&mut h, 72, 65538, 8);
-        gpt::put(&mut h, 80, 32, 4);
-        gpt::put(&mut h, 84, 128, 4);
-        f.write_all_at(&h, 65537 * 512).unwrap();
-        f.write_all_at(&entries, 65538 * 512).unwrap();
+    /// A disk whose second partition is an ESP.
+    fn disk(path: &Path) {
+        let f = File::options().read(true).write(true).create(true).truncate(true).open(path).unwrap();
+        f.set_len(8 << 20).unwrap();
+        let esp = Entry {
+            n: 2,
+            kind: gpt::ESP.into(),
+            uuid: "01234567-89ab-cdef-0123-456789abcdef".into(),
+            name: "linux-esp".into(),
+            first_lba: 2048,
+            last_lba: 4095,
+            attrs: 0,
+        };
+        let l = gpt::Layout::new(512, 0, (8 << 20) / 512 - 1, 128, "5f1c1c56-8d3a-4b2e-9f0a-1d2e3f405060");
+        gpt::write(&f, &l, &[esp]).unwrap();
     }
 
     #[test]
-    fn a_platforms_gpt() {
+    fn a_disks_properties() {
         let w = std::env::temp_dir().join(format!("psboot-install-udev-{}", std::process::id()));
         let (sys, dev, root) = (w.join("sys"), w.join("dev"), w.join("root"));
         let devices = w.join("devices/nvme0n1");
@@ -223,9 +194,9 @@ mod tests {
         fs::write(devices.join("nvme0n1p2/partition"), "2\n").unwrap();
         std::os::unix::fs::symlink(&devices, sys.join("nvme0n1")).unwrap();
         std::os::unix::fs::symlink(devices.join("nvme0n1p2"), sys.join("nvme0n1p2")).unwrap();
-        disk_at_65537(&dev.join("nvme0n1"));
+        disk(&dev.join("nvme0n1"));
 
-        let p = props_in(&sys, &dev, "nvme0n1p2", &at_65537);
+        let p = props_in(&sys, &dev, "nvme0n1p2", &table);
         let get = |k: &str| p.iter().find(|(x, _)| x == k).map(|(_, v)| v.as_str());
         assert_eq!(get("ID_PART_ENTRY_TYPE"), Some(gpt::ESP));
         assert_eq!(get("ID_PART_ENTRY_UUID"), Some("01234567-89ab-cdef-0123-456789abcdef"));
@@ -236,33 +207,29 @@ mod tests {
         // In 512-byte sectors on a disk of 4096-byte ones too.
         fs::create_dir_all(devices.join("queue")).unwrap();
         fs::write(devices.join("queue/logical_block_size"), "4096\n").unwrap();
-        let table = |_: &Path, sector: u64| {
+        let of_4096 = |_: &Path, sector: u64| {
             assert_eq!(sector, 4096);
-            let mut t = at_65537(&dev.join("nvme0n1"), 512).unwrap();
+            let mut t = table(&dev.join("nvme0n1"), 512).unwrap();
             (t[0].first_lba, t[0].last_lba, t[0].attrs) = (256, 511, gpt::NO_AUTO);
             Some(t)
         };
-        let p = props_in(&sys, &dev, "nvme0n1p2", &table);
+        let p = props_in(&sys, &dev, "nvme0n1p2", &of_4096);
         let get = |k: &str| p.iter().find(|(x, _)| x == k).map(|(_, v)| v.as_str());
         assert_eq!((get("ID_PART_ENTRY_OFFSET"), get("ID_PART_ENTRY_SIZE")), (Some("2048"), Some("2048")));
         assert_eq!(get("ID_PART_ENTRY_FLAGS"), Some("0x8000000000000000"));
         fs::remove_dir_all(devices.join("queue")).unwrap();
-        assert_eq!(props_in(&sys, &dev, "nvme0n1", &at_65537), [("ID_PART_TABLE_TYPE".into(), "gpt".into())]);
+        assert_eq!(props_in(&sys, &dev, "nvme0n1", &table), [("ID_PART_TABLE_TYPE".into(), "gpt".into())]);
         assert_eq!(enc("a root/é"), "a\\x20root\\x2fé");
         assert_eq!(enc("a\nSYSTEMD_WANTS=b\\"), "a\\x0aSYSTEMD_WANTS=b\\x5c");
         assert_eq!(safe(" a  root/é\nSYSTEMD_WANTS=b\\\r\n"), "a_root/é_SYSTEMD_WANTS=b_");
 
-        assert!(write_db_in(&sys, &dev, &root, "nvme0n1p2", &at_65537).unwrap());
+        assert!(write_db_in(&sys, &dev, &root, "nvme0n1p2", &table).unwrap());
         let db = fs::read_to_string(root.join("run/udev/data/b259:2")).unwrap();
         assert!(db.starts_with("I:1\n") && db.contains(&format!("E:ID_PART_ENTRY_TYPE={}\n", gpt::ESP)));
         assert!(root.join("run/udev/data/b259:0").exists());
 
-        // An ordinary GPT: blkid's job.
-        let f = File::options().read(true).write(true).open(dev.join("nvme0n1")).unwrap();
-        let mut h = vec![0; 512];
-        f.read_exact_at(&mut h, 65537 * 512).unwrap();
-        f.write_all_at(&h, 512).unwrap();
-        assert!(props_in(&sys, &dev, "nvme0n1p2", &at_65537).is_empty());
+        fs::write(dev.join("nvme0n1"), "no table").unwrap();
+        assert!(props_in(&sys, &dev, "nvme0n1p2", &table).is_empty());
         let _ = fs::remove_dir_all(&w);
     }
 

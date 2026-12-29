@@ -48,7 +48,6 @@ pub use root::{PSBOOT_EFI, Root, find_runtime, image_psboot};
 pub use runtime::{PLATFORM as METHOD_PLATFORM, get_partitioner};
 pub use store::{on_disk as store_on_disk, pick as pick_stored};
 pub use target::{Target, fs_on, install, named as named_drive, unfinished};
-pub use udev::{props as udev_props, write_db as write_udev_db};
 
 use mounts::mount_points;
 use std::collections::VecDeque;
@@ -194,7 +193,7 @@ pub struct Dev {
 }
 
 /// O_EXCL makes it fail on a block device while anything on it is mounted. Read-only unless writing: when a
-/// writer closes a disk, udev re-reads its partitions, and a platform's table may be one only its own kernel reads.
+/// writer closes a disk, udev re-reads its partitions.
 pub fn open(path: &str, missing: &str, write: bool) -> Res<Dev> {
     let block = fs::metadata(path).map_err(|_| format!("no {path}: {missing}"))?.file_type().is_block_device();
     let mut o = OpenOptions::new();
