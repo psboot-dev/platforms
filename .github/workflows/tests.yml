@@ -47,7 +47,7 @@ jobs:
           restore-keys: ps5-cargo-
       - name: The crates; the M.2 and USB drive installer on files and loop devices
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq e2fsprogs fdisk zstd dosfstools mtools >/dev/null
+          sh ../.github/apt.sh install e2fsprogs fdisk zstd dosfstools mtools
           rustup toolchain install
           cargo test --workspace --locked --features test-hooks -- --include-ignored
         env:
@@ -64,7 +64,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Toolchain
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq zstd cpio dosfstools mtools fdisk e2fsprogs >/dev/null
+          sh ../../.github/apt.sh install zstd cpio dosfstools mtools fdisk e2fsprogs
           rustup toolchain install
         working-directory: ps5/payload
       - name: The payload on the host, against a stand-in registry, then this repository's psboot-ps5 on ghcr.io
@@ -97,9 +97,8 @@ jobs:
           key: m2-kernel-${{ hashFiles('ps5/kernel/*.rev', 'ps5/kernel/source.sh', 'ps5/kernel/patches/*', 'ps5/tests/m2-test.sh') }}
       - name: The M.2 patch in QEMU
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 busybox-static cpio flex bison bc \
-            libelf-dev libssl-dev >/dev/null
+          sh ../.github/apt.sh install --no-install-recommends qemu-system-x86 busybox-static cpio flex bison bc \
+            libelf-dev libssl-dev
           rustup toolchain install
           cargo build --locked -p ps5-install
           sudo bash tests/m2-test.sh ../target/debug/ps5-install work/m2-kernel/bzImage
@@ -115,7 +114,7 @@ jobs:
       - name: shellcheck warns of nothing in the scripts
         working-directory: .
         run: |
-          command -v shellcheck >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck >/dev/null; }
+          command -v shellcheck >/dev/null || sh .github/apt.sh install shellcheck
           shellcheck -x -S warning $(git ls-files '*.sh') asahi/platform/hook ps5/kernel/packages/debian/{headers.postinst,image.script} \
             ps5/platform/run/psboot-kernel/bin/bazzite/rpm-ostree web/{pull,pull-dhcp,psboot-init}
       - name: The three lock files are at psboot.rev, "<commit> <psboot's artifact's manifest digest>"

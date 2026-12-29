@@ -183,7 +183,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Tools
-        run: sudo apt-get install -y -qq podman >/dev/null
+        run: sh .github/apt.sh install podman
       - name: The newest of each pin
         id: rev
         run: |

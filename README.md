@@ -38,7 +38,7 @@ A platform's workflows do nothing in a pull request that leaves its directory, t
 The bundles are signed as `ps5.yml` and `asahi.yml` on main, and installed systems take no other: renaming one of these
 files or the repository means moving each system by hand, as the two READMEs say for 0.2.0-pre.0.
 
-`.github/bump-pr.sh`, `.github/changes.sh` and `.github/rust.sh` are psboot's too (`.github/shared.sha256`).
+`.github/apt.sh`, `bump-pr.sh`, `changes.sh` and `rust.sh` are psboot's too (`.github/shared.sha256`).
 
 ## License
 

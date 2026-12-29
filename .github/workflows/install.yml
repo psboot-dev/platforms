@@ -69,7 +69,7 @@ jobs:
         env:
           KEY: ${{ needs.key.outputs[matrix.what] }}
         run: |
-          command -v skopeo >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq skopeo >/dev/null; }
+          command -v skopeo >/dev/null || sh .github/apt.sh install skopeo
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$IMAGE:${KEY#* }-${{ matrix.arch }}"
           { echo "base=${KEY% *}"; echo "image=$image"; } >> "$GITHUB_OUTPUT"
           # ghcr.io forbids or denies a package it does not have yet; any other failure stops the job.
@@ -84,13 +84,13 @@ jobs:
         env:
           BASE: ${{ steps.have.outputs.base }}
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq podman zstd >/dev/null
+          sh .github/apt.sh install podman zstd
           [ "$WHAT" = partitioner ] || sh .github/rust.sh
           PODMAN="sudo podman" bash install/runtime.sh build "$WHAT" "$BASE" "$WHAT.tar.zst"
       - name: blivet-gui sees the disks it may change and no other, and leaves none in use
         if: steps.have.outputs.there != 'true' && matrix.what == 'partitioner'
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-utils gdisk cryptsetup-bin >/dev/null
+          sh .github/apt.sh install qemu-utils gdisk cryptsetup-bin
           sudo bash install/tests/partitioner.sh localhost/psboot-partitioner
       - name: Push
         if: steps.have.outputs.there != 'true'
@@ -154,7 +154,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools podman skopeo dosfstools mtools gdisk btrfs-progs ${{ matrix.test == 'own-esp' && 'qemu-system-x86' || '' }} >/dev/null
+          sh .github/apt.sh install musl-tools podman skopeo dosfstools mtools gdisk btrfs-progs ${{ matrix.test == 'own-esp' && 'qemu-system-x86' || '' }}
           sh .github/rust.sh
       - name: What psboot-install pins is there, and its runtime speaks its contract
         if: matrix.test == 'install'
