@@ -15,7 +15,7 @@ in the bundle's `tries`, on the root's disk, and such a boot restarts on a panic
 emergency shell. That one is then "Newest kernel" among the versions, and an update that brings another is tried
 again.
 
-On a UEFI machine psboot-stub starts an entry on psboot's disk itself where it can and sees no bundle in `/var`: in a
+On a UEFI machine psboot-stub starts an entry itself where it can, from its menu too, and sees no bundle in `/var`: in a
 system that psboot started, `psbootctl setup` and `psboot-install kernel` make an empty `psboot/kernel/` on its ESP,
 which has psboot's Linux boot every entry (PCR 4, 9 and 12 change once). `psbootctl setup ROOT` for another system
 does not: that one starts without the bundle until `psbootctl setup` ran in it once.

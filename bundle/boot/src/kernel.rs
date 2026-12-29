@@ -472,7 +472,7 @@ impl Plugin for Kernel {
     }
 
     fn variants(&self, system: &disk::System) -> Vec<ui::Item> {
-        let var = Path::new(system.var.as_deref().unwrap_or("var"));
+        let var = system.stateroot.as_deref().map_or_else(|| "var".into(), psboot_bootc_layout::stateroot_var);
         let s = self.0.lock().unwrap();
         let own = psboot_core::option("kernel").as_deref() == Some("entry");
         let off = if kexec::locked_down() && s.ukis.contains(system) { Some(SEALED) } else { own.then_some(OWN) };
@@ -1111,15 +1111,9 @@ mod tests {
     fn systems_of_ukis_alone() {
         let system = |root: &str| disk::System { root: root.into(), ..Default::default() };
         let entry = |name: &str, root: Option<&str>| disk::Choice {
-            id: String::new(),
             name: name.into(),
-            title: String::new(),
-            version: String::new(),
             system: root.map(system),
-            look: Default::default(),
-            uki_url: None,
-            bad: false,
-            program: false,
+            ..Default::default()
         };
         let root =
             |entries| Root { dev: "/dev/x".into(), spec: String::new(), name: String::new(), entries, default: 0 };
