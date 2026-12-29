@@ -12,7 +12,8 @@ It makes a new macOS boot volume with Asahi's m1n1 (stage 1) and a 1 GB FAT ESP 
 - `m1n1/boot.bin`: Asahi's m1n1 at `m1n1.rev` (stage 2, as released), psboot's logo, the Macs' device trees
   from the Asahi kernel at `linux.rev` with `dts/fairydust.patch` ([Displays on USB-C](#displays-on-usb-c)), and
   Asahi's U-Boot at `u-boot.rev` with `u-boot.config`'s lines and `bootcmd.cmd`, its boot command.
-- `EFI/BOOT/BOOTAA64.EFI` and `psboot/plugins/`: psboot at `../psboot.rev`, built here on the Asahi kernel at
+- `EFI/BOOT/BOOTAA64.EFI` and `psboot/plugins/`: psboot at `../psboot.rev` with the kernel bundle's plugin
+  (`crates/psboot-asahi`), built here on the Asahi kernel at
   `linux.rev` with psboot's kernel config, `kernel.config`'s options and the kernel patches in `patches/series`;
   each says why it is needed. Its initramfs has psboot's own installer, psboot-install, with `install.conf`, and
   psboot's logo, which psboot draws where m1n1 did, behind its log, from its start to the system it boots.

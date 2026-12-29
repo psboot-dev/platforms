@@ -26,7 +26,7 @@ jobs:
       contents: read
       pull-requests: read
     with:
-      paths: ps5/*|psboot.rev|.github/workflows/tests.yml
+      paths: ps5/*|asahi/crates/*|bundle/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|rustfmt.toml|psboot.rev|.github/workflows/tests.yml
 
   crates:
     needs: changes
@@ -41,9 +41,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            ps5/target
+            target
             ps5/shim/target
-          key: ps5-cargo-${{ hashFiles('ps5/rust-toolchain.toml', 'ps5/Cargo.lock', 'ps5/shim/Cargo.lock') }}
+          key: ps5-cargo-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'ps5/shim/Cargo.lock') }}
           restore-keys: ps5-cargo-
       - name: The crates; the M.2 and USB drive installer on files and loop devices
         run: |
@@ -102,7 +102,7 @@ jobs:
             libelf-dev libssl-dev >/dev/null
           rustup toolchain install
           cargo build --locked -p ps5-install
-          sudo bash tests/m2-test.sh target/debug/ps5-install work/m2-kernel/bzImage
+          sudo bash tests/m2-test.sh ../target/debug/ps5-install work/m2-kernel/bzImage
 
   pins:
     runs-on: ubuntu-26.04
@@ -120,7 +120,7 @@ jobs:
             ps5/platform/run/psboot-kernel/bin/bazzite/rpm-ostree web/{pull,pull-dhcp,psboot-init}
       - name: The three lock files are at psboot.rev, "<commit> <psboot's artifact's manifest digest>"
         run: |
-          pin="$(stage1/psboot-rev.sh Cargo.lock shim/Cargo.lock payload/Cargo.lock 2>&1)" || { echo "::error::$pin"; exit 1; }
+          pin="$(stage1/psboot-rev.sh ../Cargo.lock shim/Cargo.lock payload/Cargo.lock 2>&1)" || { echo "::error::$pin"; exit 1; }
           echo "psboot $pin"
           [[ $(< ../psboot.rev) =~ ^${pin#* }\ sha256:[0-9a-f]{64}$ ]] || { echo "::error::psboot.rev is $(< ../psboot.rev)"; exit 1; }
 

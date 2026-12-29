@@ -92,7 +92,7 @@ pack() { # <root> <out>
 : > "$R/modules/modprobe.conf"
 if [ "${3:-none}" != none ]; then
     apk add --no-cache kmod linux-firmware-mediatek linux-firmware-amdgpu >/dev/null
-    { cat /src/stage1/ps5-modprobe.conf; [ ! -d "$3/modprobe.d" ] || cat "$3"/modprobe.d/*.conf 2>/dev/null; } |
+    { cat /src/ps5/stage1/ps5-modprobe.conf; [ ! -d "$3/modprobe.d" ] || cat "$3"/modprobe.d/*.conf 2>/dev/null; } |
         sed -n 's/^options[[:space:]]\{1,\}//p' > "$R/modules/modprobe.conf"
     kver="$(ls "$3/lib/modules")"
     M="$3/lib/modules/$kver"
@@ -130,11 +130,11 @@ add_modules() { # <list> <name in /modules>
     done
     echo "$2: $(tr '\n' ' ' < "$R/modules/$2")"
 }
-add_modules /src/stage1/modules stage1.list "${3:-none}"
+add_modules /src/ps5/stage1/modules stage1.list "${3:-none}"
 sed '/^amdgpu$/q' "$R/modules/stage1.list" > "$R/modules/gpu.list"
-add_modules /src/stage1/modules.bt bt.list "${3:-none}"
-add_modules /src/stage1/modules.net net.list "${3:-none}"
-add_modules /src/stage1/modules.partition partition.list "${3:-none}"
+add_modules /src/ps5/stage1/modules.bt bt.list "${3:-none}"
+add_modules /src/ps5/stage1/modules.net net.list "${3:-none}"
+add_modules /src/ps5/stage1/modules.partition partition.list "${3:-none}"
 # psboot's Wi-Fi runs it from /usr/sbin.
 apk add --no-cache wpa_supplicant wireless-regdb >/dev/null
 p="$(command -v wpa_supplicant)" || { echo "no wpa_supplicant" >&2; exit 1; }
@@ -184,7 +184,7 @@ fi
 # psboot's psbootctl, which an OS's update unit runs with this psboot.efi.
 install -m 0755 /shim/psbootctl "$(dirname "$1")/"
 # The module options, for an OS to take too.
-install -m 0644 /src/stage1/ps5-modprobe.conf "$(dirname "$1")/"
+install -m 0644 /src/ps5/stage1/ps5-modprobe.conf "$(dirname "$1")/"
 
 # What psboot.efi and the programs beside it hold: a line each with its licence and source, the texts psboot's own
 # LICENSES does not have, and that.
@@ -193,9 +193,9 @@ took /bin/busybox.static
     echo "What psboot-ps5's psboot.efi, ps5-install, psboot-ps5 and psbootctl hold, the licence of each and where its source is."
     echo
     echo "psboot-ps5: Apache-2.0; https://github.com/${GITHUB_REPOSITORY:-psboot-dev/platforms}/tree/${COMMIT:-main}/ps5"
-    sh /src/kernel/licenses.sh psboot.config
+    sh /src/ps5/kernel/licenses.sh psboot.config
     # Alpine says custom of the firmware, whose texts are in licenses/.
-    sort -u "$TAKEN" | sh /src/stage1/packages.sh |
+    sort -u "$TAKEN" | sh /src/ps5/stage1/packages.sh |
         sed "s/^\\(linux-firmware-\\([a-z]*\\) [^:]*\\): custom;/\\1: its maker's (the text \\2 below);/"
     echo "Rust's core, alloc and std $(rustc -V | cut -d' ' -f2): MIT OR Apache-2.0; https://github.com/rust-lang/rust"
     # psboot's crates are in its LICENSES.
@@ -205,7 +205,7 @@ took /bin/busybox.static
             v="${v#v}" && v="${v%:}"
             echo "$name $v: $licence; https://crates.io/crates/$name/$v"
         done
-    for f in /src/stage1/licenses/*; do printf '\n==> %s <==\n\n' "$(basename "$f" .txt)" && cat "$f"; done
+    for f in /src/ps5/stage1/licenses/*; do printf '\n==> %s <==\n\n' "$(basename "$f" .txt)" && cat "$f"; done
     printf "\n==> psboot's LICENSES: its release's, which has the stub, U-Boot, psbootctl and the plugins used here <==\n\n"
     cat /shim/LICENSES
 } > "$(dirname "$1")/LICENSES"
@@ -215,6 +215,6 @@ took /bin/busybox.static
 install -m 0755 "$T/ps5-install" "$(dirname "$2")/"
 build_test ps5-install
 lists="$(mktemp)"
-cat /src/stage1/modules.installer /src/stage1/modules.net > "$lists"
+cat /src/ps5/stage1/modules.installer /src/ps5/stage1/modules.net > "$lists"
 add_modules "$lists" installer.list "$3"
 pack "$R" "$2"

@@ -154,13 +154,13 @@ fn main() {
     psboot::screen();
     ui::pad::add(PAD);
     // In this order: the display debug hooks run before the menu's drivers load and before files are kept; PS5 waits
-    // for the GPU before the logs are kept; Handed unmounts what they kept files on, and is after psboot's kernel-bundle,
+    // for the GPU before the logs are kept; Handed unmounts what they kept files on, and is after the kernel bundle's,
     // as it goes by the kernel that boots.
     let mut plugins: Vec<&'static dyn Plugin> = vec![];
     #[cfg(feature = "display-debug")]
     plugins.push(&display_debug::DisplayDebug);
     plugins.extend([&PS5 as &dyn Plugin, &boot_logs::BootLogs, &installer::Installer]);
-    plugins.extend(psboot::builtin());
+    plugins.extend(bundle_boot::builtin());
     plugins.push(&firmware::Handed);
     let _ = PLUGINS.set(plugins.clone());
     psboot::run("psboot", plugins)

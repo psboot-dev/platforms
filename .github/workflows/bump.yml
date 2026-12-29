@@ -1,7 +1,7 @@
 name: bump
 
 # Each pin follows its upstream in a pull request of its own, which its platform's workflow then builds. psboot-bump:
-# psboot.rev and ps5/'s three lock files, psboot's main, and with them ps5/tests/image, which the installer's test looks
+# psboot.rev and the three lock files, psboot's main, and with them ps5/tests/image, which the installer's test looks
 # up, Bazzite's stable. ps5-ogc-bump: ps5/kernel/ogc/ogc.rev, Bazzite's kernel. ps5-patches-bump: ps5-linux-*.rev,
 # nxp-mwifiex.rev and linux.rev in ps5/kernel, ps5-linux-image's. asahi-<pin>-bump: linux.rev, u-boot.rev and m1n1.rev in
 # asahi/, the newest Asahi release tag, kernel-16k.rev and kernel-16k-el10.rev, their copr's newest kernel-16k,
@@ -64,7 +64,7 @@ jobs:
           git diff --stat
           echo "old=$old" >> "$GITHUB_OUTPUT"
           echo "new=$new" >> "$GITHUB_OUTPUT"
-          echo "patch=$(git diff -- ../psboot.rev Cargo.lock shim/Cargo.lock payload/Cargo.lock tests/image | base64 -w0)" >> "$GITHUB_OUTPUT"
+          echo "patch=$(git diff -- ../psboot.rev ../Cargo.lock shim/Cargo.lock payload/Cargo.lock tests/image | base64 -w0)" >> "$GITHUB_OUTPUT"
 
   psboot-bump:
     needs: psboot
@@ -90,7 +90,7 @@ jobs:
           bash .github/bump-pr.sh pr --hand-commits leave psboot-bump "psboot ${NEW::7}" \
             "Every platform at psboot $NEW: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/psboot/compare/${OLD::12}...${NEW::12}
           Tests, the PS5's and the Macs' builds, web, which boots the page's psboot, and asahi-stock, stock images on the Macs' bundles in QEMU, run on this branch; asahi-stock is no required check. Try it on a PS5 and a Mac before merging: a machine on a kernel bundle takes it with its next OS image, or by sudo systemctl start psboot-kernel-update.service, and no older psboot after it." \
-            psboot.rev ps5/Cargo.lock ps5/shim/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- tests.yml ps5.yml asahi.yml asahi-stock.yml web.yml
+            psboot.rev Cargo.lock ps5/shim/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- tests.yml ps5.yml asahi.yml asahi-stock.yml web.yml
 
   # The OGC kernel Bazzite's image has: 7.3.9-ogc1.1.fc45.x86_64 is OGC's v7.3.9-ogc1.
   ogc:

@@ -230,8 +230,8 @@ if [ -z "${PSBOOT:-}" ]; then
         # bundle.sh's PSBOOT_BUNDLE_NATIVE: an install without the network knows an image with an Asahi kernel.
         echo "native=CONFIG_DRM_ASAHI"
     } > "$KEPT/install.conf"
-    # "Install from bootc" in free space and "Partition": psboot with its install feature, and in the initramfs
-    # psboot-install with install.conf, and https, by which it downloads. m1n1's logo is psboot's boot
+    # "Install from bootc" in free space and "Partition": crates/psboot-asahi, psboot with its install feature, and in the
+    # initramfs psboot-install with install.conf, and https, by which it downloads. m1n1's logo is psboot's boot
     # logo too, where m1n1 draws it: U-Boot gives none.
     (cd "$p" && PSBOOT_FEATURES=install sh build/install.sh aarch64)
     # LICENSES names this kernel and what boot.bin holds.
@@ -239,7 +239,7 @@ if [ -z "${PSBOOT:-}" ]; then
     # The build in psboot's version, by which psbootctl update takes only a newer psboot.efi: this repository's commit,
     # as psboot's own builds have psboot's.
     build=$(TZ=UTC git -C "$here" log -1 --abbrev=7 --date=format-local:%Y%m%d%H%M --format=%cdg%h 2>/dev/null) || build=
-    PSBOOT_BUILD_ID=$build PSBOOT_MACHINE=asahi PSBOOT_FEATURES=install \
+    PSBOOT_BUILD_ID=$build PSBOOT_MACHINE=asahi PSBOOT_CRATE=$here/crates/psboot-asahi/Cargo.toml \
         PSBOOT_WITH=bt,keymap,net,pad,wifi,https,install,logo PSBOOT_HOSTAP=$h \
         PSBOOT_LICENSE_KERNEL="Linux $(tag linux): GPL-2.0-only; https://github.com/AsahiLinux/linux/tree/$(rev linux) with $(tr '\n' ' ' < "$here/patches/series" | sed 's/ $//') of patches/, configured by psboot-aarch64.config with kernel.config" \
         PSBOOT_LICENSES=$w/licenses \
