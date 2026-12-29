@@ -27,7 +27,7 @@ fn store(w: &Work, url: &str, fs: &str, runtime: &str, image: &str) -> (bool, St
 }
 
 fn named(runtime: &Oci) -> String {
-    format!("ghcr.io/test/psboot-install-runtime@{}", runtime.digest)
+    format!("ghcr.io/{RUNTIME_REPO}@{}", runtime.digest)
 }
 
 fn layer(n: usize) -> Vec<u8> {

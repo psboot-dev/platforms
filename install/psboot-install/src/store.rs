@@ -288,7 +288,7 @@ pub fn find(image: &str, runtime: &str, skip: &[String]) -> Res<Found> {
     // not the image turns out to need it.
     let bundle = crate::kernel::image(None, platform().kernel_bundle().as_ref().map(|b| b.image.as_str()));
     let copies = bundle.iter().flat_map(|b| {
-        let has = |(i, (_, s)): (usize, &(Arc<Mount>, Store))| s.bundle(b).map(|(dir, digest)| (i, dir, digest));
+        let has = |(i, (_, s)): (usize, &(Arc<Mount>, Store))| s.artifact(b).map(|(dir, digest)| (i, dir, digest));
         stores.iter().enumerate().filter_map(has)
     });
     let signed = |b: &str, l: Layout| crate::kernel::look_up(b, Some(&l)).map_err(|e| format!("{l}: {e}")).map(|()| l);
@@ -444,7 +444,7 @@ pub fn command(image: &str, to: &str, live: bool) -> Res {
     keep_bundle(&m, (&layout, &digest), image, fs)?;
     if live {
         crate::step("Making the live files");
-        let r = crate::live::make(&layout, image, &digest, fs, free(&m.dir));
+        let r = psboot_mklive::make(&layout, image, &digest, fs, free(&m.dir));
         unsafe { libc::sync() };
         r?;
         log(&format!("psboot's menu tries {image} from {}", m.dev));
@@ -477,7 +477,7 @@ fn keep_bundle(mount: &Arc<Mount>, (layout, digest): (&Path, &str), image: &str,
     let Some(bundle) = needed? else { return Ok(()) };
     crate::step("Downloading the kernel bundle");
     let at = |e| format!("the kernel bundle {bundle}, which {image} needs: {e}");
-    let (dir, new) = st::store_bundle(top, fs, free(top), &bundle).map_err(at)?;
+    let (dir, new) = st::store_artifact(top, fs, free(top), &bundle).map_err(at)?;
     if new {
         let rel = dir.strip_prefix(top).unwrap_or(&dir);
         log(&format!(
@@ -486,7 +486,7 @@ fn keep_bundle(mount: &Arc<Mount>, (layout, digest): (&Path, &str), image: &str,
         ));
     }
     // An install from the store checks its signature, where nothing can be done about a bad one.
-    let (dir, digest) = Store::open(top).and_then(|s| s.bundle(&bundle)).ok_or_else(|| at("not stored".into()))?;
+    let (dir, digest) = Store::open(top).and_then(|s| s.artifact(&bundle)).ok_or_else(|| at("not stored".into()))?;
     let image = Arc::new(st::read_image(&dir, &digest).map_err(at)?);
     kernel::look_up(&bundle, Some(&Layout { dir, digest, image, mount: mount.clone() })).map_err(at)
 }

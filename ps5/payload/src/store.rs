@@ -62,7 +62,7 @@ pub fn run(image: &str, to: &str) -> Result<(), String> {
         log(&format!("{to}: taken for FAT, which holds files up to 4 GiB"));
     }
     psboot_registry::store::store(&d, fs, None, image, &images::runtime())?;
-    psboot_registry::store::store_bundle(&d, fs, None, &images::bundle())?;
+    psboot_registry::store::store_artifact(&d, fs, None, &images::bundle())?;
     toast(&format!("{image} is on the USB drive in {to}: it installs without the network"));
     Ok(())
 }

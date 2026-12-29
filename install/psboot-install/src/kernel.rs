@@ -513,7 +513,7 @@ pub(crate) fn needed_by_layers(
     read: impl FnOnce(&str) -> Res<String>,
 ) -> Res<Option<String>> {
     let configs = || {
-        Ok(crate::live::kernel_configs(dir, image).unwrap_or_else(|e| {
+        Ok(crate::configs::kernel_configs(dir, image).unwrap_or_else(|e| {
             log(&format!("{e}: the image's kernel configuration is not known from its layers"));
             vec![]
         }))
@@ -942,7 +942,7 @@ pub(crate) mod tests {
         ] {
             let _ = fs::remove_dir_all(&t);
             fs::create_dir_all(&t).unwrap();
-            let digest = crate::live::tests::layout_of(&t, config, linked);
+            let digest = crate::configs::tests::layout_of(&t, config, linked);
             let dir = t.join("layout");
             let image = st::check(&dir, &digest).unwrap();
             assert_eq!(needed_by_layers(&dir, &image, bundle(), offline), Ok(need), "{config:?} {linked}");

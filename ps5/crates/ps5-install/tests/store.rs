@@ -65,7 +65,7 @@ fn install_from_a_store() {
     let w = Work::new("ps5-install-store-root");
     let reg = Registry::start(vec![], None);
     let image = Oci::new("test/ps5-test", "latest", &[layer(2 * MIB)]);
-    let rt = Oci::new("test/psboot-install-runtime", "1", &[runtime(&w)]);
+    let rt = Oci::new(RUNTIME_REPO, "1", &[runtime(&w)]);
     let env = serve(&reg, &image, &rt);
     sized(&w.p("store.img"), 256 << 20);
     cmd(&w.0, "mke2fs", &["-q", "-F", "-t", "ext4", "store.img"]);
@@ -82,7 +82,7 @@ fn install_from_a_store() {
     let root = w.p("root.img").to_string_lossy().into_owned();
     let offline = [
         ("PSBOOT_REGISTRY", "http://127.0.0.1:1"),
-        ("PSBOOT_INSTALL_RUNTIME", "ghcr.io/test/psboot-install-runtime:other"),
+        ("PSBOOT_INSTALL_RUNTIME", "ghcr.io/test/install-runtime:other"),
         ("PSBOOT_INSTALL_PART", root.as_str()),
         ("PSBOOT_INSTALL_EFI", "none"),
         ("PSBOOT_INSTALL_USB", name.as_str()),
@@ -150,11 +150,7 @@ fn install_from_a_store() {
     eprintln!("=== a stored runtime of another method contract: store the image again, it says ===");
     let image2 = Oci::new("test/ps5-test", "latest", &[layer(MIB)]);
     let old = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 1; exit 0; }\nexit 1\n";
-    let rt1 = Oci::new(
-        "test/psboot-install-runtime",
-        "old",
-        &[psboot_test::standin::runtime(&w, "rt1", old, &[], &[], None)],
-    );
+    let rt1 = Oci::new(RUNTIME_REPO, "old", &[psboot_test::standin::runtime(&w, "rt1", old, &[], &[], None)]);
     let env = serve(&reg, &image2, &rt1);
     let (ok, out) = store(&w, &env, &usb.0);
     assert!(ok, "{out}");
@@ -188,7 +184,7 @@ fn install_with_the_runtime_by_its_index() {
     let root = w.p("root.img").to_string_lossy().into_owned();
     let offline = [
         ("PSBOOT_REGISTRY", "http://127.0.0.1:1"),
-        ("PSBOOT_INSTALL_RUNTIME", "ghcr.io/test/psboot-install-runtime:other"),
+        ("PSBOOT_INSTALL_RUNTIME", "ghcr.io/test/install-runtime:other"),
         ("PSBOOT_INSTALL_PART", root.as_str()),
         ("PSBOOT_INSTALL_EFI", "none"),
         ("PSBOOT_INSTALL_USB", name.as_str()),
@@ -237,11 +233,8 @@ fn nothing_written_before_the_image_is_found() {
         }
     };
     let auto = |target: &str, root: &str, net: bool| {
-        fs::write(
-            w.p("install.conf"),
-            format!("image={IMAGE}\n{target}\nruntime=ghcr.io/test/psboot-install-runtime:1\n"),
-        )
-        .unwrap();
+        fs::write(w.p("install.conf"), format!("image={IMAGE}\n{target}\nruntime=ghcr.io/test/install-runtime:1\n"))
+            .unwrap();
         let mut c = Command::new("unshare");
         c.args(["--net", BIN, "auto", root]).current_dir(&w.0);
         c.envs([
@@ -302,7 +295,7 @@ fn the_menus_settings_for_a_usb_drive() {
         c.args(["--net", BIN, "auto", "LABEL=ps5root", "--settings", "menu.conf", "--net", "lo"]).current_dir(&w.0);
         c.envs([
             ("PSBOOT_REGISTRY", "http://127.0.0.1:1"),
-            ("PSBOOT_INSTALL_RUNTIME", "ghcr.io/test/psboot-install-runtime:1"),
+            ("PSBOOT_INSTALL_RUNTIME", "ghcr.io/test/install-runtime:1"),
             ("PSBOOT_INSTALL_USB", usb_drives),
         ]);
         let (code, out) = output_of(c);

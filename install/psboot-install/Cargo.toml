@@ -21,6 +21,7 @@ psboot-clock.workspace = true
 psboot-core.workspace = true
 psboot-formats.workspace = true
 psboot-images.workspace = true
+psboot-mklive.workspace = true
 psboot-net.workspace = true
 psboot-registry.workspace = true
 psboot-rt.workspace = true

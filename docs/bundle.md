@@ -52,8 +52,8 @@ an update the restart came before, or the bundle for the distribution's new vers
 psboot-kernel-due.timer` turns this off too.
 
 They do not go back together: after `bootc rollback`, or on a pinned deployment, the old image runs on the new bundle.
-The kernel before it is "Previous kernel" in the menu, or `sudo psbootctl config set kernel=previous` until a bundle that
-works is out (`config unset kernel`).
+The kernel before it is "Previous kernel" in the menu, or `sudo psbootctl config set psboot.kernel=previous` until a bundle that
+works is out (`config unset psboot.kernel`).
 
 - `sudo systemctl enable --now bootc-fetch-updates.timer` looks for the image's next version every four hours and stages
   it, without the restart of `bootc-fetch-apply-updates.timer`; not on battery, nor on a network NetworkManager has as

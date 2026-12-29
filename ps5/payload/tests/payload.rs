@@ -1299,7 +1299,7 @@ fn an_image_store_on_a_usb_drive() {
         psboot_registry::store::check(&dir, &o.digest).unwrap();
     }
     assert_eq!(s.image(IMAGE).unwrap().1, image.digest);
-    assert_eq!(s.bundle("ghcr.io/psboot-dev/psboot-ps5-platform:latest").unwrap().1, bundle.digest);
+    assert_eq!(s.artifact("ghcr.io/psboot-dev/psboot-ps5-platform:latest").unwrap().1, bundle.digest);
     assert!(payload.log().contains("/mnt/usb1: taken for FAT"));
     assert_eq!(payload.json("status")["usb_folders"][1]["store"], true);
     assert_eq!(ps5.asked(), digests([&image, &runtime, &bundle]));

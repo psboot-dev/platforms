@@ -2,7 +2,7 @@
 //! each backend needs of an image, and an image in an image store has its files here to look in.
 use crate::root::Root;
 use crate::runtime::Runtime;
-use crate::{Res, live, log};
+use crate::{Res, log};
 use psboot_formats::cpio;
 use psboot_images::oci;
 use psboot_squashfs::blob::{Blob, Io, Tar};
@@ -131,7 +131,7 @@ fn find(tree: &Path, pattern: &str) -> Option<PathBuf> {
 /// The first of `needs` that `image`, the layout `dir`'s, does not have.
 fn lacks<'a>(dir: &Path, image: &oci::Image, needs: &'a [Need<'a>]) -> Res<Option<&'a Need<'a>>> {
     let mut f = Files { needs, found: vec![false; needs.len()], initramfs: BTreeSet::new(), unread: None };
-    live::read_layers(dir, image, &mut f)?;
+    psboot_mklive::read_layers(dir, image, &mut f)?;
     for (n, found) in needs.iter().zip(f.found) {
         match n.path.starts_with(INITRAMFS) {
             _ if found => {}
@@ -293,7 +293,7 @@ pub(crate) mod tests {
         if initramfs.exists() {
             fs::hard_link(initramfs, ostree.join("img.file")).unwrap();
         }
-        let digest = live::tests::layout_of(dir, Some("CONFIG_X=y"), true);
+        let digest = crate::configs::tests::layout_of(dir, Some("CONFIG_X=y"), true);
         Layout::standin(dir, &dir.join("layout"), &digest)
     }
 
