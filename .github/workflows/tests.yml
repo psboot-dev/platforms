@@ -47,7 +47,7 @@ jobs:
           restore-keys: ps5-cargo-
       - name: The crates; the M.2 and USB drive installer on files and loop devices
         run: |
-          sh ../.github/apt.sh install e2fsprogs fdisk zstd dosfstools mtools
+          sh ../.github/apt.sh install e2fsprogs fdisk gdisk zstd dosfstools mtools
           rustup toolchain install
           cargo test --workspace --locked --features test-hooks -- --include-ignored
         env:
