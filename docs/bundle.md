@@ -271,10 +271,10 @@ the entry's when the entry's kernel sets none of `native`'s symbols.
   `PSBOOT_BUNDLE_PSBOOTCTL=`) are in `/run/psboot-kernel/bin/` in the OS, with SELinux's label of `/usr/bin/true`.
 - Boot counting: a deployment without its own `psboot-bless.service` is counted when it boots the bundle and `units`
   names one, in `kernel.previous` too where that is.
-- `psbootctl setup [ROOT]` runs `update kernel [ROOT]` in a system on a bundle, else `kernel [ROOT]` of
-  `usr/lib/psboot/psboot-install` in psboot.efi's initramfs, with `--config` and `etc/psboot/install.conf` when that is
-  there. A platform with an installer of its own has a link to it at that path. Without ROOT it then runs the
-  bundle's `hook setup /`, when there is one.
+- `psbootctl setup [ROOT]` runs `setup [ROOT]` of `usr/lib/psboot/psboot-install` in psboot.efi's initramfs, with
+  `--config` and `etc/psboot/install.conf` when that is there. A platform with an installer of its own has a link to it
+  at that path. It does what `kernel [ROOT]` does, writes OpenRC's services where that is the init, and without ROOT then
+  runs the bundle's `hook setup /`, when there is one.
 
 Only a breaking change raises the number: a file removed or renamed, a meaning or type changed, or something added that
 a reader must understand to work.

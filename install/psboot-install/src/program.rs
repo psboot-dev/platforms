@@ -3,7 +3,7 @@
 use crate::config::{self, Config};
 use crate::platform::{Platform, platform, set};
 use crate::runtime::PLATFORM;
-use crate::{Res, auto, kernel, log, me, method, store};
+use crate::{Res, auto, kernel, log, me, method, setup, store};
 use std::path::Path;
 use std::process::exit;
 use std::sync::OnceLock;
@@ -18,7 +18,7 @@ pub trait Program: Sync {
     /// What `--help` prints, and a usage error after its message.
     fn usage(&self) -> &'static str;
     /// Its own options: each name, and whether it takes a value. Every installer has `-y`/`--yes`, `-h`/`--help`,
-    /// `--to`, `--live`, `--settings`, `--net` and, for `kernel` alone, `--channel` ([`Args`]).
+    /// `--to`, `--live`, `--settings`, `--net`, for `kernel` and `setup` `--channel`, and for `setup` `--force` ([`Args`]).
     fn options(&self) -> &'static [(&'static str, bool)] {
         &[]
     }
@@ -48,7 +48,7 @@ pub trait Program: Sync {
         let _ = a;
         Ok(platform().kernel_variants())
     }
-    /// Before every command but `kernel`: the platform's own config read. A failure ends the program.
+    /// Before every command but `kernel` and `setup`: the platform's own config read. A failure ends the program.
     fn setup(&self, a: &Args) -> Res {
         let _ = a;
         Ok(())
@@ -68,6 +68,7 @@ pub struct Args {
     pub yes: bool,
     pub help: bool,
     pub live: bool,
+    pub force: bool,
     pub to: Option<String>,
     pub channel: Option<String>,
     pub settings: Option<String>,
@@ -98,6 +99,7 @@ impl Args {
             match name {
                 "-y" | "--yes" => a.yes = switch()?,
                 "--live" => a.live = switch()?,
+                "--force" => a.force = switch()?,
                 "-h" | "--help" => a.help = switch()?,
                 "--to" => a.to = Some(value()?),
                 "--channel" => a.channel = Some(value()?),
@@ -148,7 +150,8 @@ pub fn as_root() -> Res {
 
 /// A platform's installer program, `platform` with `program`: as the copy in the runtime, the step the method asks
 /// for; else the command its command line names, the program's own ([`Program::run`]) or one every installer has:
-/// `store IMAGE --to DRIVE`, `kernel [ROOT] [--channel NAME]`, `kernel --to DIR`, `method ARGS...`, `auto ROOT`, `clock`,
+/// `store IMAGE --to DRIVE`, `kernel [ROOT] [--channel NAME]`, `kernel --to DIR`,
+/// `setup [ROOT] [--force]` ([`setup`]), `method ARGS...`, `auto ROOT`, `clock`,
 /// and the words the installer runs its own program with ([`crate::dispatch`]). An error is a line of the log and exit status 1.
 pub fn main_with(platform: &'static dyn Platform, program: &'static dyn Program) -> ! {
     let _ = PROGRAM.set(program);
@@ -171,12 +174,17 @@ pub fn main_with(platform: &'static dyn Platform, program: &'static dyn Program)
     }
     let words: Vec<&str> = a.words.iter().map(String::as_str).collect();
     // In an OS too, which has no installer config. Writes where its user may; its downloads say no progress.
-    if let ["kernel", ref root @ ..] = words[..]
+    if let [command @ ("kernel" | "setup"), ref root @ ..] = words[..]
         && root.len() < 2
+        && (command == "setup" || !a.force)
     {
         psboot_registry::set_hooks(psboot_registry::Hooks { log, progress: |_, _, _| {}, tick: || {} });
         let (bundle, signer) = (program.kernel_bundle(&a), program.kernel_signer(&a));
         end(program.kernel_variants(&a).and_then(|variants| match &a.to {
+            Some(_) if command == "setup" => Err("setup: no --to".into()),
+            None if command == "setup" => setup::command(root.first().copied(), a.force, || {
+                kernel::command(root.first().copied(), a.channel.as_deref(), bundle, &variants, signer)
+            }),
             Some(_) if !root.is_empty() => Err("kernel: a root or --to, not both".into()),
             Some(_) if a.channel.is_some() => Err("kernel: --channel or --to, not both".into()),
             Some(dir) => kernel::for_psboot(Path::new(dir), bundle, &variants, signer),
@@ -184,7 +192,10 @@ pub fn main_with(platform: &'static dyn Platform, program: &'static dyn Program)
         }));
     }
     if a.channel.is_some() {
-        usage_error("--channel is for kernel");
+        usage_error("--channel is for kernel and setup");
+    }
+    if a.force {
+        usage_error("--force is for setup");
     }
     if let ["signed", dir, image, identity] = words[..] {
         end(kernel::signed(Path::new(dir), image, identity));

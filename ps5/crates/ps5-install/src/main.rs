@@ -32,6 +32,10 @@ Usage:
                                  ROOT (an install's root, mounted), else of this system; nothing when it is current
   ps5-install kernel --channel NAME [ROOT]
                                  the same from the channel latest, beta or pre, now and by later updates
+  ps5-install setup [ROOT] [--force]
+                                 what `sudo sh psboot.efi setup` runs: kernel, for a system installed from a
+                                 distribution's packages, and what else that needs; --force: also in one whose
+                                 initramfs or init would not take the kernel's modules along
   ps5-install kernel --to DIR    the same into psboot's directory on the FAT, DIR, for other systems' installer images
 
 Options:

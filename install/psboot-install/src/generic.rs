@@ -159,12 +159,16 @@ Usage:
   psboot-install kernel [ROOT]   the kernel bundle in the /var of ROOT (a root mounted there), else of this
                                  system, from the artifact PSBOOT_KERNEL_BUNDLE, the bundle's own or the
                                  config's kernel= names, when it changed; the OS runs it when an image is
-                                 staged (psboot's docs/kernel-bundle.md)
+                                 staged (docs/bundle.md in platforms)
   psboot-install kernel --channel NAME [ROOT]
                                  the same from the channel latest, beta or pre of that artifact, now and by later
                                  updates
   psboot-install kernel --to DIR  the platform's into psboot's own directory DIR (psboot/ on the mounted ESP), for a
                                  live image and a system just installed from one
+  psboot-install setup [ROOT] [--force]
+                                 what `sudo sh psboot.efi setup` runs: kernel, for a system installed from a
+                                 distribution's packages, and what else that needs; --force: also in one whose
+                                 initramfs or init would not take the bundle's modules along
   psboot-install signed DIR IMAGE WORKFLOW
                                  whether the kernel bundle's files in DIR, to be pushed as IMAGE, are signed by the
                                  GitHub workflow WORKFLOW, as an install that names it as the signer checks them
