@@ -1,7 +1,8 @@
 //! A kernel bundle (docs/bundle.md), which psboot boots for an image whose kernel the
 //! machine does not run. bundle.img is an archive the kernel unpacks after the image's initramfs: the kernel's modules,
 //! the firmware, files/initrd's unit, and files/run with PSBOOT_BUNDLE_RUN over it, which the unit puts in /run. The
-//! image's initramfs must start systemd (dracut's do), be initramfs-tools' or, for another init, have an /init that keeps
+//! image's initramfs must start systemd (dracut's do), be initramfs-tools' or busybox and a script (namiOS'), or have an /init
+//! for another init that keeps
 //! the /run it finds.
 use bundle_format::{
     ARCHIVE, CMDLINE, DIR, EFI, ESP, FILE_MAX, FILES, FORMAT, KERNEL, NATIVE, OPTIONAL, RELEASE, SIGNER, SUMS, TO_RUN,
