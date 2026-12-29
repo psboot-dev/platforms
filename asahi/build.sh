@@ -235,8 +235,12 @@ if [ -z "${PSBOOT:-}" ]; then
     # logo too, where m1n1 draws it: U-Boot gives none.
     # Its time is psboot's commit's: the kernel bundle with it stays the same from one commit here to the next.
     SOURCE_DATE_EPOCH=$(git -C "$p" log -1 --format=%ct) sh "$here/../install/build.sh" aarch64
-    # LICENSES names this kernel and what boot.bin holds.
-    sed 's|$| (m1n1/boot.bin)|' "$w/boot.licenses" > "$w/licenses"
+    # LICENSES names this kernel, what boot.bin holds and what psboot and psboot-install have of this repository's.
+    {
+        sed 's|$| (m1n1/boot.bin)|' "$w/boot.licenses"
+        echo "psboot-install, psboot-asahi: Apache-2.0; $repository/tree/$(git -C "$here" rev-parse HEAD 2>/dev/null || echo main)"
+        "$here/../install/licenses.sh" aarch64-unknown-linux-musl -p psboot-install -p psboot-asahi --all-features
+    } > "$w/licenses"
     # The build in psboot's version, by which psbootctl update takes only a newer psboot.efi: this repository's commit,
     # as psboot's own builds have psboot's.
     build=$(TZ=UTC git -C "$here" log -1 --abbrev=7 --date=format-local:%Y%m%d%H%M --format=%cdg%h 2>/dev/null) || build=
