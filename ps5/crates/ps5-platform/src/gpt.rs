@@ -16,11 +16,16 @@ pub fn m2_esp(t: &[Entry]) -> Option<u32> {
     t.iter().find(|e| e.kind == ESP && e.name == M2_ESP).map(|e| e.n)
 }
 
+/// Whether the kernel shows the NVMe disk `name` without PS5 OS's areas; not so for one that cannot tell.
+pub fn shown_plain(name: &str) -> bool {
+    fs::read_to_string(format!("/sys/class/block/{name}/ps5_plain")).is_ok_and(|s| s.trim() == "1")
+}
+
 /// Whether the open M.2 SSD is shown without PS5 OS's areas; one that is no NVMe disk (a test's) when it has a GPT.
 pub fn plain(f: &File) -> bool {
     let dev = fs::read_link(format!("/proc/self/fd/{}", f.as_raw_fd())).unwrap_or_default();
     match dev.strip_prefix("/dev").ok().and_then(Path::to_str).filter(|n| is_m2(n)) {
-        Some(n) => fs::read_to_string(format!("/sys/class/block/{n}/ps5_plain")).is_ok_and(|s| s.trim() == "1"),
+        Some(n) => shown_plain(n),
         None => table_at(f, 1, 512).is_some(),
     }
 }

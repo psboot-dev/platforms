@@ -93,10 +93,10 @@ impl Program for Ps5Install {
 
     fn run(&self, a: &Args, words: &[&str]) -> Option<Res> {
         let r = match words {
-            // For the udev rule: done in a distribution's live image, failed elsewhere.
-            ["live-image"] => {
-                let live = std::fs::read_to_string("/proc/cmdline").is_ok_and(|l| m2::live(&l));
-                live.then_some(()).ok_or_else(|| "not a live image".into())
+            // For the udev rule: done for a disk to be read-only, failed for another.
+            ["kept-from-live", name] => {
+                let cmdline = std::fs::read_to_string("/proc/cmdline").unwrap_or_default();
+                m2::kept_from_live(name, &cmdline).then_some(()).ok_or_else(|| format!("{name} stays writable"))
             }
             ["init"] => as_root().and_then(|()| m2::init(a.yes)),
             ["partitioner"] => as_root().and_then(|()| get_partitioner()),

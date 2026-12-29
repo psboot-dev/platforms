@@ -1,4 +1,4 @@
-# The M.2 SSD with PS5 OS's areas in it, as the kernel shows one without a GPT between them: a distribution's
-# installer would take it for an empty disk.
-ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="nvme[0-9]*n[0-9]*", ATTRS{ps5_plain}=="0", \
-  PROGRAM=="/run/psboot-kernel/bin/ps5-install live-image", RUN+="/usr/sbin/blockdev --setro $devnode"
+# In a distribution's live image, the M.2 SSD unless the kernel shows it without PS5 OS's areas: the image's installer
+# would take it for an empty disk.
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="nvme[0-9]*n[0-9]*", \
+  PROGRAM=="/run/psboot-kernel/bin/ps5-install kept-from-live %k", RUN+="/usr/sbin/blockdev --setro $devnode"
