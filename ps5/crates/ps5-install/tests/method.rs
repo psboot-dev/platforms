@@ -23,11 +23,13 @@ fn method() {
                   echo \"args: $*\"\necho \"command: $METHOD_COMMAND\"\n\
                   env=$(\"$METHOD_PLATFORM\" env) && echo \"env: [$env]\"\n\
                   \"$METHOD_PLATFORM\" devices /dev/null && echo 'devices: done'\n\
+                  \"$METHOD_PLATFORM\" devices \"$3\" \"$5\" && echo 'esp: done'\n\
                   \"$METHOD_PLATFORM\" frobnicate || echo 'frobnicate: refused'\nexit 3\n";
     // ps5-install's libraries for the platform's copy.
     let reg = Registry::start(psboot_test::standin::runtime(&w, "rt", script, &[], &[BIN], None), None);
 
     let ssd = ssd(&w, &m2::parts(SECTORS, true).unwrap());
+    let (root, esp) = (ssd.part(1), ssd.part(2));
     let runtime = format!("ghcr.io/test/runtime@{}", reg.with(|s| sha256(&s.manifest())));
     let env = [
         ("PSBOOT_REGISTRY", reg.url.as_str()),
@@ -37,11 +39,12 @@ fn method() {
 
     let (ok, out) = output(BIN, &w, &env, &["method", "convert", "--target", "m2", "-y"]);
     assert!(!ok && out.contains("failed (exit status: 3)"), "the method's exit status is ps5-install's failure");
-    let want = format!("args: convert --root {} --esp {} --label ps5root-m2 --format-esp -y", ssd.part(1), ssd.part(2));
+    let want = format!("args: convert --root {root} --esp {esp} --label ps5root-m2 --format-esp -y");
     assert!(out.lines().any(|l| l == want), "{want}");
     assert!(out.contains("\ncommand: sudo ps5-install method convert --target m2\n"));
     assert!(out.contains("\nenv: []\n"), "{out}");
     assert!(out.contains("\ndevices: done\n") && out.contains("\nfrobnicate: refused\n"));
+    assert!(out.contains(&format!("{esp} is the only ESP of {}\nesp: done\n", ssd.0)), "{out}");
     assert!(out.contains("platform: unknown step: frobnicate"));
     assert!(!Path::new("/run/psboot-install-runtime").exists());
 }

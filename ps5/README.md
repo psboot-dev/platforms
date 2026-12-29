@@ -252,6 +252,8 @@ The method contract, version 5, is stated in [`docs/installer.md`](../docs/insta
   `ps5-install` to put the image's psboot from that tree on the drive's FAT or ESP: back on the USB drive's FAT, which
   bootctl wrote, or on the M.2 SSD's ESP, with the root's label in its `cmdline.txt`.
 - `$METHOD_PLATFORM env` prints nothing, and `$METHOD_PLATFORM devices DEV` does nothing: the PS5's drives need neither.
+  With an ESP after DEV (composefs on partitions divided by hand) it writes a udev database for bootc, in which that ESP
+  is the drive's only one.
 - Exit status 0 is done, 64 a usage error, anything else failed, with the reason in the output.
 
 ## Offline installs
