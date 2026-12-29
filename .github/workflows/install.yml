@@ -10,16 +10,16 @@ name: install
 on:
   push:
     branches: [main]
-    paths: ["install/**", Cargo.lock, rust-toolchain.toml, .github/index.sh, .github/workflows/install.yml, "!**.md"]
+    paths: ["install/**", "bundle/format/**", Cargo.toml, Cargo.lock, rust-toolchain.toml, .github/apt.sh, .github/rust.sh, .github/index.sh, .github/workflows/install.yml, "!**.md"]
   pull_request:
-    paths: ["install/**", Cargo.lock, rust-toolchain.toml, .github/index.sh, .github/workflows/install.yml, "!**.md"]
+    paths: ["install/**", "bundle/format/**", Cargo.toml, Cargo.lock, rust-toolchain.toml, .github/apt.sh, .github/rust.sh, .github/index.sh, .github/workflows/install.yml, "!**.md"]
   schedule:
     - cron: "0 0 * * 0"
   workflow_dispatch:
 
 concurrency:
-  group: install-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: install-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

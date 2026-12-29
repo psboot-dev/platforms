@@ -5,7 +5,7 @@ name: bundle
 
 on:
   pull_request:
-    paths: [psboot.rev, "bundle/**", "install/psboot-install/**", "asahi/crates/psboot-asahi/**", .github/workflows/bundle.yml]
+    paths: [psboot.rev, "bundle/**", "install/psboot-install/**", "asahi/crates/psboot-asahi/**", Cargo.toml, Cargo.lock, rust-toolchain.toml, .github/apt.sh, .github/rust.sh, .github/workflows/bundle.yml]
   workflow_dispatch:
 
 concurrency:
