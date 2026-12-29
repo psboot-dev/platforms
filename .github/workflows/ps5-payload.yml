@@ -25,7 +25,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Bumped by hand: ps5-payload-sdk's release, its commit and the sha256 of its ps5-payload-sdk.zip; ps5-linux-loader's
+  # Bumped by hand, and this workflow started by hand on main after that merge (a ps5 run starts it otherwise):
+  # ps5-payload-sdk's release, its commit and the sha256 of its ps5-payload-sdk.zip; ps5-linux-loader's
   # commit is in ps5/payload/loader/upstream.
   SDK_REPO: ps5-payload-dev/sdk
   SDK: v0.50
