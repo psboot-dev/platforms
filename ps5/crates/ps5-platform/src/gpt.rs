@@ -33,12 +33,22 @@ pub fn plain(f: &File) -> bool {
 /// What the GPT is that an SSD of `sectors`, shown whole, has between PS5 OS's areas, where nothing reads it now. None
 /// without one.
 pub fn unread(f: &File, sectors: u64) -> Option<&'static str> {
-    [Some(PS5_START + 1), sectors.checked_sub(1 + PS5_TAIL)].into_iter().flatten().find_map(|lba| {
+    // Whether the header at `lba` says it is there on the whole SSD.
+    let old = |lba: u64| {
         let mut h = [0; 512];
         f.read_exact_at(&mut h, lba * 512).ok().filter(|()| h.starts_with(SIGNATURE))?;
-        Some(match le(&h, 24, 8) == lba {
-            true => "its partition table is of psboot 0.2.0-pre.2 or older, whose `ps5-install plain` changes it",
-            false => "its partition table is not read yet: restart first",
-        })
-    })
+        Some(le(&h, 24, 8) == lba)
+    };
+    // The kernel asks the first header alone.
+    match (old(PS5_START + 1), sectors.checked_sub(1 + PS5_TAIL).and_then(old)) {
+        (Some(true), _) | (None, Some(true)) => {
+            Some("its partition table is of psboot 0.2.0-pre.2 or older, whose `ps5-install plain` changes it")
+        }
+        (Some(false), _) => Some("its partition table is not read yet: restart first"),
+        (None, Some(false)) => Some(
+            "its partition table is gone but for the copy at its end, which no start reads; only \
+             `sudo ps5-install init` makes a new one, erasing the SSD",
+        ),
+        (None, None) => None,
+    }
 }
