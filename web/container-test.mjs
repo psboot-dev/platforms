@@ -114,13 +114,14 @@ const noConfig = Buffer.from(JSON.stringify({ schemaVersion: 2, mediaType: "appl
 const missing = add("application/vnd.oci.image.layer.v1.tar+gzip", gzipSync(Buffer.alloc(1024)));
 blobs.delete(missing.digest);
 let askedMissing = 0;
+let askedLimited = 0;
 // And an OCI artifact, whose layer is a file.
 const file = add("application/octet-stream", Buffer.from("a file"));
 let askedFile = 0;
 // What busyos was asked for already.
 const asked = new Set();
 const server = createServer((req, res) => {
-  const m = /^\/docker\.io\/v2\/library\/(testos|amd64os|badmanifest|badlayer|shellos|initos|noconfig|gone|busyos|lateros|lostconfig|artifact)\/(manifests|blobs)\/(.+)$/.exec(req.url);
+  const m = /^\/docker\.io\/v2\/library\/(testos|amd64os|badmanifest|badlayer|shellos|initos|noconfig|gone|busyos|lateros|limitos|lostconfig|artifact)\/(manifests|blobs)\/(.+)$/.exec(req.url);
   // The proxy's answer for a registry it does not reach.
   if (!m) return res.writeHead(404).end("not a registry path\n");
   if (m[3] === missing.digest) askedMissing++;
@@ -129,9 +130,11 @@ const server = createServer((req, res) => {
   if (m[1] === "busyos" && !asked.has(m[3])) return asked.add(m[3]), res.writeHead(429, { "retry-after": "1" }).end();
   // lateros: tomorrow.
   if (m[1] === "lateros") return res.writeHead(429, { "retry-after": "86400" }).end("limit");
+  // limitos: its layer, tomorrow.
+  if (m[1] === "limitos" && m[3] === plain.digest) return askedLimited++, res.writeHead(429, { "retry-after": "86400" }).end();
   if (m[1] === "lostconfig" && m[3] === config.digest) return res.writeHead(502).end();
   const body = m[3] === "latest"
-    ? { amd64os: amd64, badlayer: one, shellos: kernelless(plain), initos: withInit, noconfig: noConfig, gone: kernelless(missing), busyos: kernelless(plain), artifact: kernelless(file) }[m[1]] ?? index
+    ? { amd64os: amd64, badlayer: one, shellos: kernelless(plain), initos: withInit, noconfig: noConfig, gone: kernelless(missing), busyos: kernelless(plain), limitos: kernelless(plain), artifact: kernelless(file) }[m[1]] ?? index
     : blobs.get(m[3]);
   // badmanifest's arm64 manifest and badlayer's layer are of the right size, and not what their digests name.
   if (body && [`badmanifest ${arm64.digest}`, `badlayer ${layers[0].digest}`].includes(`${m[1]} ${m[3]}`))
@@ -242,6 +245,7 @@ const initDisk = await kernellessDisk("initos", "psb-init");
 const badLayer = await pull({ kernel, stage, disk, ref: "badlayer", proxy, label: "psb-test", attach: show }).catch((e) => e.message);
 const noConfigPull = await pull({ kernel, stage, disk, ref: "noconfig", proxy, label: "psb-test" }).catch((e) => e.message);
 const gone = await pull({ kernel, stage, disk, ref: "gone", proxy, label: "psb-test", attach: show }).catch((e) => e.message);
+const limited = await pull({ kernel, stage, disk, ref: "limitos", proxy, label: "psb-test", attach: show }).catch((e) => e.message);
 const waits = [];
 await createImageFromKwsparse(join(w, "busy.img"), bundledBoot(kernel).datadisk);
 const busy = await pull({ kernel, stage, disk: await openDisk(join(w, "busy.img")), ref: "busyos", proxy, label: "psb-busy", attach: show,
@@ -257,6 +261,7 @@ check(badLayer === `badlayer was not unpacked: ${layers[0].digest}: the registry
   "a layer that is not what its digest names is not unpacked, and the pull fails");
 check(noConfigPull === "noconfig: not an image manifest", "a manifest with no config is not an image's");
 check(gone === "gone was not unpacked: the registry answered 404" && askedMissing === 1, "a layer the registry does not have is asked for once");
+check(limited === "limitos was not unpacked: the registry answered 429" && askedLimited === 1, "a layer the registry wants asked for tomorrow is asked for once");
 check(/^sha256:/.test(busy) && waits.length === 3, "a manifest, a config and a layer answered with 429 are asked for again after the wait it names");
 check(later === "lateros: the registry answered 429: limit", "a wait longer than the page's is not begun");
 check(artifact === "artifact is not a container image (application/octet-stream)" && !askedFile, "an artifact is refused by its layer's type, and not downloaded");
