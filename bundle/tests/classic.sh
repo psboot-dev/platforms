@@ -1,13 +1,15 @@
 #!/bin/bash
 # A distribution's own disk image, installed from packages, booted by psboot on a kernel bundle of another's kernel.
 # Usage: bundle/tests/classic.sh <distribution> <psboot.efi (psboot.sh)> <modules, <version>/vmlinuz and its modules> <out>
-# Needs /dev/kvm, sudo (loop devices), qemu-img, OVMF=<OVMF_CODE.fd>, BUNDLE_MAKE=<bundle-make>, and psboot's
-# PSBOOT_BUILD=<psboot-build>, PSBOOTCTL=<psbootctl> and STUB=<psboot-stub>.
+# Needs /dev/kvm, sudo (loop devices, podman), qemu-img, OVMF=<OVMF_CODE.fd>, BUNDLE_MAKE=<bundle-make>,
+# INSTALLER=<psboot-install with test-hooks>, and psboot's PSBOOT_BUILD=<psboot-build>, PSBOOTCTL=<psbootctl> and
+# STUB=<psboot-stub>.
 set -euo pipefail
 NAME=$1 PSBOOT=$(realpath "$2") MODULES=$(realpath "$3") OUT=$(realpath -m "$4")
 W="$(mktemp -d -p "${TMPDIR:-/var/tmp}")"
-loop=
-trap '[ -z "$loop" ] || { sudo umount -R "$W/m" 2>/dev/null || :; sudo losetup -d "$loop"; }; sudo rm -rf "$W"' EXIT
+loop='' registry=''
+trap '[ -z "$loop" ] || { sudo umount -R "$W/m" 2>/dev/null || :; sudo losetup -d "$loop"; }
+    [ -z "$registry" ] || sudo podman stop -t 0 "$registry" >/dev/null; sudo rm -rf "$W"' EXIT
 mkdir -p "$OUT" "$W/m"
 
 newest() { # <directory's URL> <pattern>: its last file by that name
@@ -117,21 +119,16 @@ CHECKS
 printf '#!/bin/sh\nmkdir -p /usr/lib/modules/psboot-test && echo "$*" > /var/lib/psboot/test-update\n' > "$W/update"
 PSBOOT_BUNDLE_NATIVE=CONFIG_PSBOOT_TEST_NATIVE PSBOOT_BUNDLE_RUN="$W/run" PSBOOT_BUNDLE_UPDATER="$W/update" "$BUNDLE_MAKE" "$MODULES" "$W/bundle"
 
-# A platform's psboot.efi, whose installer is this in place of psboot-install, which has its bundle from a registry.
+# A platform's psboot.efi with psboot-install, which has the bundle from a registry.
+registry="$(sudo podman run -d -q --rm -p 127.0.0.1::5000 docker.io/library/registry:3)"
+at="$(sudo podman port "$registry" 5000)"
+curl -sSf --retry 10 --retry-all-errors --retry-delay 1 "http://$at/v2/" >/dev/null
+sudo podman artifact add "$at/test/bundle:latest" "$W/bundle"/* >/dev/null
+sudo podman artifact push -q --tls-verify=false "$at/test/bundle:latest"
+sudo podman artifact rm "$at/test/bundle:latest" >/dev/null
 mkdir -p "$W/platform/usr/lib/psboot" "$W/platform/etc/psboot"
-cat > "$W/platform/usr/lib/psboot/psboot-install" <<INSTALLER
-#!/bin/sh
-set -eu
-grep -q '^kernel=' "\$2"
-[ "\$1 \$3" = "--config kernel" ]
-m="\$4/usr/lib/modules"
-[ -d "\$m" ] || m="\$4/lib/modules"
-mkdir -p "\$4/var/lib/psboot/kernel" "\$m/$(cat "$W/bundle/release")"
-cp "$W/bundle"/* "\$4/var/lib/psboot/kernel/"
-echo sha256:kernel > "\$4/var/lib/psboot/kernel/digests"
-INSTALLER
-chmod +x "$W/platform/usr/lib/psboot/psboot-install"
-printf 'kernel=registry.invalid/test\n' > "$W/platform/etc/psboot/install.conf"
+install -m 0755 "$INSTALLER" "$W/platform/usr/lib/psboot/psboot-install"
+printf 'kernel=registry.invalid/test/bundle:latest\n' > "$W/platform/etc/psboot/install.conf"
 (cd "$W/platform" && find . -mindepth 1 | cpio -o -H newc --quiet | zstd -q > "$W/platform.img")
 "$PSBOOT_BUILD" uki "$STUB" "$W/platform.efi" ".initrd:@$W/platform.img"
 
@@ -151,7 +148,7 @@ cat "$W/m/etc/fstab"
 subvol="$(awk '$2 == "/var" && $4 ~ /subvol=/ { sub(/.*subvol=/, "", $4); sub(/,.*/, "", $4); print $4 }' "$W/m/etc/fstab")"
 [ -z "$subvol" ] || sudo mount -o "subvol=$subvol" "$p" "$W/m/var"
 [ "$NAME" != alpine ] || sudo resize2fs "$p"
-setup() { sudo PSBOOT_EFI="$W/platform.efi" "$PSBOOTCTL" setup "$W/m"; }
+setup() { sudo PSBOOT_EFI="$W/platform.efi" PSBOOT_REGISTRY="http://$at" "$PSBOOTCTL" setup "$W/m"; }
 if [ "$NAME" = debian ]; then
     # Its cloud image leaves out busybox, which Debian's installer puts in.
     ! setup || { echo "$NAME: set up without busybox in its initramfs"; exit 1; }

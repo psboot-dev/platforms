@@ -5,7 +5,7 @@ name: bundle
 
 on:
   pull_request:
-    paths: [psboot.rev, "bundle/**", "asahi/crates/psboot-asahi/**", .github/workflows/bundle.yml]
+    paths: [psboot.rev, "bundle/**", "install/psboot-install/**", "asahi/crates/psboot-asahi/**", .github/workflows/bundle.yml]
   workflow_dispatch:
 
 concurrency:
@@ -25,17 +25,19 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: bundle-make, and a psboot with the bundle's plugin in psboot's UKI at psboot.rev
+      - name: bundle-make, psboot-install for a registry of the test's, and a psboot with the bundle's plugin in psboot's UKI at psboot.rev
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq cpio zstd binutils podman >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq cpio zstd binutils musl-tools podman >/dev/null
           sh .github/rust.sh
           rustup target add x86_64-unknown-linux-musl
           RUSTFLAGS="-C relocation-model=static" cargo build -q --release --locked --target x86_64-unknown-linux-musl \
             -p psboot-asahi -p bundle-make
+          CC_x86_64_unknown_linux_musl=musl-gcc RUSTFLAGS="-C relocation-model=static" cargo build -q --release --locked \
+            --target x86_64-unknown-linux-musl -p psboot-install --features test-hooks
           mkdir out
-          cp target/x86_64-unknown-linux-musl/release/{psboot,bundle-make} out/
+          cp target/x86_64-unknown-linux-musl/release/{psboot,bundle-make,psboot-install} out/
           echo "$GITHUB_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           p="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot@$(cut -d' ' -f2 psboot.rev)"
           podman artifact pull -q "$p"
@@ -77,7 +79,7 @@ jobs:
         run: |
           (cd psboot && sh .github/apt.sh install qemu-system-x86 qemu-utils ovmf kmod zstd cpio btrfs-progs xfsprogs)
           [ -w /dev/kvm ] || sudo chmod 666 /dev/kvm
-          chmod +x out/psboot out/bundle-make out/psboot-build-x86_64 out/psbootctl-x86_64
+          chmod +x out/psboot out/bundle-make out/psboot-install out/psboot-build-x86_64 out/psbootctl-x86_64
           image="quay.io/fedora/fedora-bootc:$((FEDORA - 1))"
           sudo bash psboot/tests/pull.sh "$image"
           mkdir -p work/kernel
@@ -87,7 +89,7 @@ jobs:
         if: matrix.name != 'bootc' && matrix.name != 'own'
         run: |
           BUNDLE_MAKE=$PWD/out/bundle-make PSBOOT_BUILD=$PWD/out/psboot-build-x86_64 PSBOOTCTL=$PWD/out/psbootctl-x86_64 \
-            STUB=$PWD/out/psboot-stub-x86_64.efi OVMF=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            STUB=$PWD/out/psboot-stub-x86_64.efi INSTALLER=$PWD/out/psboot-install OVMF=/usr/share/OVMF/OVMF_CODE_4M.fd \
             bundle/tests/classic.sh ${{ matrix.name }} out/psboot.efi work/kernel work/log
       - name: A bootc install with the composefs backend and systemd-boot
         if: matrix.name == 'bootc'
