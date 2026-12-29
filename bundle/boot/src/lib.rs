@@ -6,9 +6,7 @@ use psboot::Plugin;
 /// psboot's built-in plugins and the kernel bundle's, which is first: the others' prepare sees the kernel that boots.
 pub fn builtin() -> Vec<&'static dyn Plugin> {
     let kernel: &'static dyn Plugin = &kernel::KERNEL;
-    // psboot's own, until it has none.
-    let others = psboot::builtin().into_iter().filter(|p| p.name() != kernel.name());
-    std::iter::once(kernel).chain(others).collect()
+    std::iter::once(kernel).chain(psboot::builtin()).collect()
 }
 
 #[cfg(test)]
