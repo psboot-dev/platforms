@@ -76,9 +76,13 @@ pub fn out(line: &str) {
 
 fn name() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
-    NAME.get_or_init(|| {
-        me().file_name().map_or_else(|| names().words.command.into(), |n| n.to_string_lossy().into_owned())
-    })
+    NAME.get_or_init(|| name_of(&me()).unwrap_or_else(|| names().words.command.into()))
+}
+
+/// The file name of the program `exe`; none for one that is no file any more, or never was (psbootctl starts it from
+/// memory): `memfd:psboot-install (deleted)`.
+fn name_of(exe: &Path) -> Option<String> {
+    Some(exe.file_name()?.to_string_lossy().into_owned()).filter(|n| !n.ends_with(" (deleted)"))
 }
 
 /// A line of the log, after the program's name.
@@ -279,5 +283,12 @@ mod tests {
     fn part_path() {
         assert_eq!(super::part_path("/dev/nvme0n1", 2), "/dev/nvme0n1p2");
         assert_eq!(super::part_path("/dev/sda", 1), "/dev/sda1");
+    }
+
+    #[test]
+    fn the_programs_name() {
+        let of = |p: &str| super::name_of(p.as_ref());
+        assert_eq!(of("/usr/bin/ps5-install").as_deref(), Some("ps5-install"));
+        assert_eq!(of("/memfd:psboot-install (deleted)"), None);
     }
 }

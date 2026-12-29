@@ -105,6 +105,17 @@ mod tests {
     }
 
     #[test]
+    fn the_docs_table_of_files() {
+        let doc = include_str!("../../../docs/bundle.md");
+        assert!(doc.contains(&format!("## The contract, {VERSION}\n\n`/var/{DIR}/`")));
+        for f in FILES.iter().chain(&OPTIONAL).chain(&[HOOK, DIGESTS, IMAGE, SIGNED, SIGNER, TRIES]) {
+            let name = format!("`{f}`");
+            let row = |l: &str| l.starts_with('|') && l.split('|').nth(1).is_some_and(|c| c.contains(&name));
+            assert!(doc.lines().any(row), "{f}");
+        }
+    }
+
+    #[test]
     fn formats() {
         assert!(readable(None) && readable(Some("1\n")));
         assert!(!readable(Some("2\n")) && !readable(Some("")));
