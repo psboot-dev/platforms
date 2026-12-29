@@ -102,6 +102,13 @@ fn changed(before: &[u8], after: &[u8], sector: u64) -> Vec<u64> {
     (0..before.len() / s).filter(|&i| before[i * s..][..s] != after[i * s..][..s]).map(|i| i as u64).collect()
 }
 
+/// Names the 4096-byte blocks that differ: both images printed are more than a CI log keeps.
+#[track_caller]
+fn same(now: &[u8], before: &[u8]) {
+    assert_eq!(now.len(), before.len());
+    assert_eq!(changed(before, now, 4096), [0; 0], "blocks changed");
+}
+
 /// The sectors that differ outside those a change may write: both headers, both entry arrays (128 entries) and the
 /// first MiB of each partition in `new`.
 fn outside(before: &[u8], after: &[u8], sector: u64, new: &[&Entry]) -> Vec<u64> {
@@ -199,7 +206,7 @@ fn added_and_removed_with_4096_byte_sectors() {
     let (was, _) = removal(&f, 4096, 3, None).unwrap();
     delete(&f, 4096, &was, 3).unwrap();
     verified(&img, 4096);
-    assert_eq!(fs::read(&img).unwrap(), before);
+    same(&fs::read(&img).unwrap(), &before);
     let _ = fs::remove_file(&img);
 }
 
@@ -316,7 +323,7 @@ fn a_full_macs_disk_is_left_as_it_is() {
         e.starts_with("an Apple Silicon disk with no free MiB between its first partition (1) and its last (4)"),
         "{e}"
     );
-    assert_eq!(fs::read(&img).unwrap(), before);
+    same(&fs::read(&img).unwrap(), &before);
     let _ = fs::remove_file(&img);
 }
 
@@ -372,7 +379,7 @@ fn refused_tables() {
     // More than there is.
     let e = plan(&f, 512, Some(45 * MIB), "x").unwrap_err();
     assert_eq!(e, "45 MiB asked for, 43 MiB free");
-    assert_eq!(fs::read(&img).unwrap(), good);
+    same(&fs::read(&img).unwrap(), &good);
     let _ = fs::remove_file(&img);
 
     // On an Apple Silicon disk an unused slot before a used one, and slots out of the disk's order; on a PC's disk
@@ -448,7 +455,7 @@ fn not_added_to_a_table_that_changed() {
     f.write_all_at(b"theirs", 40960 * 512 + 1024).unwrap();
     let before = fs::read(&img).unwrap();
     assert_eq!(add(&f, 512, &was, &e).unwrap_err(), "its partitions changed since they were read");
-    assert_eq!(fs::read(&img).unwrap(), before);
+    same(&fs::read(&img).unwrap(), &before);
     let _ = fs::remove_file(&img);
 }
 /// The platform set, with psboot-install's names, for the messages.
@@ -511,7 +518,7 @@ fn a_failed_install_takes_its_partition_back() {
     let no = t.undo(&r).unwrap_err();
     assert!(no.contains("not the one made for this install; not changing it"), "{no}");
     assert!(no.ends_with(&format!("; remove it with psboot-install remove {disk} 3 --name psboot:fedora")), "{no}");
-    assert_eq!(fs::read(&img).unwrap(), held);
+    same(&fs::read(&img).unwrap(), &held);
     f.write_all_at(&before, 0).unwrap();
 
     // Another partition renamed since: refused.
@@ -521,7 +528,7 @@ fn a_failed_install_takes_its_partition_back() {
     let held = fs::read(&img).unwrap();
     let no = t.undo(&r).unwrap_err();
     assert!(no.contains("its other partitions changed since one was added; not changing it"), "{no}");
-    assert_eq!(fs::read(&img).unwrap(), held);
+    same(&fs::read(&img).unwrap(), &held);
     f.write_all_at(&before, 0).unwrap();
 
     // prepare refused, the table changed since find: nothing to take back.
@@ -529,7 +536,7 @@ fn a_failed_install_takes_its_partition_back() {
     let held = fs::read(&img).unwrap();
     assert!(t.prepare("img", &r).unwrap_err().contains("its partitions changed since they were read"));
     assert_eq!(t.undo(&r), Ok(None));
-    assert_eq!(fs::read(&img).unwrap(), held);
+    same(&fs::read(&img).unwrap(), &held);
     let _ = fs::remove_file(&img);
 }
 
@@ -571,9 +578,18 @@ impl Loop {
     }
 
     fn mount(&mut self, n: u32) {
+        self.mount_as(n, "rw");
+    }
+
+    /// For comparing the disk's bytes while it is mounted: ext4 writes in the background to one mounted writable.
+    fn mount_ro(&mut self, n: u32) {
+        self.mount_as(n, "ro");
+    }
+
+    fn mount_as(&mut self, n: u32, opt: &str) {
         let dir = self.dir(n);
         fs::create_dir_all(&dir).unwrap();
-        let st = Command::new("mount").arg(self.part(n)).arg(&dir).status().unwrap();
+        let st = Command::new("mount").args(["-o", opt]).arg(self.part(n)).arg(&dir).status().unwrap();
         assert!(st.success(), "mount {}", self.part(n));
         self.mounted.push(dir);
     }
@@ -653,12 +669,12 @@ fn the_kernel_keeps_the_table_on_a_loop_device() {
         (super::put(&l.dev, 4096, size, &was, &e), e)
     };
     // The recovery, which would move, mounted: refused.
-    l.mount(5);
+    l.mount_ro(5);
     let before = l.bytes();
     let (r, _) = add_one(&l, "fedora", Some(64 * MIB));
     let e = r.unwrap_err();
     assert!(e.contains(&format!("{} is in use", l.part(5))), "{e}");
-    assert_eq!(l.bytes(), before);
+    same(&l.bytes(), &before);
     l.kernel_has_the_table(4096);
     l.umount();
     // Added: the recovery is partition 6, in the table and in the kernel.
@@ -676,11 +692,11 @@ fn the_kernel_keeps_the_table_on_a_loop_device() {
     // Removing the first while the recovery, which would move down, is mounted, or the first itself: refused.
     tool("mkfs.ext4", &["-q", "-F"], Path::new(&l.part(5)), "");
     for n in [7, 5] {
-        l.mount(n);
+        l.mount_ro(n);
         let before = l.bytes();
         let e = remove(&l.dev, 5, None, None, true).unwrap_err();
         assert!(e.contains(&format!("{} is mounted on ", l.part(n))), "{e}");
-        assert_eq!(l.bytes(), before);
+        same(&l.bytes(), &before);
         l.kernel_has_the_table(4096);
         l.umount();
     }
@@ -755,11 +771,11 @@ fn a_failed_install_takes_its_partition_back_on_a_loop_device() {
     l.kernel_has_the_table(4096);
     tool("mkfs.ext4", &["-q", "-F"], Path::new(&l.part(5)), "");
     // Mounted elsewhere: refused, nothing changed.
-    l.mount(5);
+    l.mount_ro(5);
     let held = l.bytes();
     let no = t.undo(&r).unwrap_err();
     assert!(no.contains(&format!("{} is mounted on ", l.part(5))), "{no}");
-    assert_eq!(l.bytes(), held);
+    same(&l.bytes(), &held);
     l.kernel_has_the_table(4096);
     l.umount();
     // Mounted in the runtime, with a mount on it: both unmounted, then taken back.
@@ -874,7 +890,7 @@ fn composefs_refused_on_a_loop_device() {
     assert!(refused(Some(&other.part(4))).contains("psboot's ESP is on another drive; not changing"));
     let t = find(None, &root("fedora")).unwrap();
     assert_eq!((t.shared_esp(), t.keep()), (None, Vec::<String>::new()));
-    assert_eq!(l.bytes(), before);
+    same(&l.bytes(), &before);
     drop((l, other));
     let _ = fs::remove_file(&img);
     let _ = fs::remove_file(&img2);
@@ -1068,7 +1084,7 @@ fn a_damaged_copy_is_repaired() {
         assert!(e.contains("; not changing it: ") && e.contains(hint), "{e}");
         repair(disk, true).unwrap();
         verified(&img, 512);
-        assert_eq!(fs::read(&img).unwrap(), before);
+        same(&fs::read(&img).unwrap(), &before);
     }
     assert!(repair(disk, true).unwrap_err().ends_with("nothing to repair"));
     plan(&f, 512, None, "fedora").unwrap();
