@@ -10,11 +10,22 @@ use crate::partition::Ordinary;
 use crate::platform::{Bundle, Drive, Names, Platform};
 use crate::program::{Args, Program, as_root, usage_error};
 use crate::target::Target;
-use psboot_images::installer::{COMMAND, CONF, FREE, KERNEL, NATIVE, PART, SIGNER, VARIANTS, Words};
+use psboot_images::installer::{COMMAND, CONF, FREE, PART, Words};
 use psboot_images::settings::{self, get};
 use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::OnceLock;
+
+/// The config's keys: the kernel bundle, an artifact's reference, which an image whose kernel is not one the machine runs
+/// gets in its /var ([`crate::kernel`]).
+const KERNEL: &str = "kernel";
+/// The symbols of the bundle's `native` file: an install then knows an image's kernel as one the machine runs without the
+/// network.
+const NATIVE: &str = "native";
+/// Other bundles for some images: pairs of a condition ([`crate::variant`]) and an artifact, with the same signer.
+const VARIANTS: &str = "variants";
+/// The GitHub workflow that signs the bundle, as its certificate names it: one it did not sign is refused.
+const SIGNER: &str = "signer";
 
 pub struct Generic;
 
