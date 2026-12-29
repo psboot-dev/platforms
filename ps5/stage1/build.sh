@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage: stage1/build.sh <out.img> [<install.img>] [<modules dir>|none]
-# Beside <out.img>: psboot-ps5, psboot-build, psbootctl, ps5-modprobe.conf, uboot-shim, LICENSES (what they hold) and,
+# Beside <out.img>: psboot-ps5, bundle-make, psbootctl, ps5-modprobe.conf, uboot-shim, LICENSES (what they hold) and,
 # with modules whose vmlinuz is beside them, psboot.efi: a UKI of that kernel and stage-1 on psboot-stub. Stage-1 has the installer (ps5-install) for
 # psboot's "Install from bootc"; <install.img>: stage-1 with the installer's modules (ps5-install beside it too), which
 # the payload starts; PSBOOT_INSTALL_RUNTIME=<ref> is the runtime it takes when the settings name none.
@@ -135,6 +135,5 @@ fi
 "$PODMAN" run --rm --platform linux/amd64 "${args[@]}" \
     "$ALPINE" \
     sh /src/ps5/stage1/mkinitramfs.sh "${cmd[@]}"
-# Beside stage-1: U-Boot for the loader, which starts psboot.efi, and psboot-build, for kernel/bundle.sh.
+# Beside stage-1: U-Boot for the loader, which starts psboot.efi.
 install -m 0644 "$SHIM/uboot-shim" "$(dirname "$OUT")/"
-install -m 0755 "$SHIM/psboot-build" "$(dirname "$OUT")/"

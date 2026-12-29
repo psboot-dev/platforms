@@ -107,7 +107,7 @@ The other way: from a bootc system installed with its own installer, `sudo bootc
 it to another image.
 
 An image without an Asahi kernel (fedora-bootc, a Fedora or EL image as it comes) boots on psboot's kernel bundle
-([Another kernel](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md)) in its `/var/lib/psboot/kernel`, with the ESP's
+([Another kernel](../docs/bundle.md)) in its `/var/lib/psboot/kernel`, with the ESP's
 `vendorfw/firmware.cpio` for the Mac's own firmware: Fedora Asahi Remix's kernel-16k (`psboot-asahi-platform`), or for an
 EL 10 image the CentOS Hyperscale SIG's (`psboot-asahi-platform-el10`), which is often some releases behind but built with
 EL's compiler, for the kernel modules a system builds. "Install from bootc" puts it there for such an image; its updates
@@ -150,7 +150,7 @@ repository's commit after it (`<psboot's version>+<time>g<hash>`). It runs on ar
 psboot's build needs (see its `qemu-arm` job), musl-gcc (`musl-tools`) for psboot-install, Rust with
 `aarch64-unknown-none-softfloat` for m1n1, ImageMagick and zip; `KEPT=<dir>` keeps the kernel, hostap and U-Boot builds
 between runs. The `asahi` workflow builds it on main and publishes it as the site's `asahi/`, and `update-m1n1/`'s files with
-psboot as on the ESP (`psboot.efi`, its plugins) as `psboot-asahi` on ghcr.io. `./bundle.sh <psboot-build>
+psboot as on the ESP (`psboot.efi`, its plugins) as `psboot-asahi` on ghcr.io. `./bundle.sh <bundle-make>
 <psboot-install> <psbootctl> <esp> <out>` makes the kernel bundle from the copr's kernel-16k RPMs that `kernel-16k.rev` names by their
 sha256 (podman, a Fedora container), with `fairydust/`'s module built for that kernel and `platform/run/`'s files in the
 system's `/run`, and that ESP's psboot, plugins and `boot.bin`; `PIN=kernel-16k-el10` the one for EL 10, in a CentOS Stream container. The workflow pushes them as
@@ -161,7 +161,7 @@ psboot on the ESP. The `bump` workflow proposes the newest of each `*.rev` in it
 it is merged, as its text says. The `asahi` workflow checks each `*.rev` against what it pins.
 
 The bundles come in psboot's channels too
-([Another kernel](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md)): `pre` has each commit of main,
+([Another kernel](../docs/bundle.md)): `pre` has each commit of main,
 tagged or not, as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. The `asahi` workflow run by hand
 on main with a commit puts that one's bundles, as they were built, into `beta` or `latest`, signed as that. The site has
 no channels: its `install.sh`, `latest.zip` and `update-m1n1/` are main's newest, whatever `latest` has.

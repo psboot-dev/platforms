@@ -4,7 +4,7 @@ name: asahi-stock
 
 on:
   pull_request:
-    paths: [psboot.rev, asahi/bundle.sh, asahi/variants, "asahi/kernel-16k*.rev", asahi/rpm-sysext.rev, "asahi/fairydust/**", "asahi/platform/**", "asahi/tests/stock-boot*", .github/workflows/asahi-stock.yml]
+    paths: [psboot.rev, "bundle/make/**", asahi/bundle.sh, asahi/variants, "asahi/kernel-16k*.rev", asahi/rpm-sysext.rev, "asahi/fairydust/**", "asahi/platform/**", "asahi/tests/stock-boot*", .github/workflows/asahi-stock.yml]
   workflow_dispatch:
 
 concurrency:
@@ -41,6 +41,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 dosfstools mtools cpio zstd podman >/dev/null
+          cd .. && sh .github/rust.sh
+          PATH="$HOME/.cargo/bin:$PATH" cargo build -q --release --locked -p bundle-make
       - name: psboot at psboot.rev and the kernel bundle
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -65,7 +67,7 @@ jobs:
           cp psboot/psboot-aarch64.efi esp/EFI/BOOT/BOOTAA64.EFI
           cp psboot/LICENSES esp/psboot/
           cp boot.bin esp/m1n1/
-          sudo PIN=${{ matrix.pin }} ./bundle.sh psboot/psboot-build-aarch64 psboot/psboot-install-aarch64 \
+          sudo PIN=${{ matrix.pin }} ./bundle.sh ../target/release/bundle-make psboot/psboot-install-aarch64 \
             psboot/psbootctl-aarch64 esp bundle
       - run: |
           sudo tests/stock-boot.sh psboot bundle "${{ matrix.image }}" former.bin boot.log "${{ matrix.backend }}"

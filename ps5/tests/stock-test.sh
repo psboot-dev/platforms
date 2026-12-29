@@ -3,7 +3,7 @@
 # image> (the PS5's own needs a PS5) from a bundle that kernel/bundle.sh makes of it and of <boot>, stage1/build.sh's
 # output, as psboot boots it: the install's initramfs, then the bundle's archive. Its warm reboot, its blessing and its
 # udev rules must work there, with SELinux enforcing, no unit failed and nothing written into the image.
-# Usage: sudo PSBOOT_BUILD=<psboot-build> tests/stock-test.sh <image> <kernel image> <boot>
+# Usage: sudo tests/stock-test.sh <image> <kernel image> <boot>
 set -euo pipefail
 
 IMAGE="$1"

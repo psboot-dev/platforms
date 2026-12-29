@@ -75,7 +75,7 @@ or when that ESP's psboot is older than the one running.
 psboot's directory (`psboot/config`, the boot logs, the remote keys) is the first FAT with the boot files, a USB
 drive's before the M.2 SSD's, for both.
 
-Beside `initrd.img`: `psboot-ps5`, `psboot-build`, `psbootctl`, `ps5-modprobe.conf`, `uboot-shim`, `LICENSES` and,
+Beside `initrd.img`: `psboot-ps5`, `bundle-make`, `psbootctl`, `ps5-modprobe.conf`, `uboot-shim`, `LICENSES` and,
 with modules, `psboot.efi`. With the installer too:
 `stage1/build.sh out/initrd.img out/install.img <modules>`, and `ps5-install` beside them.
 psboot-build, psboot-stub, `psbootctl`, the https plugin's program, the live /init, the files plugin and `LICENSES`
@@ -121,7 +121,7 @@ The reboot parameter does the same: `sudo systemctl reboot entry=ID` (`menu=N`, 
 ## The platform kernel
 
 An image without a PS5 kernel (fedora-bootc, Bazzite… as they come) boots on the platform kernel: psboot's kernel
-bundle ([Another kernel](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md)) in the root's
+bundle ([Another kernel](../docs/bundle.md)) in the root's
 `/var/lib/psboot/kernel`, for an image whose kernel does not set `CONFIG_X86_PS5`. Nothing is written into the image;
 the bundle does not roll back with it, but an update keeps the one that ran before ("Previous kernel" among the
 entry's versions in psboot's menu). `psboot.kernel=bundle` boots it for every entry, `entry` never.
@@ -175,7 +175,7 @@ what Bazzite's kernel adds, such as the HDMI VRR changes; both have the AMD colo
 HDR with. A bundle is updated from the reference it came from, so a system stays on the kernel it chose.
 
 The bundles come in psboot's channels too
-([Another kernel](https://github.com/psboot-dev/psboot/blob/main/docs/kernel-bundle.md)): `pre` has each commit of main,
+([Another kernel](../docs/bundle.md)): `pre` has each commit of main,
 tagged or not, as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. `ps5.yml` run by hand on main
 with a commit puts that one's bundles and boot files, as they were built, into `beta` or `latest`, signed as that.
 

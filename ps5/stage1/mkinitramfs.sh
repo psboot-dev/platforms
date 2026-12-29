@@ -61,6 +61,9 @@ build psboot-ps5
 PSBOOT_PS5="$(dirname "$1")/psboot-ps5"
 install -m 0755 "$T/psboot-ps5" "$PSBOOT_PS5"
 build_test psboot-ps5
+# For kernel/bundle.sh.
+build bundle-make
+install -m 0755 "$T/bundle-make" "$(dirname "$1")/"
 # psboot's, for the rev Cargo.lock pins (build.sh's): it packs the initramfs.
 PSBOOT_BUILD=/shim/psboot-build
 
