@@ -1,7 +1,7 @@
 //! `SHA256SUMS`: the files of a kernel bundle, as sha256sum writes them.
 use crate::Res;
 
-pub use psboot_formats::kernel_bundle::SUMS;
+pub use bundle_format::SUMS;
 /// The most files it may list.
 const FILES_MAX: usize = 256;
 /// What a FAT name cannot have, besides `/`, `\` and control characters.

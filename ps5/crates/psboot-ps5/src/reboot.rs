@@ -2,13 +2,13 @@
 use crate::count::COUNTER;
 use crate::firmware::{BUNDLE_FIRMWARE, HANDED_ON, IW620, bt_sync, in_front};
 use crate::{fat, opt};
+use bundle_format as bundle;
 use ps5_platform::root::{CONNECTION, PSBOOT_EFI};
 use ps5_platform::{CMDLINE_TXT, DEFAULT_CMDLINE, boot_files};
 use psboot::cpio::{Entry, FILE, with_dirs};
 use psboot::{cmdline, kexec, log};
 use psboot_bootc_layout::next;
 use psboot_bootc_layout::reboot::{self as warm, PARAM};
-use psboot_formats::kernel_bundle;
 use std::ffi::CStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -47,7 +47,7 @@ fn shipped(root: &Path) -> Option<(PathBuf, PathBuf)> {
 fn next_boot() -> (Option<(PathBuf, PathBuf)>, Option<next::Next>) {
     let n = next::find(Path::new("/run/psboot-ps5-next/next"));
     let files = next_files(n.as_ref().map(|n| n.root.as_path()), Path::new("/"));
-    (files.or_else(|| pair(Path::new("/var").join(kernel_bundle::DIR).join(kernel_bundle::EFI[0]))), n)
+    (files.or_else(|| pair(Path::new("/var").join(bundle::DIR).join(bundle::EFI[0]))), n)
 }
 
 /// The psboot that deployment `next` ships, else the one of the running root `running`.

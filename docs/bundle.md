@@ -149,7 +149,7 @@ newer one comes.
 
 ## The contract, 1
 
-`/var/lib/psboot/kernel/` in an installed root (`psboot_formats::kernel_bundle`): the kernel psboot boots in place of
+`/var/lib/psboot/kernel/` in an installed root (`bundle/format`): the kernel psboot boots in place of
 the entry's when the entry's kernel sets none of `native`'s symbols.
 
 | File | Written by | Read by | Holds |

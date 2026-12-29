@@ -14,6 +14,7 @@ display-debug = []
 test-hooks = []
 
 [dependencies]
+bundle-format.workspace = true
 bundle-boot.workspace = true
 # Not handoff: that is for psboot in a browser.
 psboot = { workspace = true, features = ["bootc", "bt", "commands", "install", "live", "luks", "lvm", "net", "plugins", "remote", "svg", "uefi", "wifi"] }

@@ -148,6 +148,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 name = "bundle-boot"
 version = "0.1.1"
 dependencies = [
+ "bundle-format",
  "libc",
  "psboot",
  "psboot-blk",
@@ -157,9 +158,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bundle-format"
+version = "0.1.1"
+dependencies = [
+ "psboot-core",
+ "psboot-rt",
+]
+
+[[package]]
 name = "bundle-make"
 version = "0.1.1"
 dependencies = [
+ "bundle-format",
  "psboot-build",
  "psboot-core",
  "psboot-formats",
@@ -1563,6 +1573,7 @@ dependencies = [
 name = "psboot-install"
 version = "0.1.1"
 dependencies = [
+ "bundle-format",
  "install-pins",
  "libc",
  "psboot-blk",
@@ -1623,6 +1634,7 @@ name = "psboot-ps5"
 version = "0.1.1"
 dependencies = [
  "bundle-boot",
+ "bundle-format",
  "libc",
  "ps5-platform",
  "psboot",
