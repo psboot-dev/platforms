@@ -25,7 +25,6 @@ psboot-mklive = { git = "https://github.com/psboot-dev/psboot" }
 psboot-net = { git = "https://github.com/psboot-dev/psboot" }
 psboot-registry = { git = "https://github.com/psboot-dev/psboot" }
 psboot-rt = { git = "https://github.com/psboot-dev/psboot" }
-psboot-selinux = { git = "https://github.com/psboot-dev/psboot" }
 psboot-squashfs = { git = "https://github.com/psboot-dev/psboot" }
 psboot-test = { git = "https://github.com/psboot-dev/psboot" }
 bundle-boot = { path = "bundle/boot" }
