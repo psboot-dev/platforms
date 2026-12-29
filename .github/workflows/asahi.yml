@@ -124,11 +124,9 @@ jobs:
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Tools
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq build-essential bison flex bc libelf-dev libssl-dev libgnutls28-dev uuid-dev \
+          sh ../.github/apt.sh install build-essential bison flex bc libelf-dev libssl-dev libgnutls28-dev uuid-dev \
             libnl-3-dev libnl-genl-3-dev libzstd-dev zlib1g-dev pkg-config busybox-static kmod cpio zstd zip unzip imagemagick ccache podman \
-            musl-tools \
-            >/dev/null
+            musl-tools
           (cd psboot && sh .github/rust.sh)
           # For m1n1, which build.sh builds outside this checkout: the default Rust, not rust-toolchain.toml's.
           (cd / && PATH="$HOME/.cargo/bin:$PATH" rustup target add aarch64-unknown-none-softfloat)
@@ -307,8 +305,7 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: The bundles, then psboot-asahi
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq podman skopeo musl-tools >/dev/null
+          sh ../.github/apt.sh install podman skopeo musl-tools
           (cd .. && sh .github/rust.sh && PATH="$HOME/.cargo/bin:$PATH" sh install/build.sh aarch64)
           commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" --jq .sha)"
           i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
