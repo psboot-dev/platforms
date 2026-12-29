@@ -593,6 +593,8 @@ impl Loop {
 
     /// The kernel's partitions of it are its table's, each with its node: no reboot, no BLKRRPART.
     fn kernel_has_the_table(&self, sector: u64) {
+        // udev reads the table again once a writer's lock goes: not while this looks.
+        let _lock = blkpg::lock(&self.dev).unwrap();
         let (_, table) = gpt::both(&File::open(&self.dev).unwrap(), sector).unwrap();
         let name = self.dev.trim_start_matches("/dev/");
         let sys = Path::new("/sys/block").join(name);
