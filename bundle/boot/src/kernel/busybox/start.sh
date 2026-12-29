@@ -2,6 +2,8 @@
 # By the system's bash, its init script "$1": the bundle's files are in the /run that made when it starts systemd.
 run="${0%/psboot-kernel/*}"
 exec() {
+	# Redirections alone, which end with this function.
+	[ $# -gt 0 ] || return 0
 	for f in "$run"/*; do
 		[ "$f" = "$run/psboot-kernel" ] || cp -a "$f" /run/
 	done
