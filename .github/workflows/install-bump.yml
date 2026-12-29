@@ -3,7 +3,8 @@ name: install-bump
 # What the installers name of images made elsewhere, by digest (install/pins): the runtime and the partitioning tool as
 # install.yml last built them on main. A change becomes the install-bump pull request, which install and tests then
 # check. Every image psboot's menu names (psboot's crates/lib/psboot-images/src/known) is installed on composefs beside
-# psboot, where bootc refuses some that it installs on ostree (install/tests/known.sh).
+# psboot, where bootc refuses some that it installs on ostree (install/tests/known.sh). By hand on a branch, or by
+# bump.yml when psboot's list changed: that alone, with the branch's own pins.
 
 on:
   schedule:
@@ -16,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: install-bump-${{ github.event.pull_request.number || 'main' }}
+  group: install-bump-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -38,9 +39,9 @@ jobs:
           repository: ${{ github.repository_owner }}/psboot
           ref: ${{ steps.psboot.outputs.rev }}
           path: psboot
-      # A pull request's own pins are the ones to try: main's builds may speak another contract than its installer.
+      # A branch's own pins are the ones to try: main's builds may speak another contract than its installer.
       - name: The newest builds
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main'
         run: |
           command -v skopeo >/dev/null || sh .github/apt.sh install skopeo
           for p in runtime:install-runtime partitioner:partitioner; do
@@ -84,7 +85,7 @@ jobs:
 
   pr:
     needs: [bump, install]
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -101,4 +102,4 @@ jobs:
           path: install/pins/src
       - run: |
           bash .github/bump-pr.sh pr --hand-commits fail install-bump "The installers' runtime and partitioning tool" \
-            "The newest builds of install/runtime and install/partitioner on main." install/pins/src -- install.yml tests.yml ps5.yml ps5-payload.yml asahi.yml web.yml
+            "The newest builds of install/runtime and install/partitioner on main. Checks here that wait for approval need none: the runs that count are started on this branch." install/pins/src -- install.yml tests.yml ps5.yml ps5-payload.yml asahi.yml web.yml
