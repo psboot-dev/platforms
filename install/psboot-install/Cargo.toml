@@ -25,7 +25,6 @@ psboot-mklive.workspace = true
 psboot-net.workspace = true
 psboot-registry.workspace = true
 psboot-rt.workspace = true
-psboot-selinux.workspace = true
 psboot-squashfs.workspace = true
 serde_json.workspace = true
 # A kernel bundle's signature: Sigstore's own, its roots built in (none fetched), with aws-lc-rs as rustls has.
