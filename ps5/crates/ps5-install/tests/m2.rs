@@ -1,16 +1,13 @@
-//! ps5-install on files: init's GPT against the PS5 kernel's checks, a
+//! ps5-install on files: init's GPT against the kernel's checks, a
 //! blank drive refused; install through a stand-in runtime from the
 //! stand-in registry, with and without a FAT; a blank USB drive picked by its
 //! size, partitioned and installed. Mounts, so: sudo,
 //! `cargo test -- --include-ignored`.
 
-mod ssd;
-
 use ps5_install::m2;
 use ps5_platform::DEFAULT_CMDLINE;
-use ps5_platform::gpt::{self, Entry, PS5_HEADER_LBA, PS5_MBR_LBA, PS5_TAIL, Place, crc32, le};
+use ps5_platform::gpt::{self, Entry, PS5_START, PS5_TAIL, crc32, le};
 use psboot_test::standin::*;
-use ssd::Ssd;
 use std::fs::{self, File};
 use std::os::unix::fs::FileExt;
 use std::path::Path;
@@ -25,18 +22,18 @@ fn run(w: &Work, env: &[(&str, &str)], args: &[&str]) -> bool {
     output(BIN, w, env, args).0
 }
 
-/// block/partitions/efi.c's checks with the PS5 patch, for nvme; partition 1's first and last LBA.
+/// block/partitions/efi.c's checks, on the SSD without PS5 OS's areas; partition 1's first and last LBA.
 fn check_gpt(img: &Path) -> (u64, u64) {
     let f = fs::File::open(img).unwrap();
     let lba = |n: u64, count: u64| {
         let mut v = vec![0; 512 * count as usize];
-        f.read_exact_at(&mut v, n * 512).unwrap();
+        f.read_exact_at(&mut v, (PS5_START + n) * 512).unwrap();
         v
     };
-    let last = f.metadata().unwrap().len() / 512 - 1 - PS5_TAIL;
-    let mbr = lba(PS5_MBR_LBA, 1);
+    let last = f.metadata().unwrap().len() / 512 - 1 - PS5_TAIL - PS5_START;
+    let mbr = lba(0, 1);
     assert_eq!(&mbr[510..512], b"\x55\xaa");
-    assert_eq!((mbr[446 + 4], le(&mbr, 446 + 8, 4)), (0xEE, PS5_HEADER_LBA));
+    assert_eq!((mbr[446 + 4], le(&mbr, 446 + 8, 4)), (0xEE, 1));
     let header = |n: u64| {
         let h = lba(n, 1);
         assert_eq!((&h[..8], le(&h, 12, 4)), (&b"EFI PART"[..], 92));
@@ -51,10 +48,10 @@ fn check_gpt(img: &Path) -> (u64, u64) {
         assert_eq!(crc32(&entries) as u64, ecrc, "entries crc");
         (alt, first, lastu, entries)
     };
-    let (alt, first, lastu, entries) = header(65537);
+    let (alt, first, lastu, entries) = header(1);
     assert_eq!(alt, last);
     let (alt2, _, _, entries2) = header(last);
-    assert!(alt2 == 65537 && entries2 == entries);
+    assert!(alt2 == 1 && entries2 == entries);
     let (s, e) = (le(&entries, 32, 8), le(&entries, 40, 8));
     let name: Vec<u16> =
         entries[56..128].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&c| c != 0).collect();
@@ -73,8 +70,6 @@ fn check_gpt(img: &Path) -> (u64, u64) {
     );
     assert!(s2 == e + 1 && e2 - s2 + 1 == 2048 * 1024 && (e2 + 1) % 2048 == 0 && e2 <= lastu && lastu - e2 < 2048);
     assert!(entries[256..].iter().all(|&b| b == 0));
-    // What stage-1's PS5 plugin reads.
-    assert_eq!(gpt::read_at(&f, PS5_HEADER_LBA, 512).map(|t| t.len()), Some(2));
     (s, e)
 }
 
@@ -103,13 +98,9 @@ fn m2() {
     ssd.read_exact_at(&mut b, (8 << 30) - tail.len() as u64).unwrap();
     assert!(b == tail);
     eprintln!("partition 1: {:?}", check_gpt(&p("ssd.img")));
-    // Stage-1 reads it at LBA 65537: a root partition named ps5root-m2.
-    let t = ps5_platform::gpt::table(&p("ssd.img"), 512);
-    assert_eq!(
-        (t.len(), t[0].n, t[0].kind.as_str(), t[0].name.as_str()),
-        (2, 1, ps5_platform::gpt::ROOT_X86_64, "ps5root-m2")
-    );
-    assert_eq!((t[1].n, t[1].kind.as_str(), t[1].name.as_str()), (2, ps5_platform::gpt::ESP, "ps5esp-m2"));
+    let t = gpt::table(Path::new(&shown(&w, "ssd.img").0), 512);
+    assert_eq!((t.len(), t[0].n, t[0].kind.as_str(), t[0].name.as_str()), (2, 1, gpt::ROOT_X86_64, "ps5root-m2"));
+    assert_eq!((t[1].n, t[1].kind.as_str(), t[1].name.as_str()), (2, gpt::ESP, "ps5esp-m2"));
 
     eprintln!("=== install: ext4 on ostree too through the runtime's method ===");
     // The image: a tree with its psboot, for the FAT partition, which the stand-in method copies into the root.
@@ -336,20 +327,27 @@ fn m2_erased_by_auto() {
 
     eprintln!("=== Linux on it now: not erased again ===");
     let (ok, out) = output(BIN, &w, &env, &["auto", "LABEL=ps5root-m2"]);
-    assert!(!ok && out.contains("has a Linux partition") && !out.contains("ERASED"), "{out}");
+    assert!(!ok && out.contains("not read yet: restart first") && !out.contains("ERASED"), "{out}");
 }
 
 fn write_ssd_table(img: &Path, table: &[Entry]) {
     let f = File::options().read(true).write(true).open(img).unwrap();
-    m2::write_table(&f, Place::whole(SSD / 512), table, &m2::guid().unwrap()).unwrap();
+    m2::write_table(&f, 0, SSD / 512, table, &m2::guid().unwrap()).unwrap();
+}
+
+/// The SSD in `file` as the kernel shows it with a GPT between PS5 OS's areas.
+fn shown(w: &Work, file: &str) -> Loop {
+    let (start, size) = (PS5_START * 512, SSD - (PS5_START + PS5_TAIL) * 512);
+    let args = ["-P", "-o", &start.to_string(), "--sizelimit", &size.to_string(), "--show", "-f", file];
+    Loop(cmd(&w.0, "losetup", &args).trim().to_string())
 }
 
 /// The size of the SSD's image.
 const SSD: u64 = 8 << 30;
 
 /// `partition --erase`: asked first; a table with only the ESP, and a FAT on that; refused on another drive and with
-/// Linux on the
-/// SSD. The kernel has no partitions of an image file, so the command fails once that is done.
+/// Linux on the SSD. On an SSD with an empty table: the kernel shows an image file no other way after it is written.
+/// It has no partitions of a file either, so the command fails once that is done.
 #[test]
 #[ignore = "needs root"]
 fn partition_erases() {
@@ -358,9 +356,7 @@ fn partition_erases() {
     let (path, esp) = (ssd.to_string_lossy().into_owned(), format!("{}2", ssd.display()));
     sized(&ssd, SSD);
     sized(Path::new(&esp), 64 << 20);
-    let (head, tail) = (random(32 * MIB), random(PS5_TAIL as usize * 512));
-    write_at(&ssd, 0, &head);
-    write_at(&ssd, SSD - tail.len() as u64, &tail);
+    write_ssd_table(&ssd, &[]);
     let env = [("PSBOOT_INSTALL_DISK", path.as_str())];
     let erase = |drive: &str| output(BIN, &w, &env, &["partition", drive, "--erase", "-y", "--", "true"]);
 
@@ -381,15 +377,10 @@ fn partition_erases() {
     erase(&path);
     let table = gpt::table(&ssd, 512);
     let got: Vec<_> = table.iter().map(|e| (e.n, e.name.as_str(), e.first_lba, e.last_lba)).collect();
-    assert_eq!(got, [(2, "ps5esp-m2", 14_645_248, 16_742_399)]);
+    assert_eq!(got, [(2, "ps5esp-m2", 14_678_016, 16_775_167)]);
     assert_eq!(blkid(&w, "TYPE", &esp), "vfat");
-    let f = File::open(&ssd).unwrap();
-    let (mut h, mut t) = (vec![0; head.len()], vec![0; tail.len()]);
-    f.read_exact_at(&mut h, 0).unwrap();
-    f.read_exact_at(&mut t, SSD - tail.len() as u64).unwrap();
-    assert!(h == head && t == tail, "PS5 OS's sectors kept");
 
-    let table = m2::parts(Place::whole(SSD / 512), true).unwrap();
+    let table = m2::parts(SSD / 512, true).unwrap();
     write_ssd_table(&ssd, &table);
     let (ok, out) = erase(&path);
     assert!(!ok && out.contains("has a Linux partition now; not erasing it"), "{out}");
@@ -419,13 +410,10 @@ fn a_chosen_partition() {
         last_lba: first_lba + (1 << 20) - 1,
         attrs: 0,
     };
-    let mut table = m2::parts(Place::whole(SSD / 512), false).unwrap();
+    let mut table = m2::parts(SSD / 512, false).unwrap();
     table.extend([root(3, 1 << 20, "first"), root(4, 4 << 20, "second")]);
     write_ssd_table(&p("ssd.img"), &table);
-    let (ssd, other) = (Ssd::new(&w, "ssd.img"), Loop::new(&w, "other.img"));
-    let ssd = &ssd.0;
-    let lbas: Vec<_> = table.iter().map(|e| (e.n, e.first_lba, e.last_lba)).collect();
-    psboot_install::kernel_parts(&ssd.0, 512, &lbas).unwrap();
+    let (ssd, other) = (Loop::partitioned(&w, "ssd.img"), Loop::new(&w, "other.img"));
     // ext4 in place of the FAT, which not every kernel that runs this mounts.
     let (esp, kept, part) = (ssd.part(2), ssd.part(3), ssd.part(4));
     cmd(&w.0, "mke2fs", &["-q", "-t", "ext4", &esp]);
@@ -451,7 +439,7 @@ fn a_chosen_partition() {
     assert!(!ok && out.contains("is not the M.2 SSD; not changing it"), "{out}");
     assert_eq!(gpt::table(Path::new(&ssd.0), 512), table);
 
-    let (ok, out) = auto(ssd);
+    let (ok, out) = auto(&ssd);
     assert!(ok, "{out}");
     assert_eq!((blkid(&w, "LABEL", &part), blkid(&w, "LABEL", &kept)), ("games".into(), "kept".into()));
     let mut want = table.clone();

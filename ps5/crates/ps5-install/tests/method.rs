@@ -2,13 +2,10 @@
 //! method's devices, the command it is run again with, and the PS5's steps the method runs. The contract and the
 //! environment are psboot-install's tests'. Chroots, so: sudo, `cargo test -- --include-ignored`.
 
-mod ssd;
-
 use ps5_install::m2;
-use ps5_platform::gpt::{Entry, Place};
+use ps5_platform::gpt::Entry;
 use psboot_test::standin::*;
-use ssd::Ssd;
-use std::fs::{self, File};
+use std::fs::File;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -30,30 +27,41 @@ fn method() {
     // ps5-install's libraries for the platform's copy.
     let reg = Registry::start(psboot_test::standin::runtime(&w, "rt", script, &[], &[BIN], None), None);
 
-    sized(&w.p("ssd.img"), 8 << 30);
-    write_at(&w.p("ssd.img"), 0, b"PS5 OS");
-    let ssd = &Ssd::new(&w, "ssd.img").0;
+    let ssd = ssd(&w, &m2::parts(SECTORS, true).unwrap());
     let runtime = format!("ghcr.io/test/runtime@{}", reg.with(|s| sha256(&s.manifest())));
     let env = [
         ("PSBOOT_REGISTRY", reg.url.as_str()),
         ("PSBOOT_INSTALL_RUNTIME", runtime.as_str()),
         ("PSBOOT_INSTALL_DISK", ssd.0.as_str()),
     ];
-    assert!(output(BIN, &w, &env[2..], &["init", "--yes"]).0);
 
     let (ok, out) = output(BIN, &w, &env, &["method", "convert", "--target", "m2", "-y"]);
     assert!(!ok && out.contains("failed (exit status: 3)"), "the method's exit status is ps5-install's failure");
     let want = format!("args: convert --root {} --esp {} --label ps5root-m2 --format-esp -y", ssd.part(1), ssd.part(2));
     assert!(out.lines().any(|l| l == want), "{want}");
     assert!(out.contains("\ncommand: sudo ps5-install method convert --target m2\n"));
-    assert!(out.contains("\nenv: [SYSTEMD_RELAX_ESP_CHECKS=1]\n"), "{out}");
+    assert!(out.contains("\nenv: []\n"), "{out}");
     assert!(out.contains("\ndevices: done\n") && out.contains("\nfrobnicate: refused\n"));
     assert!(out.contains("platform: unknown step: frobnicate"));
     assert!(!Path::new("/run/psboot-install-runtime").exists());
 }
 
-/// On a table a person changed with `partition`: a smaller root stays that size in the kernel too, and another
-/// partition is not for the method.
+const SECTORS: u64 = (8 << 30) / 512;
+
+fn write_table(dev: &str, table: &[Entry]) {
+    let f = File::options().read(true).write(true).open(dev).unwrap();
+    m2::write_table(&f, 0, SECTORS, table, &m2::guid().unwrap()).unwrap();
+}
+
+/// The M.2 SSD with `table`, as the kernel shows it.
+fn ssd(w: &Work, table: &[Entry]) -> Loop {
+    let img = w.p("ssd.img");
+    sized(&img, SECTORS * 512);
+    write_table(&img.to_string_lossy(), table);
+    Loop::partitioned(w, "ssd.img")
+}
+
+/// On a table a person changed with `partition`: a smaller root is the method's, another partition is not.
 #[test]
 #[ignore = "needs root"]
 fn method_on_a_divided_ssd() {
@@ -61,15 +69,10 @@ fn method_on_a_divided_ssd() {
     let w = Work::new("ps5-install-method-divided");
     let script = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 5; exit 0; }\necho \"args: $*\"\nexit 3\n";
     let reg = Registry::start(psboot_test::standin::runtime(&w, "rt", script, &[], &[BIN], None), None);
-    sized(&w.p("ssd.img"), 8 << 30);
-    let ssd = &Ssd::new(&w, "ssd.img").0;
-    let place = Place::whole((8 << 30) / 512);
-    let f = File::options().read(true).write(true).open(&ssd.0).unwrap();
-    let disk_guid = m2::guid().unwrap();
-    let mut table = m2::parts(place, true).unwrap();
+    let mut table = m2::parts(SECTORS, true).unwrap();
     let end = table[0].last_lba;
     table[0].last_lba -= 2 << 20;
-    m2::write_table(&f, place, &table, &disk_guid).unwrap();
+    let ssd = ssd(&w, &table);
     let runtime = format!("ghcr.io/test/runtime@{}", reg.with(|s| sha256(&s.manifest())));
     let env = [
         ("PSBOOT_REGISTRY", reg.url.as_str()),
@@ -81,11 +84,6 @@ fn method_on_a_divided_ssd() {
     let out = convert();
     let want = format!("args: convert --root {} --esp {} --label ps5root-m2 --format-esp -y", ssd.part(1), ssd.part(2));
     assert!(out.lines().any(|l| l == want), "{want}");
-    for e in &table {
-        let size = fs::read_to_string(format!("/sys/class/block/{}/size", &ssd.part(e.n)[5..])).unwrap();
-        assert_eq!(size.trim().parse(), Ok(e.last_lba - e.first_lba + 1), "partition {}", e.n);
-    }
-
     let third = Entry {
         n: 3,
         name: "psboot:other".into(),
@@ -94,7 +92,7 @@ fn method_on_a_divided_ssd() {
         ..table[0].clone()
     };
     table.push(Entry { uuid: m2::guid().unwrap(), ..third });
-    m2::write_table(&f, place, &table, &disk_guid).unwrap();
+    write_table(&ssd.0, &table);
     let out = convert();
     assert!(out.contains("partitions are not as ps5-install init makes them") && !out.contains("args: "), "{out}");
 }

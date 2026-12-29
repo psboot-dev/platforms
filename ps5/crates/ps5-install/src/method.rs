@@ -2,14 +2,13 @@
 //! method gets as devices; the PS5's steps it asks for while it runs are [`step`]'s.
 use crate::m2::{self, disk_path, layout, open_disk, part};
 use crate::{keep_cmdline, own_kernel, shipped_boot_files, usb};
-use ps5_platform::gpt::{self, Entry, Place};
+use ps5_platform::gpt::{self, Entry};
 use ps5_platform::probe::probe;
 use ps5_platform::root::{M2_ESP, M2_ROOT, USB_ROOT};
 use ps5_platform::{boot_files, write_boot_files};
 use psboot_install::Drive;
 use psboot_install::image_psboot;
-use psboot_install::write_udev_db as write_db;
-use psboot_install::{Res, dev_name, log, with_mounted};
+use psboot_install::{Res, log, with_mounted};
 use std::fs;
 use std::path::Path;
 
@@ -57,19 +56,18 @@ pub fn drive(target: &str) -> Res<Drive> {
 /// onto the ESP, with the root's label in its cmdline.txt.
 fn m2_drive() -> Res<Drive> {
     let disk = disk_path()?;
-    let (d, place) = open_disk(false)?;
-    // Checked as the kernel checks it, before anything is changed.
-    let table = gpt::read_layout(&d.f, place.header(), 512);
+    let d = open_disk()?;
+    // Checked before anything is changed.
+    let (_, table) = gpt::both(&d.f, 512).map_err(|e| format!("{disk}: {e}"))?;
+    let sectors = d.size / 512;
     drop(d);
-    let (_, table) = table.ok_or_else(|| format!("{disk} has no PS5 M.2 GPT that passes its checks"))?;
     let root =
         table.iter().find(|e| e.n == 1 && e.name == M2_ROOT).ok_or_else(|| format!("{disk} has no {M2_ROOT}"))?;
     m2::esp()?;
-    let parts = init_parts(&table, root, place)
-        .ok_or_else(|| format!("{disk}'s partitions are not as ps5-install init makes them"))?;
+    if !as_init_makes(&table, root, sectors) {
+        return Err(format!("{disk}'s partitions are not as ps5-install init makes them"));
+    }
     let args = ["--root", &part(1)?, "--esp", &part(2)?, "--label", M2_ROOT, "--format-esp"].map(String::from).to_vec();
-    // The PS5 kernel re-reads the table when its writer closes the SSD, others (a test's loop disk) cannot read it.
-    psboot_install::kernel_parts(&disk, 512, &parts).map_err(|e| format!("{e}; restart and run the command again"))?;
     let then = |tree: &Path| {
         let (esp, root) = (part(2)?, part(1)?);
         let label = probe(Path::new(&root)).map(|f| f.label).filter(|l| !l.is_empty());
@@ -78,24 +76,17 @@ fn m2_drive() -> Res<Drive> {
     Ok(Drive { args, parts: vec![disk], then: Some(Box::new(then)) })
 }
 
-/// (n, first LBA, last LBA) of `root`, partition 1, and of the ESP, as `table` has them. A person may have made the root
-/// smaller. None when there is another partition.
-fn init_parts(table: &[Entry], root: &Entry, place: Place) -> Option<[(u32, u64, u64); 2]> {
-    let esp = table.iter().find(|e| e.n == 2 && e.kind == gpt::ESP && e.name == M2_ESP)?;
-    let as_made = root.first_lba == layout(place).0 && table.len() == 2;
-    as_made.then(|| [root, esp].map(|e| (e.n, e.first_lba, e.last_lba)))
+/// Whether `table` is `root`, partition 1, and the ESP, where init puts them. A person may have made the root smaller.
+fn as_init_makes(table: &[Entry], root: &Entry, sectors: u64) -> bool {
+    let esp = table.iter().any(|e| e.n == 2 && e.kind == gpt::ESP && e.name == M2_ESP);
+    esp && table.len() == 2 && root.first_lba == layout(sectors).0
 }
 
-/// The step the method asks for, run as the runtime's METHOD_PLATFORM (psboot_install::METHOD_PLATFORM) inside it:
-/// `devices DEV`, udev's database for DEV's disk, which lsblk and bootc read and udev cannot write for the M.2 SSD's GPT.
+/// The step the method asks for, run as the runtime's METHOD_PLATFORM (psboot_install::METHOD_PLATFORM) inside it.
+/// `devices DEV`: nothing to do, as lsblk and bootc read any drive of the PS5's themselves.
 pub fn step(step: &[String]) -> Res {
     match step.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["devices", dev] => match dev_name(dev) {
-            Some(name) => {
-                write_db(Path::new("/"), &name, gpt::ps5_table).map(drop).map_err(|e| format!("udev database: {e}"))
-            }
-            None => Ok(()),
-        },
+        ["devices", _] => Ok(()),
         _ => Err(format!("unknown step: {}", step.join(" "))),
     }
 }
@@ -111,19 +102,18 @@ mod tests {
 
     #[test]
     fn the_partitions_as_the_table_has_them() {
-        let place = Place::whole((8 << 30) / 512);
-        let (start, end, esp_end) = layout(place);
-        let table = m2::parts(place, true).unwrap();
+        let sectors = (8 << 30) / 512;
+        let (_, end, esp_end) = layout(sectors);
+        let table = m2::parts(sectors, true).unwrap();
         let root = |last_lba| Entry { last_lba, ..table[0].clone() };
-        let parts = |t: &[Entry]| init_parts(t, &t[0], place);
-        let esp = (2, end + 1, esp_end);
-        assert_eq!(parts(&table), Some([(1, start, end), esp]));
+        let ok = |t: &[Entry]| as_init_makes(t, &t[0], sectors);
+        assert!(ok(&table));
         let smaller = [root(end - 2048), table[1].clone()];
-        assert_eq!(parts(&smaller), Some([(1, start, end - 2048), esp]));
+        assert!(ok(&smaller));
         let third = Entry { n: 3, first_lba: end - 2047, last_lba: end, ..root(end) };
-        assert_eq!(parts(&[&smaller[..], std::slice::from_ref(&third)].concat()), None);
+        assert!(!ok(&[&smaller[..], std::slice::from_ref(&third)].concat()));
         // No ESP, and another partition 2.
-        assert_eq!(parts(&[root(end)]), None);
-        assert_eq!(parts(&[root(end), Entry { n: 2, first_lba: end + 1, last_lba: esp_end, ..third }]), None);
+        assert!(!ok(&[root(end)]));
+        assert!(!ok(&[root(end), Entry { n: 2, first_lba: end + 1, last_lba: esp_end, ..third }]));
     }
 }

@@ -1,12 +1,13 @@
 //! The M.2 SSD divided by a person (psboot_install::partition), and the system on the partitions they chose
-//! (psboot_install::Chosen): its GPT is where the kernel reads it, and its ESP is the one init makes.
+//! (psboot_install::Chosen): its ESP is the one init makes.
 use crate::m2::{self, disk_path, esp_files};
-use ps5_platform::gpt::{self, Entry, Layout, Place};
+use ps5_platform::gpt::{self, Entry, Layout};
 use ps5_platform::root::M2_ROOT;
 use psboot_blk::free::MARK;
 use psboot_blk::root::part_path;
 use psboot_install::{Chosen, Divided, Res, Root, Target, load_modules, log, named_drive, partition};
 use std::fs::File;
+use std::io::{Seek, SeekFrom};
 use std::path::Path;
 
 struct M2Drive;
@@ -14,23 +15,11 @@ struct M2Drive;
 static M2_DRIVE: M2Drive = M2Drive;
 
 impl Divided for M2Drive {
+    /// Not one shown whole, where PS5 OS's areas would be free space.
     fn read(&self, f: &File, sector: u64) -> Res<(Layout, Vec<Entry>)> {
-        let place = Place::of(f);
-        if !place.is_plain() && gpt::table_at(f, 1, sector).is_some() {
-            return Err("its partition table is not the PS5's".into());
-        }
-        gpt::read_layout(f, place.header(), sector).ok_or_else(|| "it has no PS5 GPT that passes its checks".into())
-    }
-
-    fn write(&self, f: &File, sector: u64, was: &[Entry], now: &[Entry]) -> Res {
-        let (l, held) = self.read(f, sector)?;
-        if held != was {
-            return Err("its partitions are not the ones read before; not changing it".into());
-        }
-        gpt::write(f, &l, now).map_err(|e| e.to_string())?;
-        match self.read(f, sector)?.1 == now {
-            true => Ok(()),
-            false => Err("its partition table is not the one written".into()),
+        match gpt::plain(f) {
+            true => gpt::both(f, sector),
+            false => Err(m2::no_table(f, seek_end(f)? / 512).into()),
         }
     }
 
@@ -52,6 +41,10 @@ impl Divided for M2Drive {
             }
         }
     }
+}
+
+fn seek_end(mut f: &File) -> Res<u64> {
+    f.seek(SeekFrom::End(0)).map_err(|e| e.to_string())
 }
 
 fn open(disk: &str) -> Res<File> {
@@ -92,10 +85,10 @@ mod tests {
         let f = File::options().read(true).write(true).create(true).truncate(true).open(&img).unwrap();
         f.set_len(8 << 30).unwrap();
         assert!(M2_DRIVE.read(&f, 512).is_err());
-        let place = Place::whole((8 << 30) / 512);
-        let (start, end, _) = layout(place);
-        let was = m2::parts(place, false).unwrap();
-        write_table(&f, place, &was, &m2::guid().unwrap()).unwrap();
+        let sectors = (8 << 30) / 512;
+        let (start, end, _) = layout(sectors);
+        let was = m2::parts(sectors, false).unwrap();
+        write_table(&f, 0, sectors, &was, &m2::guid().unwrap()).unwrap();
         assert_eq!(M2_DRIVE.esp("/dev/nvme0n1", &was, Some("/dev/sda1")).as_deref(), Some("/dev/nvme0n1p2"));
         let root = Entry {
             n: 1,

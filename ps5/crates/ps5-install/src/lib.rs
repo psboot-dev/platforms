@@ -3,7 +3,6 @@
 mod hand;
 pub mod m2;
 pub mod method;
-pub mod plain;
 pub mod platform;
 pub mod usb;
 
