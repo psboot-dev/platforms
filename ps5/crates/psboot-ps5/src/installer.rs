@@ -180,25 +180,25 @@ fn targets(drives: &[Drive]) -> Vec<Target> {
 }
 
 /// The M.2 SSD `d` for a person to divide: the Linux partitions of its table, whose ESP has the boot files; one
-/// that has none yet is erased first. None with another table on it.
+/// that has none yet is erased first. None where the installer would not erase it ([`gpt::m2_root`]).
 fn by_hand(d: &Drive, dev: &Path) -> Option<ByHand> {
     let f = fs::File::open(dev).ok().filter(|_| ps5_platform::root::is_m2(&d.name))?;
-    let at = |lba| gpt::table_at(&f, lba, 512).is_some();
-    // Shown whole, it has a table that is not read, or another system's over PS5 OS's areas.
-    if !gpt::plain(&f) && (at(1) || gpt::unread(&f, d.size / 512).is_some()) {
-        return None;
-    }
+    divided(d, &f, gpt::plain(&f))
+}
+
+/// [`by_hand`] for the SSD open as `f`, shown `plain` or whole.
+fn divided(d: &Drive, f: &fs::File, plain: bool) -> Option<ByHand> {
     let (drive, size) = (settings::DRIVE, settings::DRIVE_SIZE);
     let settings = format!("{}={PART}\n{drive}={}\n{size}={}\n", settings::TARGET, d.name, d.size);
     let hand = ByHand { settings, label: M2_ROOT, ..ByHand::default() };
-    let Some((l, all)) = gpt::read_layout(&f, 1, 512) else {
+    let Some((l, all)) = gpt::read_layout(f, 1, 512).filter(|_| plain) else {
         let erases = "What PS5 OS keeps on it (games, apps) is lost. Then you divide it, and one partition of 1 GB is \
                       made for the boot files.";
-        // One that fails its checks may have Linux on it.
-        return (!at(1)).then(|| ByHand { erases: Some(erases.into()), ..hand });
+        let free = gpt::m2_root(f, d.size / 512, plain, psboot_install::signature_at) == Ok(false);
+        return free.then(|| ByHand { erases: Some(erases.into()), ..hand });
     };
     let open = psboot_blk::view::changeable(512, (l.first_usable, l.last_usable), &all)?;
-    let parts = psboot_blk::drives::partitions(&f, 512, open)?;
+    let parts = psboot_blk::drives::partitions(f, 512, open)?;
     let esp = gpt::m2_esp(&all).map(|n| psboot_blk::root::part_path(&format!("/dev/{}", d.name), n));
     Some(ByHand { parts, esp, ..hand })
 }
@@ -280,6 +280,7 @@ fn spawn(mut c: Command) -> Result<Child, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::FileExt;
 
     fn drive(name: &str, size: u64, usb: bool) -> Drive {
         Drive { name: name.into(), size, usb, ..Default::default() }
@@ -346,6 +347,54 @@ mod tests {
         let hand = by_hand(&ssd, &img).unwrap();
         assert_eq!(hand.parts.iter().map(|p| (p.n, p.name.as_str())).collect::<Vec<_>>(), [(1, "ps5root-m2")]);
         assert_eq!(hand.settings, "target=part\ndrive=nvme0n1\ndrive_size=8589934592\n");
+        let _ = fs::remove_file(&img);
+    }
+
+    /// An SSD shown whole is offered to be erased only where `partition --erase` does it.
+    #[test]
+    fn an_ssd_shown_whole_is_offered_as_the_installer_erases_it() {
+        let img = std::env::temp_dir().join(format!("psboot-ps5-offered-{}.img", std::process::id()));
+        let f = fs::File::options().read(true).write(true).create(true).truncate(true).open(&img).unwrap();
+        let (size, ssd) = (8u64 << 30, drive("nvme0n1", 8 << 30, false));
+        let empty = || {
+            f.set_len(0).unwrap();
+            f.set_len(size).unwrap();
+        };
+        let offered = || divided(&ssd, &f, false).is_some_and(|h| h.erases.is_some() && h.parts.is_empty());
+        let table = |name: &str| {
+            empty();
+            let root = gpt::Entry {
+                n: 1,
+                kind: gpt::ROOT_X86_64.into(),
+                uuid: GUID.into(),
+                name: name.into(),
+                first_lba: 2048,
+                last_lba: 1 << 20,
+                attrs: 0,
+            };
+            gpt::write(&f, &gpt::Layout::new(512, 0, size / 512 - 1, 128, GUID), &[root]).unwrap();
+        };
+        let zero = |at: u64, n: usize| f.write_all_at(&vec![0; n], at).unwrap();
+        empty();
+        assert!(offered(), "an empty SSD");
+        for at in [0, gpt::PS5_START * 512] {
+            empty();
+            f.write_all_at(b"LUKS\xba\xbe", at).unwrap();
+            assert!(!offered(), "LUKS at byte {at}");
+        }
+        // Between PS5 OS's areas, as init writes it: its header says LBA 1.
+        table(M2_ROOT);
+        let mut start = vec![0; 34 * 512];
+        f.read_exact_at(&mut start, 0).unwrap();
+        empty();
+        f.write_all_at(&start, gpt::PS5_START * 512).unwrap();
+        assert!(!offered(), "init's own table");
+        table("other");
+        assert!(!offered(), "another system's GPT");
+        zero(512, 512);
+        assert!(!offered(), "its backup behind a protective MBR");
+        zero(0, 1 << 20);
+        assert!(offered(), "its backup alone");
         let _ = fs::remove_file(&img);
     }
 

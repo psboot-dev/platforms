@@ -137,14 +137,15 @@ holds no file over 4 GiB: larger images go on exFAT or ext4.
 
 The kernel shows the M.2 SSD without the PS5 OS's areas at its two ends (`kernel/patches/ps5-m2-plain.patch`), a disk
 like any other, once it has a GPT between them: `ps5-install init`, or an install that erases the SSD, writes one. An
-SSD without it is shown whole, and an installer would erase the PS5 OS's areas: run `sudo ps5-install init` first. The
+SSD without it is shown whole, and an installer would erase the PS5 OS's areas: run `sudo ps5-install init` first
+(in psboot's shell, `ps5-install init`). The
 bundle makes such an SSD read-only in a live image, from a file or written to a drive, which it knows by the kernel's
 arguments: `rd.live.image`, `root=live:`, `inst.stage2=` (Fedora, EL), `boot=casper`, `iso-scan/filename=`, `---`
 (Ubuntu), `boot=live`, `findiso=` (Debian), `archisobasedir=`, `img_loop=` (Arch). **An image with none of them, or
 started with them edited out, can erase those areas.** An installer has to make a GPT too: on an SSD wiped later, or
 given whole to LUKS, LVM or a file system, the next start shows the PS5 OS's areas again and finds nothing of what was
-put there. A kernel without that patch finds no partitions on the SSD, and `init` refuses to
-run on it.
+put there; psboot's installer does not erase LUKS, LVM or a file system it finds there. A kernel without that patch
+finds no partitions on the SSD, and `init` refuses to run on it.
 
 The bundle has the rest of what the PS5 needs: warm reboots and boot counting (`psboot-ps5`,
 `ps5-install` and psbootctl, in `/run/psboot-kernel/bin`, with their units), psboot for the FAT or ESP, the original

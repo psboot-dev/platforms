@@ -3,11 +3,12 @@ use crate::config::config;
 use crate::root::{self, Root};
 use crate::runtime::{Esp, Runtime, with_runtime};
 use crate::{Dev, Res};
-use psboot_blk::probe::probe;
+use psboot_blk::probe::{PROBE, fs_in, probe};
 use psboot_images::settings::{self, Filesystem};
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{self, Read};
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::FileExt;
 use std::path::Path;
 
 pub trait Target {
@@ -264,6 +265,17 @@ const OTHER_SIGNATURES: [(usize, &[u8], &str); 19] = [
 fn other_signature(part: &str) -> Option<&'static str> {
     let mut b = vec![];
     File::open(part).ok()?.take(64 << 10).read_to_end(&mut b).ok()?;
+    other_in(&b)
+}
+
+/// What a file system, a container or a volume manager has at byte `at` of `f`, by blkid's name; None without one.
+pub fn signature_at(f: &File, at: u64) -> io::Result<Option<&'static str>> {
+    let mut b = vec![0; PROBE];
+    f.read_exact_at(&mut b, at)?;
+    Ok(fs_in(&b).map(|fs| fs.kind).or_else(|| other_in(&b)))
+}
+
+fn other_in(b: &[u8]) -> Option<&'static str> {
     OTHER_SIGNATURES.iter().find(|(at, magic, _)| b.get(*at..).is_some_and(|b| b.starts_with(magic))).map(|s| s.2)
 }
 
@@ -281,6 +293,9 @@ mod tests {
             fs::write(&p, &b).unwrap();
             assert_eq!(fs_on(part), (name, String::new()));
             assert!(!unfinished(name, ""), "{name}");
+            let f = File::open(&p).unwrap();
+            assert_eq!(signature_at(&f, 0).unwrap(), Some(name));
+            assert_eq!(signature_at(&f, 512 << 10).unwrap(), None);
         }
         fs::write(&p, vec![0; 1 << 20]).unwrap();
         assert_eq!(fs_on(part), ("?", String::new()));
