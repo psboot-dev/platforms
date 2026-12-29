@@ -133,20 +133,17 @@ A distribution's own installer image boots on it too: psboot's "Boot from file" 
 any drive, on the bundle in `psboot/kernel/` on the FAT, and so does the system that puts on a USB drive until it has a
 bundle in its own `/var`, which it fetches minutes after its first start. Every install puts that one there; an earlier
 one gets it by `sudo ps5-install kernel --to /boot/efi/psboot` (`/boot/psboot` on composefs). It takes 45 MB. A FAT
-holds no file over 4 GiB: larger images go on exFAT or ext4. An installer finds none of the M.2 SSD's partitions, which
-are not where it looks, and would erase it for an empty one: the bundle makes the whole SSD read-only in a live image,
-from a file or written to a drive, which it knows by the kernel's arguments: `rd.live.image`, `root=live:`,
-`inst.stage2=` (Fedora, EL), `boot=casper`, `iso-scan/filename=`, `---` (Ubuntu), `boot=live`, `findiso=` (Debian),
-`archisobasedir=`, `img_loop=` (Arch). **An image with none of them, or started with them edited out, can erase the
-SSD**, and so can an installer started from an installed system: run `ps5-install plain` first.
+holds no file over 4 GiB: larger images go on exFAT or ext4.
 
-`sudo ps5-install plain` makes the M.2 SSD a disk like any other, for those installers too: from the next start on the
-kernel shows it without PS5 OS's areas (`kernel/patches/ps5-m2-plain.patch`), its partition table where every program
-looks. Only the numbers in the table change, not what is on the SSD, and `--undo` puts them back. `ps5-install init`
-and an install that erases the SSD do it by themselves. A kernel without that patch finds no partitions on it then:
-psboot on every drive that starts the PS5, and each system on the SSD, has to have it before. It goes by that table:
-on an SSD wiped later, or given whole to LUKS, LVM or a file system without a GPT, the next start shows PS5 OS's areas
-again and finds nothing of what was put there. An installer has to make a GPT.
+The kernel shows the M.2 SSD without the PS5 OS's areas at its two ends (`kernel/patches/ps5-m2-plain.patch`), a disk
+like any other, once it has a GPT between them: `ps5-install init`, or an install that erases the SSD, writes one. An
+SSD without it is shown whole, and an installer would erase the PS5 OS's areas: run `sudo ps5-install init` first. The
+bundle makes such an SSD read-only in a live image, from a file or written to a drive, which it knows by the kernel's
+arguments: `rd.live.image`, `root=live:`, `inst.stage2=` (Fedora, EL), `boot=casper`, `iso-scan/filename=`, `---`
+(Ubuntu), `boot=live`, `findiso=` (Debian), `archisobasedir=`, `img_loop=` (Arch). **An image with none of them, or
+started with them edited out, can erase those areas.** An installer has to make a GPT too: on an SSD wiped later, or
+given whole to LUKS, LVM or a file system, the next start shows the PS5 OS's areas again and finds nothing of what was
+put there. A kernel without that patch finds no partitions on the SSD.
 
 The bundle has the rest of what the PS5 needs: warm reboots and boot counting (`psboot-ps5`,
 `ps5-install` and psbootctl, in `/run/psboot-kernel/bin`, with their units), psboot for the FAT or ESP, the original
@@ -254,10 +251,7 @@ The method contract, version 5, is stated in [`docs/installer.md`](../docs/insta
   M.2 SSD with `--format-esp` (the ESP holds nothing to keep). A method that leaves `/run/psboot-install/tree` tells
   `ps5-install` to put the image's psboot from that tree on the drive's FAT or ESP: back on the USB drive's FAT, which
   bootctl wrote, or on the M.2 SSD's ESP, with the root's label in its `cmdline.txt`.
-- `$METHOD_PLATFORM env` prints the environment that the method sets for its tools: `SYSTEMD_RELAX_ESP_CHECKS=1`, as
-  bootctl's check of the ESP's partition type cannot read the M.2 SSD's partition table.
-- `$METHOD_PLATFORM devices DEV` writes udev's database for DEV's disk, which udev cannot read on the M.2 SSD:
-  the method runs it before anything reads the database (`bootc install`, lsblk).
+- `$METHOD_PLATFORM env` prints nothing, and `$METHOD_PLATFORM devices DEV` does nothing: the PS5's drives need neither.
 - Exit status 0 is done, 64 a usage error, anything else failed, with the reason in the output.
 
 ## Offline installs

@@ -223,20 +223,6 @@ impl Plugin for Ps5 {
         fat::home()
     }
 
-    /// The M.2 SSD's GPT, where the PS5 kernel reads it.
-    fn gpt_at(&self, disk: &Path) -> Option<u64> {
-        use ps5_platform::gpt::{read_at, table_at};
-        let at = is_m2(&disk.file_name()?.to_string_lossy()).then_some(ps5_platform::gpt::PS5_HEADER_LBA)?;
-        static SAID: std::sync::Once = std::sync::Once::new();
-        if let Ok(f) = std::fs::File::open(disk)
-            && read_at(&f, at, 512).is_none()
-            && table_at(&f, at, 512).is_some()
-        {
-            SAID.call_once(|| log!("{}: the GPT at LBA {at} fails its checks and is not read", disk.display()));
-        }
-        Some(at)
-    }
-
     /// USB drives before the M.2 SSD, each by name.
     fn disk_rank(&self, name: &str) -> Option<u8> {
         Some(is_m2(name) as u8)
@@ -294,7 +280,6 @@ impl Plugin for Ps5 {
 #[cfg(test)]
 mod tests {
     use psboot::Plugin;
-    use std::path::Path;
 
     #[test]
     fn test_hooks_only_with_the_feature() {
@@ -308,10 +293,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_m2_ssd_has_the_ps5_gpt_and_comes_last() {
-        let at = |disk: &str| super::PS5.gpt_at(Path::new(disk));
-        assert_eq!(at("/dev/nvme0n1"), Some(ps5_platform::gpt::PS5_HEADER_LBA));
-        assert_eq!(at("/dev/sda"), None);
+    fn the_m2_ssd_comes_last() {
         let mut disks = ["nvme0n1", "sdb", "mmcblk0", "sda"];
         disks.sort_by_key(|d| (super::PS5.disk_rank(d), *d));
         assert_eq!(disks, ["mmcblk0", "sda", "sdb", "nvme0n1"]);

@@ -1,10 +1,9 @@
 //! ps5-install: the M.2 SSD's partitions and an install onto them, and stage-1's installer (`auto`).
+use ps5_install::m2;
 use ps5_install::platform::PS5;
-use ps5_install::{m2, plain};
-use ps5_platform::gpt::ps5_table;
 use ps5_platform::root::M2_ROOT;
 use psboot_install::{
-    Args, Config, Program, Res, Root, Target, as_root, find_runtime, get_partitioner, log, main_with, names, udev_props,
+    Args, Config, Program, Res, Root, Target, as_root, find_runtime, get_partitioner, log, main_with, names,
 };
 use psboot_registry::size;
 use std::process::Command;
@@ -14,8 +13,6 @@ Installs a Linux image (bootc) on the PS5's M.2 SSD. Run it on a PS5 started fro
 
 Usage:
   ps5-install init               partition the SSD, erasing it
-  ps5-install plain [--undo]     make the SSD a disk like any other to the kernel, for other systems' own installers;
-                                 what is on it stays
   ps5-install partitioner        download the partitioning tool into RAM
   ps5-install partition DRIVE [--erase] [-- PROGRAM ARGS...]
                                  run it, or PROGRAM, on the SSD's free space and Linux partitions (PSBOOT_DISKS:
@@ -73,7 +70,6 @@ impl Program for Ps5Install {
             ("--backend", true),
             ("--disk", true),
             ("--erase", false),
-            ("--undo", false),
         ]
     }
 
@@ -97,17 +93,12 @@ impl Program for Ps5Install {
 
     fn run(&self, a: &Args, words: &[&str]) -> Option<Res> {
         let r = match words {
-            ["udev", name] => {
-                for (k, v) in udev_props(name, ps5_table) {
-                    println!("{k}={v}");
-                }
-                if m2::kept_from_live(name, &std::fs::read_to_string("/proc/cmdline").unwrap_or_default()) {
-                    println!("PS5_M2_READ_ONLY=1");
-                }
-                Ok(())
+            // For the udev rule: done in a distribution's live image, failed elsewhere.
+            ["live-image"] => {
+                let live = std::fs::read_to_string("/proc/cmdline").is_ok_and(|l| m2::live(&l));
+                live.then_some(()).ok_or_else(|| "not a live image".into())
             }
             ["init"] => as_root().and_then(|()| m2::init(a.yes)),
-            ["plain"] => as_root().and_then(|()| plain::command(a.switch("--undo"), a.yes)),
             ["partitioner"] => as_root().and_then(|()| get_partitioner()),
             ["partition", drive, program @ ..] => {
                 as_root().and_then(|()| ps5_install::partition(drive, a.switch("--erase"), a.yes, program))

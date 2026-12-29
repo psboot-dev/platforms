@@ -173,20 +173,19 @@ fn targets(drives: &[Drive]) -> Vec<Target> {
 /// that has none yet is erased first. None with another table on it.
 fn by_hand(d: &Drive, dev: &Path) -> Option<ByHand> {
     let f = fs::File::open(dev).ok().filter(|_| ps5_platform::root::is_m2(&d.name))?;
-    let place = gpt::Place::of(&f);
-    if !place.is_plain() && gpt::table_at(&f, 1, 512).is_some() {
+    let at = |lba| gpt::table_at(&f, lba, 512).is_some();
+    // Shown whole, it has a table that is not read, or another system's over PS5 OS's areas.
+    if !gpt::plain(&f) && (at(1) || gpt::unread(&f, d.size / 512).is_some()) {
         return None;
     }
     let (drive, size) = (settings::DRIVE, settings::DRIVE_SIZE);
     let settings = format!("{}={PART}\n{drive}={}\n{size}={}\n", settings::TARGET, d.name, d.size);
     let hand = ByHand { settings, label: M2_ROOT, ..ByHand::default() };
-    let Some((l, all)) = gpt::read_layout(&f, place.header(), 512) else {
+    let Some((l, all)) = gpt::read_layout(&f, 1, 512) else {
         let erases = "What PS5 OS keeps on it (games, apps) is lost. Then you divide it, and one partition of 1 GB is \
                       made for the boot files.";
         // One that fails its checks may have Linux on it.
-        return gpt::table_at(&f, place.header(), 512)
-            .is_none()
-            .then(|| ByHand { erases: Some(erases.into()), ..hand });
+        return (!at(1)).then(|| ByHand { erases: Some(erases.into()), ..hand });
     };
     let open = psboot_blk::view::changeable(512, (l.first_usable, l.last_usable), &all)?;
     let parts = psboot_blk::drives::partitions(&f, 512, open)?;
@@ -301,6 +300,8 @@ mod tests {
         assert_eq!(wanted(None, Some(part)), (installs(part), None));
     }
 
+    const GUID: &str = "01234567-89ab-cdef-0123-456789abcdef";
+
     /// Erased first without a table; then its Linux partitions, and the ESP init makes.
     #[test]
     fn the_ssd_divided_by_hand() {
@@ -311,12 +312,12 @@ mod tests {
         assert!(by_hand(&drive("sda", 8 << 30, true), &img).is_none());
         let blank = by_hand(&ssd, &img).unwrap();
         assert!(blank.erases.is_some() && blank.parts.is_empty() && blank.esp.is_none());
-        let last = (8 << 30) / 512 - 1 - gpt::PS5_TAIL;
-        let l = gpt::Layout {
-            first_usable: gpt::PS5_HEADER_LBA + 9,
-            last_usable: last - 9,
-            ..gpt::Layout::new(512, gpt::PS5_MBR_LBA, last, 32, "01234567-89ab-cdef-0123-456789abcdef")
-        };
+        let old = gpt::Layout::new(512, gpt::PS5_START, (8 << 30) / 512 - 1 - gpt::PS5_TAIL, 32, GUID);
+        gpt::write(&f, &old, &[]).unwrap();
+        assert!(by_hand(&ssd, &img).is_none(), "a table that is not read");
+        f.set_len(0).unwrap();
+        f.set_len(8 << 30).unwrap();
+        let l = gpt::Layout::new(512, 0, (8 << 30) / 512 - 1, 128, GUID);
         let entry = |n: u32, kind: &str, first_lba: u64, last_lba: u64, name: &str| gpt::Entry {
             n,
             kind: kind.into(),
@@ -331,7 +332,7 @@ mod tests {
         let empty = by_hand(&ssd, &img).unwrap();
         assert!(empty.erases.is_none() && empty.parts.is_empty());
         assert_eq!(empty.esp.as_deref(), Some("/dev/nvme0n1p2"));
-        gpt::write(&f, &l, &[entry(1, gpt::ROOT_X86_64, 67_584, 14_645_247, "ps5root-m2"), esp]).unwrap();
+        gpt::write(&f, &l, &[entry(1, gpt::ROOT_X86_64, 2048, 14_645_247, "ps5root-m2"), esp]).unwrap();
         let hand = by_hand(&ssd, &img).unwrap();
         assert_eq!(hand.parts.iter().map(|p| (p.n, p.name.as_str())).collect::<Vec<_>>(), [(1, "ps5root-m2")]);
         assert_eq!(hand.settings, "target=part\ndrive=nvme0n1\ndrive_size=8589934592\n");
