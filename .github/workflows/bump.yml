@@ -6,7 +6,8 @@ name: bump
 # nxp-mwifiex.rev and linux.rev in ps5/kernel, ps5-linux-image's. asahi-<pin>-bump: linux.rev, u-boot.rev and m1n1.rev in
 # asahi/, the newest Asahi release tag, kernel-16k.rev and kernel-16k-el10.rev, their copr's newest kernel-16k,
 # rpm-sysext.rev, its newest release, and installer.rev, the Asahi installer its CDN calls latest. A bump of what a Mac
-# boots or installs is tried on a Mac before it is merged.
+# boots or installs is tried on a Mac before it is merged. Every bump starts all five workflows with a required check:
+# GitHub merges none that lacks one.
 
 on:
   schedule:
@@ -117,7 +118,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then git diff --stat; exit 0; fi
           bash .github/bump-pr.sh pr --hand-commits leave ps5-ogc-bump "OGC's kernel ${tag#v}" \
             "Bazzite's kernel is $linux: the platform kernel on OGC's follows it. The ps5 run compiles it on this branch." \
-            ps5/kernel/ogc/ogc.rev -- ps5.yml
+            ps5/kernel/ogc/ogc.rev -- tests.yml ps5.yml ps5-payload.yml asahi.yml web.yml
 
   # The patches ps5-linux-image builds, the Linux they are for, and the onboard Wi-Fi's driver with its patches, which
   # move with them. Patches that ps5/kernel/patches or ps5/kernel/ogc does not fit fail the ps5 run, and are fixed by hand on the
@@ -164,7 +165,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then exit 0; fi
           bash ../../.github/bump-pr.sh pr --hand-commits leave ps5-patches-bump "ps5-linux-patches ${tag##*-}" \
             "https://github.com/ps5-linux/ps5-linux-patches/compare/${old##*-}...${tag##*-}, for Linux ${linux#v}; the Wi-Fi's: https://github.com/ps5-linux/ps5-linux-mwifiex/compare/${oldmwifiex::12}...${mwifiex::12}, on NXP's $nxp. The ps5 run compiles the kernels on this branch." \
-            linux.rev ps5-linux-image.rev ps5-linux-patches.rev ps5-linux-mwifiex.rev nxp-mwifiex.rev -- ps5.yml
+            linux.rev ps5-linux-image.rev ps5-linux-patches.rev ps5-linux-mwifiex.rev nxp-mwifiex.rev -- tests.yml ps5.yml ps5-payload.yml asahi.yml web.yml
 
   # The newest of each pin in asahi/.
   asahi:
@@ -260,7 +261,7 @@ jobs:
             git clean -fdq
             [ "$(cat "asahi/$1.rev" 2>/dev/null)" != "$2" ] || { echo "$1.rev is the newest"; return 0; }
             echo "$2" > "asahi/$1.rev"
-            local body="$4" workflows=(asahi.yml)
+            local body="$4" workflows=(tests.yml ps5.yml ps5-payload.yml asahi.yml web.yml)
             case $1 in
               kernel-16k* | rpm-sysext)
                 body+=$'\n\n''The asahi-stock run on this branch, no required check, boots stock images on the bundle in QEMU.'
