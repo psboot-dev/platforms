@@ -156,3 +156,39 @@ fn kernel() {
     let left: Vec<_> = fs::read_dir(dir.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(left.len(), 2, "only the bundle and the lock are left: {left:?}");
 }
+
+/// `setup` of a mounted root: the bundle, and OpenRC's services where that starts it; not where its initramfs would not
+/// take the modules along, unless forced.
+#[test]
+fn a_root_set_up() {
+    let w = Work::new("psboot-install-setup");
+    let root = w.p("root");
+    for d in ["var", "sbin", "bin", "usr/bin", "etc/init.d"] {
+        fs::create_dir_all(root.join(d)).unwrap();
+    }
+    for f in ["bin/busybox", "sbin/openrc-run", "usr/bin/booster"] {
+        fs::write(root.join(f), "").unwrap();
+    }
+    std::os::unix::fs::symlink("/bin/busybox", root.join("sbin/init")).unwrap();
+    let reg = Registry::start(vec![], None);
+    reg.with(|s| s.oci = vec![bundle("7.3.3")]);
+    let conf = w.p("install.conf");
+    fs::write(&conf, format!("kernel=ghcr.io/{REPO}:latest\n")).unwrap();
+    let conf = conf.to_str().unwrap();
+    let run = |more: &[&str]| {
+        output(
+            BIN,
+            &w,
+            &[("PSBOOT_REGISTRY", reg.url.as_str())],
+            &[&["--config", conf, "setup", "root"], more].concat(),
+        )
+    };
+    let at = root.join("var/lib/psboot/kernel/vmlinuz");
+    let (ok, out) = run(&[]);
+    assert!(!ok && out.contains("booster") && !at.exists(), "{out}");
+    let (ok, out) = run(&["--force"]);
+    assert!(ok && out.contains("rc-update add psboot-kernel-up"), "{out}");
+    assert!(at.is_file() && root.join("etc/init.d/psboot-kernel").is_file());
+    let (ok, out) = output(BIN, &w, &[], &["kernel", "root", "--force"]);
+    assert!(!ok && out.contains("--force is for setup"), "{out}");
+}

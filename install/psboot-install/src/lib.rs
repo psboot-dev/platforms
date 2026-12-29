@@ -24,6 +24,7 @@ mod platform;
 mod program;
 mod root;
 mod runtime;
+mod setup;
 mod signature;
 mod store;
 mod sums;
