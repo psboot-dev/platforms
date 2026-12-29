@@ -1,4 +1,4 @@
-# Pull requests for the actions' pinned commits, the crates of ps5/ and web/'s npm packages. bump.yml moves psboot's crates,
+# Pull requests for the actions' pinned commits, the crates and web/'s npm packages. bump.yml moves psboot's crates,
 # and the payload's all. unkernel moves by hand, together with web/build.sh's DISTROS_SHA256.
 version: 2
 updates:
@@ -10,7 +10,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: cargo
-    directories: [/ps5, /ps5/shim]
+    directories: [/, /ps5/shim]
     schedule:
       interval: weekly
     ignore:

@@ -6,7 +6,7 @@ name: asahi
 on:
   push:
     branches: [main]
-    paths: ["asahi/**", psboot.rev, .github/channel.sh, .github/push-artifact.sh, .github/push-site.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/asahi.yml, "!**.md"]
+    paths: ["asahi/**", "bundle/**", Cargo.toml, Cargo.lock, psboot.rev, .github/channel.sh, .github/push-artifact.sh, .github/push-site.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/asahi.yml, "!**.md"]
   pull_request:
   # With a commit, no build: its files and bundles go into the channel (the job channel).
   workflow_dispatch:
@@ -39,7 +39,7 @@ jobs:
       pull-requests: read
     with:
       # As on.push.paths.
-      paths: asahi/*|psboot.rev|.github/channel.sh|.github/push-artifact.sh|.github/push-site.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/asahi.yml
+      paths: asahi/*|bundle/*|Cargo.toml|Cargo.lock|psboot.rev|.github/channel.sh|.github/push-artifact.sh|.github/push-site.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/asahi.yml
 
   # The *.rev pins, as build.sh, bundle.sh and install read them.
   pins:

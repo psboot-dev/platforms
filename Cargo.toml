@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
-# Its own workspace: the PS5 target, a nightly toolchain and GPL-3.0.
-exclude = ["payload"]
+members = ["asahi/crates/*", "bundle/*", "ps5/crates/*"]
+# Their own workspaces: the payload has the PS5 target, a nightly toolchain and GPL-3.0; the shim is no_std.
+exclude = ["ps5/payload", "ps5/shim"]
 
 [workspace.package]
 version = "0.1.1"
@@ -12,17 +12,19 @@ repository = "https://github.com/psboot-dev/platforms"
 publish = false
 
 [workspace.dependencies]
-# Not handoff: that is for psboot in a browser.
-psboot = { git = "https://github.com/psboot-dev/psboot", default-features = false, features = ["bootc", "bt", "commands", "install", "live", "luks", "lvm", "net", "plugins", "remote", "svg", "uefi", "wifi"] }
+psboot = { git = "https://github.com/psboot-dev/psboot", default-features = false }
 psboot-blk = { git = "https://github.com/psboot-dev/psboot" }
 psboot-bt = { git = "https://github.com/psboot-dev/psboot" }
 psboot-bootc-layout = { git = "https://github.com/psboot-dev/psboot" }
+psboot-core = { git = "https://github.com/psboot-dev/psboot" }
 psboot-formats = { git = "https://github.com/psboot-dev/psboot" }
 psboot-images = { git = "https://github.com/psboot-dev/psboot" }
 psboot-install = { git = "https://github.com/psboot-dev/psboot" }
 psboot-registry = { git = "https://github.com/psboot-dev/psboot" }
+psboot-rt = { git = "https://github.com/psboot-dev/psboot" }
 psboot-test = { git = "https://github.com/psboot-dev/psboot" }
-ps5-platform = { path = "crates/ps5-platform" }
+bundle-boot = { path = "bundle/boot" }
+ps5-platform = { path = "ps5/crates/ps5-platform" }
 libc = "0.2"
 serde_json = "1"
 

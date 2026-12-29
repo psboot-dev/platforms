@@ -1,0 +1,17 @@
+[package]
+name = "psboot-asahi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# psboot's build/psboot.sh packs it by this name (PSBOOT_CRATE).
+[[bin]]
+name = "psboot"
+path = "src/main.rs"
+
+[dependencies]
+bundle-boot.workspace = true
+psboot = { workspace = true, default-features = true, features = ["install"] }
+psboot-rt.workspace = true

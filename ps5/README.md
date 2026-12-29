@@ -311,7 +311,7 @@ Four ways to fill one, each storing the image as its tag is then, with the runti
 
 ## psboot's version
 
-`Cargo.lock`, `shim/Cargo.lock` and `payload/Cargo.lock` pin the psboot commit in `../psboot.rev`, and the tests refuse
+`../Cargo.lock`, `shim/Cargo.lock` and `payload/Cargo.lock` pin the psboot commit in `../psboot.rev`, and the tests refuse
 another. The `bump` workflow moves them all to psboot's `main` in a `psboot-bump` pull request, daily and when started
 by hand, once psboot's CI has published that commit's `ghcr.io/<owner>/psboot`, which stage-1's build takes by the
 digest there, and with them the image the installer's test looks up (`tests/image`).

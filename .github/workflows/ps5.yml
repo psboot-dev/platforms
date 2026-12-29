@@ -9,7 +9,7 @@ name: ps5
 on:
   push:
     branches: [main]
-    paths: ["ps5/**", psboot.rev, .github/kernel-ref.sh, .github/push-artifact.sh, .github/push-boot.sh, .github/channel.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/ps5.yml, "!**.md"]
+    paths: ["ps5/**", "bundle/**", Cargo.toml, Cargo.lock, rust-toolchain.toml, psboot.rev, .github/kernel-ref.sh, .github/push-artifact.sh, .github/push-boot.sh, .github/channel.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/ps5.yml, "!**.md"]
   pull_request:
   # With a commit, no build: its boot files and bundles go into the channel (the job channel).
   workflow_dispatch:
@@ -43,7 +43,7 @@ jobs:
       pull-requests: read
     with:
       # As on.push.paths.
-      paths: ps5/*|psboot.rev|.github/kernel-ref.sh|.github/push-artifact.sh|.github/push-boot.sh|.github/channel.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/ps5.yml
+      paths: ps5/*|bundle/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|psboot.rev|.github/kernel-ref.sh|.github/push-artifact.sh|.github/push-boot.sh|.github/channel.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/ps5.yml
 
   # Tagged by what it is compiled from (kernel/key.sh): a change elsewhere reuses the kernel built for it.
   kernel:
@@ -162,7 +162,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ps5/work/stage1-cache
-          key: ps5-stage1-${{ hashFiles('ps5/Cargo.lock', 'ps5/shim/**', 'ps5/rust-toolchain.toml', 'ps5/stage1/build.sh') }}
+          key: ps5-stage1-${{ hashFiles('Cargo.lock', 'ps5/shim/**', 'rust-toolchain.toml', 'ps5/stage1/build.sh') }}
           restore-keys: ps5-stage1-
       - name: Build
         env:

@@ -18,7 +18,8 @@ RUSTUP_SHA256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
 abs() { mkdir -p "$(dirname "$1")" && echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 OUT="$(abs "$1")"
 ROOT="$(dirname "$HERE")"
-args=(-v "$ROOT:/src:ro" -v "$(dirname "$OUT"):/out")
+REPO="$(dirname "$ROOT")"
+args=(-v "$REPO:/src:ro" -v "$(dirname "$OUT"):/out")
 cmd=("/out/$(basename "$OUT")")
 if [ $# -ge 3 ]; then
     INSTALL="$(abs "$2")"
@@ -52,12 +53,12 @@ fi
 # and cargo's downloads and builds between runs.
 SHIM="$(mktemp -d)"
 trap 'rm -rf "$SHIM"' EXIT
-pin="$("$HERE/psboot-rev.sh" "$ROOT/Cargo.lock" "$ROOT/shim/Cargo.lock")"
+pin="$("$HERE/psboot-rev.sh" "$REPO/Cargo.lock" "$ROOT/shim/Cargo.lock")"
 read -r url rev <<<"$pin"
 owner="${url#https://github.com/}"
 PSBOOT="ghcr.io/${owner%%/*}/psboot:${rev::12}"
 PSBOOT="${PSBOOT,,}"
-read -r drev digest < "$ROOT/../psboot.rev"
+read -r drev digest < "$REPO/psboot.rev"
 # Its manifest's digest as podman has it; empty without it.
 stored() {
     "$PODMAN" artifact inspect "$PSBOOT" 2>/dev/null | grep -o '"Digest": *"sha256:[0-9a-f]*"' | grep -o 'sha256:.*[0-9a-f]' || true
@@ -97,7 +98,7 @@ chmod 0755 "$SHIM/psboot-build" "$SHIM/psbootctl" "$SHIM/psboot-live"
 C="${STAGE1_CACHE:-}"
 if [ -n "$C" ]; then
     # shellcheck disable=SC2046 # one path per word
-    shim="$C/shim-$rev-$({ echo "$UBUNTU $RUSTUP"; cat "$ROOT/rust-toolchain.toml" $(find "$ROOT/shim" -name target -prune -o -type f -print | sort); } | sha256sum | cut -c1-12)"
+    shim="$C/shim-$rev-$({ echo "$UBUNTU $RUSTUP"; cat "$REPO/rust-toolchain.toml" $(find "$ROOT/shim" -name target -prune -o -type f -print | sort); } | sha256sum | cut -c1-12)"
     mkdir -p "$C/cargo"
     [ -e "$shim/uboot-shim" ] && : "${UBOOT_SHIM:=$shim/uboot-shim}"
     args+=(-v "$C/cargo:/cache" -e CARGO_HOME=/cache/home -e CARGO_TARGET_DIR=/cache/target)
@@ -106,8 +107,8 @@ if [ -n "${UBOOT_SHIM:-}" ]; then
     cp "$UBOOT_SHIM" "$SHIM/uboot-shim"
 else
     git init -q "$SHIM/p" && git -C "$SHIM/p" fetch -q --depth 1 "$url" "$rev" && git -C "$SHIM/p" checkout -q FETCH_HEAD
-    rustv="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$ROOT/rust-toolchain.toml")"
-    [ -n "$rustv" ] || { echo "no channel in $ROOT/rust-toolchain.toml" >&2; exit 1; }
+    rustv="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$REPO/rust-toolchain.toml")"
+    [ -n "$rustv" ] || { echo "no channel in $REPO/rust-toolchain.toml" >&2; exit 1; }
     rust=(-e "RUST=$rustv" -e "RUSTUP=$RUSTUP" -e "RUSTUP_SHA256=$RUSTUP_SHA256")
     "$PODMAN" run --rm --platform linux/amd64 -v "$SHIM:/out" -v "$ROOT/shim:/shim:ro" "${rust[@]}" \
         -e DEBIAN_FRONTEND=noninteractive "$UBUNTU" sh -c '
@@ -133,7 +134,7 @@ fi
 
 "$PODMAN" run --rm --platform linux/amd64 "${args[@]}" \
     "$ALPINE" \
-    sh /src/stage1/mkinitramfs.sh "${cmd[@]}"
+    sh /src/ps5/stage1/mkinitramfs.sh "${cmd[@]}"
 # Beside stage-1: U-Boot for the loader, which starts psboot.efi, and psboot-build, for kernel/bundle.sh.
 install -m 0644 "$SHIM/uboot-shim" "$(dirname "$OUT")/"
 install -m 0755 "$SHIM/psboot-build" "$(dirname "$OUT")/"
