@@ -380,7 +380,7 @@
     if (mode == 'keep') return run('data-dir-boot', { install: false });
     var image = imageValue();
     if (!image) return alert('Pick an image.');
-    var erase = 'Get the installer for ' + short(image) + '?\n\nWhen Linux starts and the M.2 SSD has no Linux yet, it ERASES the whole SSD: the games and apps on it are lost.';
+    var erase = 'Get the installer for ' + short(image) + '?\n\nWhen Linux starts and the M.2 SSD has no Linux yet, it ERASES the whole SSD: the games and apps on it are lost. An SSD with another machine\'s partitions is refused.';
     if (!s.installer && !confirm(erase)) return;
     post('/api/settings', { image: image, filesystem: v('filesystem') }).then(function (j) {
       if (j.error) return;
