@@ -10,6 +10,7 @@ publish.workspace = true
 bundle-format.workspace = true
 psboot.workspace = true
 psboot-blk.workspace = true
+psboot-bootc-layout.workspace = true
 psboot-core.workspace = true
 psboot-formats.workspace = true
 psboot-rt.workspace = true
