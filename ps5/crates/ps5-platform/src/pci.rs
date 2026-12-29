@@ -7,6 +7,9 @@ pub const AMD: &str = "0x1002";
 pub const SONY: &str = "0x104d";
 /// Salina, the PS5's south bridge.
 pub const SALINA: &str = "0x9107";
+pub const MEDIATEK: &str = "0x14c3";
+/// The Wi-Fi of the Slim's module.
+pub const MT7961: &str = "0x7961";
 /// The PS5 Pro's GPU, Viola.
 pub const VIOLA: [&str; 2] = ["0x13da", "0x13dc"];
 /// The class of display controllers, as the start of a device's `class`.
