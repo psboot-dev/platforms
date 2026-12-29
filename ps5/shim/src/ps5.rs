@@ -40,6 +40,7 @@ unsafe fn platform(bp: u64) -> Platform {
         tsc_khz: TSC_KHZ,
         uncached: salina.unwrap_or_default(),
         acpi,
+        ..Default::default()
     }
 }
 
