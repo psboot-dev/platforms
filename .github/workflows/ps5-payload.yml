@@ -42,7 +42,7 @@ jobs:
     with:
       # What the payload is built from: a pull request without them skips the build. On main, one with none of them new
       # and the same boot files is already on Pages.
-      paths: ps5/payload/*|ps5/crates/*|Cargo.toml|.github/workflows/ps5-payload.yml
+      paths: ps5/payload/*|ps5/crates/*|install/pins/*|Cargo.toml|.github/workflows/ps5-payload.yml
 
   build:
     needs: changes
@@ -171,7 +171,7 @@ jobs:
           git -C "$RUNNER_TEMP/sdk-src" archive --format=tar.gz --prefix="ps5-payload-sdk-$SDK/" \
             -o "$PWD/site/ps5-payload-sdk_$SDK-source.tar.gz" FETCH_HEAD
           (cd self/ps5/payload && cargo vendor --locked -q "$RUNNER_TEMP/src/vendor" > /dev/null)
-          git -C self archive "$RSHA" ps5/payload ps5/crates Cargo.toml Cargo.lock | tar -x -C "$RUNNER_TEMP/src"
+          git -C self archive "$RSHA" ps5/payload ps5/crates install/pins Cargo.toml Cargo.lock | tar -x -C "$RUNNER_TEMP/src"
           cp self/LICENSE "$RUNNER_TEMP/src/"
           cp -r self/ps5/payload/deps "$RUNNER_TEMP/src/ps5/payload/"
           tar -czf "site/psboot_${RVERSION//+/_}-source.tar.gz" -C "$RUNNER_TEMP/src" --exclude=.git \

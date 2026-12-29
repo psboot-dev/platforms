@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["asahi/crates/*", "bundle/boot", "bundle/make", "ps5/crates/*"]
+members = ["asahi/crates/*", "bundle/boot", "bundle/make", "install/pins", "install/psboot-install", "install/psboot-method", "ps5/crates/*"]
 # Their own workspaces: the payload has the PS5 target, a nightly toolchain and GPL-3.0; the shim is no_std.
 exclude = ["ps5/payload", "ps5/shim"]
 
@@ -17,14 +17,19 @@ psboot-build = { git = "https://github.com/psboot-dev/psboot" }
 psboot-blk = { git = "https://github.com/psboot-dev/psboot" }
 psboot-bt = { git = "https://github.com/psboot-dev/psboot" }
 psboot-bootc-layout = { git = "https://github.com/psboot-dev/psboot" }
+psboot-clock = { git = "https://github.com/psboot-dev/psboot" }
 psboot-core = { git = "https://github.com/psboot-dev/psboot" }
 psboot-formats = { git = "https://github.com/psboot-dev/psboot" }
 psboot-images = { git = "https://github.com/psboot-dev/psboot" }
-psboot-install = { git = "https://github.com/psboot-dev/psboot" }
+psboot-net = { git = "https://github.com/psboot-dev/psboot" }
 psboot-registry = { git = "https://github.com/psboot-dev/psboot" }
 psboot-rt = { git = "https://github.com/psboot-dev/psboot" }
+psboot-selinux = { git = "https://github.com/psboot-dev/psboot" }
+psboot-squashfs = { git = "https://github.com/psboot-dev/psboot" }
 psboot-test = { git = "https://github.com/psboot-dev/psboot" }
 bundle-boot = { path = "bundle/boot" }
+install-pins = { path = "install/pins" }
+psboot-install = { path = "install/psboot-install" }
 ps5-platform = { path = "ps5/crates/ps5-platform" }
 libc = "0.2"
 serde_json = "1"

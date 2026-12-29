@@ -1000,6 +1000,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "install-pins"
+version = "0.1.1"
+dependencies = [
+ "psboot-images",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1554,9 +1561,9 @@ dependencies = [
 
 [[package]]
 name = "psboot-install"
-version = "0.2.0-pre.2"
-source = "git+https://github.com/psboot-dev/psboot#6266554bfaf36bce0adee7cf39ffca490f159361"
+version = "0.1.1"
 dependencies = [
+ "install-pins",
  "libc",
  "psboot-blk",
  "psboot-bootc-layout",
@@ -1569,6 +1576,7 @@ dependencies = [
  "psboot-rt",
  "psboot-selinux",
  "psboot-squashfs",
+ "psboot-test",
  "serde_json",
  "sigstore-trust-root",
  "sigstore-types",
@@ -1585,6 +1593,13 @@ source = "git+https://github.com/psboot-dev/psboot#6266554bfaf36bce0adee7cf39ffc
 name = "psboot-logo"
 version = "0.2.0-pre.2"
 source = "git+https://github.com/psboot-dev/psboot#6266554bfaf36bce0adee7cf39ffca490f159361"
+
+[[package]]
+name = "psboot-method"
+version = "0.1.1"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "psboot-net"
