@@ -1,5 +1,5 @@
 //! The PS5 as psboot-install's platform: its names, its targets by the settings' `target=` (m2, usb), the M.2 SSD,
-//! which it installs to, the Wi-Fi the loader hands over, and the method's drives and steps.
+//! which it installs to, the Wi-Fi the loader hands over, and the method's drives.
 use crate::m2::{Fat, M2};
 use crate::usb::Usb;
 use crate::{hand, method};
@@ -8,7 +8,7 @@ use ps5_platform::root::{CONNECTION, INSTALLER, is_m2};
 use psboot_images::installer::PART;
 use psboot_images::settings::{self, get};
 use psboot_install::Res;
-use psboot_install::{Bundle, Drive, Names, Platform};
+use psboot_install::{Bundle, Drive, GENERIC, Names, Platform};
 use psboot_install::{Target, named_drive, test_hook};
 use std::fs;
 use std::path::Path;
@@ -117,8 +117,9 @@ impl Platform for Ps5 {
         method::drive(target)
     }
 
+    /// psboot-install's: the PS5's drives have an ordinary GPT.
     fn step(&self, step: &[String]) -> Res {
-        method::step(step)
+        GENERIC.step(step)
     }
 
     fn env(&self) -> &'static [(&'static str, &'static str)] {

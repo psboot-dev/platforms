@@ -1,5 +1,5 @@
 //! The PS5's part of `ps5-install method ARGS` (psboot_install::method): `--target m2|usb` names a drive, which the
-//! method gets as devices; the PS5's steps it asks for while it runs are [`step`]'s.
+//! method gets as devices.
 use crate::m2::{self, disk_path, layout, open_disk, part};
 use crate::{keep_cmdline, own_kernel, shipped_boot_files, usb};
 use ps5_platform::gpt::{self, Entry};
@@ -80,15 +80,6 @@ fn m2_drive() -> Res<Drive> {
 fn as_init_makes(table: &[Entry], root: &Entry, sectors: u64) -> bool {
     let esp = table.iter().any(|e| e.n == 2 && e.kind == gpt::ESP && e.name == M2_ESP);
     esp && table.len() == 2 && root.first_lba == layout(sectors).0
-}
-
-/// The step the method asks for, run as the runtime's METHOD_PLATFORM (psboot_install::METHOD_PLATFORM) inside it.
-/// `devices DEV`: nothing to do, as lsblk and bootc read any drive of the PS5's themselves.
-pub fn step(step: &[String]) -> Res {
-    match step.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["devices", _] => Ok(()),
-        _ => Err(format!("unknown step: {}", step.join(" "))),
-    }
 }
 
 #[cfg(test)]
