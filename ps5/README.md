@@ -118,7 +118,8 @@ sudo systemctl reboot --firmware-setup         # a firmware reboot, back to the 
 ```
 
 The reboot parameter does the same: `sudo systemctl reboot entry=ID` (`menu=N`, `root=SPEC`), and
-`sudo systemctl reboot ps5`. Bluetooth goes off before the kexec, as a chip left on may not come up after it.
+`sudo systemctl reboot ps5`. Bluetooth goes off before the kexec, and the Slim's (MT7961)
+is reset too, as it does not come up after it otherwise.
 
 ## The platform kernel
 

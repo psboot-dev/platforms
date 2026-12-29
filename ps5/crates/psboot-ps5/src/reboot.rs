@@ -3,6 +3,7 @@ use crate::count::COUNTER;
 use crate::firmware::{BUNDLE_FIRMWARE, HANDED_ON, IW620, bt_sync, in_front};
 use crate::{fat, opt};
 use bundle_format as bundle;
+use ps5_platform::pci;
 use ps5_platform::root::{CONNECTION, PSBOOT_EFI};
 use ps5_platform::{CMDLINE_TXT, DEFAULT_CMDLINE, boot_files};
 use psboot::cpio::{Entry, FILE, with_dirs};
@@ -132,9 +133,32 @@ pub fn load() -> Result<(), String> {
     // The kernel has its copy: the link keys stay in no other file.
     let _ = fs::remove_file(joined);
     loaded.map_err(|e| format!("kexec: {e}"))?;
-    // Last: a pad's held key is read above. A MediaTek chip that was left on may not come up on USB again.
+    // Last: a pad's held key is read above.
     psboot_bt::stop();
+    reset_bluetooth();
     Ok(())
+}
+
+/// Without a reset before the kexec, an MT7961's Bluetooth does not come up on USB again. Only that half, over the
+/// Wi-Fi's registers: a reset of the whole module takes the Wi-Fi off PCI until the PS5 OS has run.
+fn reset_bluetooth() {
+    let Some(wlan) = pci::find(pci::DEVICES, |d| pci::is(d, pci::MEDIATEK, &[pci::MT7961])) else { return };
+    match bt_subsys_reset(&wlan) {
+        Ok(()) => log!("Bluetooth is reset for the next kernel"),
+        Err(e) => log!("Bluetooth is not reset: {e}"),
+    }
+}
+
+/// btmtk's reset of an MT7961 (MTK_BT_SUBSYS_RST), by mt76's register files in debugfs.
+fn bt_subsys_reset(wlan: &Path) -> std::io::Result<()> {
+    let phy = fs::read_dir(wlan.join("ieee80211"))?.next().ok_or(std::io::ErrorKind::NotFound)??;
+    let mt76 = Path::new("/sys/kernel/debug/ieee80211").join(phy.file_name()).join("mt76");
+    // It comes back on USB: btusb is not to load its firmware once more.
+    fs::write("/sys/bus/usb/drivers_autoprobe", "0")?;
+    fs::write(mt76.join("regidx"), "0x70002610")?;
+    fs::write(mt76.join("regval"), "1")?;
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    fs::write(mt76.join("regval"), "0")
 }
 
 /// Why the reboot goes to the firmware: `--firmware-setup`, or [`FIRMWARE`] in the reboot parameter `param`.
