@@ -352,9 +352,7 @@ impl Found {
         // An image system's install gave it a bundle when it needs one.
         let known = native(&packages::beside(kernel), &bundle.native);
         let known = known.or_else(|| bls::var_of(options).is_none().then_some(false));
-        // Read for the few systems that name no root.
-        let busybox = root.is_none() && busybox::is_init(initrd).unwrap_or(false);
-        Some(Found { bundle, native: known, init: if busybox { busybox::FILES } else { &[] } })
+        Some(Found { bundle, native: known, init: &[] })
     }
 
     /// The bundle `pick` gives for the entry's /var, where `has` finds what it looks for. A system whose layout knows
@@ -570,6 +568,11 @@ fn swap(b: &mut Boot, how: How, scratch: &Path, find: impl Fn(&Boot) -> Option<F
     {
         log!("{}: no initramfs, so the system gets no modules of the kernel bundle", b.title);
         f.init = &[];
+    }
+    if let Some(f) = found.as_mut().filter(|f| f.init.is_empty() && f.wanted(how.mode))
+        && busybox::is_init(&b.initrd).unwrap_or(false)
+    {
+        f.init = busybox::FILES;
     }
     // One that cannot be staged used a try too: twice, and the one kept boots.
     let staged = found.as_ref().filter(|f| f.wanted(how.mode)).map(|f| {
@@ -1054,6 +1057,26 @@ mod tests {
         swap(&mut b, How { mode: Mode::Auto, picked: false, locked: false }, &d.join("scratch"), &find).unwrap();
         assert_eq!((b.extra, &b.initrd), (o("idle=halt"), &kept));
         assert!(!fs::read(&kept).unwrap().windows(INIT.len()).any(|w| w == INIT.as_bytes()));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// Whether the entry names its root or not: psboot adds one its disk's table marks.
+    #[test]
+    fn an_initramfs_of_busybox() {
+        let d = std::env::temp_dir().join(format!("psboot-kernel-busybox-{}", std::process::id()));
+        let how = |mode| How { mode, picked: false, locked: false };
+        for options in ["tray.system=/nami/os/system-1 tray.live=LABEL=A", "tray.system=/a tray.root=B root=PARTUUID=b"]
+        {
+            let (mut b, find) = with_bundle(&d, Some(false));
+            let init = [cpio::Entry::new("init", cpio::FILE | 0o755, b"#!/bin/busybox sh\n")];
+            fs::write(&b.initrd, cpio::write(init).unwrap()).unwrap();
+            b.options = o(options);
+            swap(&mut b, how(Mode::Auto), &d.join("scratch"), &find).unwrap();
+            assert_eq!(b.extra, o("idle=halt rdinit=/usr/lib/psboot-kernel/init"), "{options}");
+            let initrd = fs::read(&b.initrd).unwrap();
+            let start = busybox::FILES[2].1.as_bytes();
+            assert!(initrd.windows(start.len()).any(|w| w == start), "{options}");
+        }
         fs::remove_dir_all(&d).unwrap();
     }
 
