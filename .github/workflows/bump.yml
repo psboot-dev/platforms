@@ -7,7 +7,7 @@ name: bump
 # asahi/, the newest Asahi release tag, kernel-16k.rev and kernel-16k-el10.rev, their copr's newest kernel-16k,
 # rpm-sysext.rev, its newest release, and installer.rev, the Asahi installer its CDN calls latest. A bump of what a Mac
 # boots or installs is tried on a Mac before it is merged. Every bump starts all five workflows with a required check:
-# GitHub merges none that lacks one.
+# GitHub merges none that lacks one. Only on main: elsewhere a run finds the pins and opens nothing.
 
 on:
   schedule:
@@ -19,8 +19,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # Ends each pull request's text: its own runs, which GitHub holds back since a workflow opened it, are a second set.
+  WAITING: "Checks here that wait for approval need none: the runs that count are started on this branch."
+
 concurrency:
-  group: bump-${{ github.event.pull_request.number || 'main' }}
+  group: bump-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -69,7 +73,7 @@ jobs:
 
   psboot-bump:
     needs: psboot
-    if: github.event_name != 'pull_request' && needs.psboot.outputs.new
+    if: github.ref == 'refs/heads/main' && needs.psboot.outputs.new
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -87,11 +91,20 @@ jobs:
         run: |
           if [ -z "$PATCH" ]; then echo "psboot.rev is at psboot's main"; exit 0; fi
           base64 -d <<<"$PATCH" | git apply
+          workflows=(tests.yml ps5.yml ps5-payload.yml asahi.yml asahi-stock.yml web.yml bundle.yml install.yml)
+          # known <commit>: the images psboot's menu names there, by their directory's hash.
+          known() {
+            gh api "repos/$GITHUB_REPOSITORY_OWNER/psboot/contents/crates/lib/psboot-images/src?ref=$1" \
+              --jq '.[] | select(.name == "known").sha'
+          }
+          was="$(known "$OLD")"
+          now="$(known "$NEW")"
+          [ "$was" = "$now" ] || workflows+=(install-bump.yml)
           # A commit made by hand on the branch stays: the bump waits until the branch is deleted.
           bash .github/bump-pr.sh pr --hand-commits leave psboot-bump "psboot ${NEW::7}" \
             "Every platform at psboot $NEW: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/psboot/compare/${OLD::12}...${NEW::12}
-          Tests, the PS5's, its payload's and the Macs' builds, web, which boots the page's psboot, and asahi-stock, stock images on the Macs' bundles in QEMU, run on this branch; asahi-stock is no required check. Try it on a PS5 and a Mac before merging: a machine on a kernel bundle takes it with its next OS image, or by sudo systemctl start psboot-kernel-update.service, and no older psboot after it." \
-            psboot.rev Cargo.lock ps5/shim/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- tests.yml ps5.yml ps5-payload.yml asahi.yml asahi-stock.yml web.yml
+          Tests, the PS5's, its payload's and the Macs' builds, web, which boots the page's psboot, asahi-stock, stock images on the Macs' bundles in QEMU, bundle, distributions on a kernel bundle, install, the installers, and, when psboot's menu names other images, install-bump, each of them installed, run on this branch. asahi-stock, bundle, install and install-bump are no required checks: look at them before merging. $WAITING Try it on a PS5 and a Mac before merging: a machine on a kernel bundle takes it with its next OS image, or by sudo systemctl start psboot-kernel-update.service, and no older psboot after it." \
+            psboot.rev Cargo.lock ps5/shim/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- "${workflows[@]}"
 
   # The OGC kernel Bazzite's image has: 7.3.9-ogc1.1.fc45.x86_64 is OGC's v7.3.9-ogc1.
   ogc:
@@ -115,9 +128,9 @@ jobs:
           commit="$(tail -n1 <<<"$refs" | cut -f1)"
           [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "::error::OGC's linux has no $tag"; exit 1; }
           echo "$tag $commit" | tee ps5/kernel/ogc/ogc.rev
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then git diff --stat; exit 0; fi
+          if [ "$GITHUB_REF" != refs/heads/main ]; then git diff --stat; exit 0; fi
           bash .github/bump-pr.sh pr --hand-commits leave ps5-ogc-bump "OGC's kernel ${tag#v}" \
-            "Bazzite's kernel is $linux: the platform kernel on OGC's follows it. The ps5 run compiles it on this branch." \
+            "Bazzite's kernel is $linux: the platform kernel on OGC's follows it. The ps5 run compiles it on this branch. $WAITING" \
             ps5/kernel/ogc/ogc.rev -- tests.yml ps5.yml ps5-payload.yml asahi.yml web.yml
 
   # The patches ps5-linux-image builds, the Linux they are for, and the onboard Wi-Fi's driver with its patches, which
@@ -162,9 +175,9 @@ jobs:
           echo "$image" > ps5-linux-image.rev
           echo "$mwifiex" > ps5-linux-mwifiex.rev
           git diff --stat
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then exit 0; fi
+          if [ "$GITHUB_REF" != refs/heads/main ]; then exit 0; fi
           bash ../../.github/bump-pr.sh pr --hand-commits leave ps5-patches-bump "ps5-linux-patches ${tag##*-}" \
-            "https://github.com/ps5-linux/ps5-linux-patches/compare/${old##*-}...${tag##*-}, for Linux ${linux#v}; the Wi-Fi's: https://github.com/ps5-linux/ps5-linux-mwifiex/compare/${oldmwifiex::12}...${mwifiex::12}, on NXP's $nxp. The ps5 run compiles the kernels on this branch." \
+            "https://github.com/ps5-linux/ps5-linux-patches/compare/${old##*-}...${tag##*-}, for Linux ${linux#v}; the Wi-Fi's: https://github.com/ps5-linux/ps5-linux-mwifiex/compare/${oldmwifiex::12}...${mwifiex::12}, on NXP's $nxp. The ps5 run compiles the kernels on this branch. $WAITING" \
             linux.rev ps5-linux-image.rev ps5-linux-patches.rev ps5-linux-mwifiex.rev nxp-mwifiex.rev -- tests.yml ps5.yml ps5-payload.yml asahi.yml web.yml
 
   # The newest of each pin in asahi/.
@@ -225,7 +238,7 @@ jobs:
 
   asahi-bump:
     needs: asahi
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -268,6 +281,7 @@ jobs:
                 workflows+=(asahi-stock.yml)
                 ;;
             esac
+            body+=$'\n\n'"$WAITING"
             bash .github/bump-pr.sh pr "asahi-$1-bump" "asahi: $3" "$body" "asahi/$1.rev" -- "${workflows[@]}"
           }
           # tag <pin>: the tag in <pin>.rev today.
