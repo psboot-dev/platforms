@@ -106,11 +106,15 @@ fn unpack_stored(runtime: &str, l: &Layout, dir: &Path) -> Res {
 /// A runtime a registry is asked for is named by its digest: under a tag the registry gives what it has now, which
 /// would run as root. A build with the tests' hooks takes a tag.
 pub(crate) fn by_digest(runtime: &str) -> Res {
+    digest_or_tag(runtime, cfg!(feature = "test-hooks"))
+}
+
+fn digest_or_tag(runtime: &str, tag: bool) -> Res {
     let digest = runtime.split_once("@sha256:").map(|(_, d)| d);
     if digest.is_some_and(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit())) {
         return Ok(());
     }
-    if cfg!(feature = "test-hooks") {
+    if tag {
         log("the runtime is named by a tag, not a digest: whatever the registry has under it now");
         return Ok(());
     }
@@ -679,9 +683,9 @@ mod tests {
     #[test]
     fn a_runtime_by_its_digest_only() {
         let digest = format!("ghcr.io/o/runtime@sha256:{}", "0a".repeat(32));
-        assert_eq!(super::by_digest(&digest), Ok(()));
+        assert_eq!(super::digest_or_tag(&digest, false), Ok(()));
         for tag in ["ghcr.io/o/runtime:latest", "ghcr.io/o/runtime", "ghcr.io/o/runtime@sha256:0a", "x@sha256:"] {
-            assert_eq!(super::by_digest(tag).is_err(), !cfg!(feature = "test-hooks"), "{tag}");
+            assert!(super::digest_or_tag(tag, false).is_err() && super::digest_or_tag(tag, true).is_ok(), "{tag}");
         }
     }
 }

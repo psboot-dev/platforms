@@ -176,7 +176,7 @@ Usage:
                                  updates
   psboot-install kernel --to DIR  the platform's into psboot's own directory DIR (psboot/ on the mounted ESP), for a
                                  live image and a system just installed from one
-  psboot-install setup [ROOT] [--force]
+  psboot-install setup [ROOT] [--channel NAME] [--force]
                                  what `sudo sh psboot.efi setup` runs: kernel, for a system installed from a
                                  distribution's packages, and what else that needs; --force: also in one whose
                                  initramfs or init would not take the bundle's modules along
