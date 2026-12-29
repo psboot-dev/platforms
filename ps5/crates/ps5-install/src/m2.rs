@@ -1,7 +1,7 @@
 //! The M.2 SSD: its partition table (init) and an install onto it.
 use crate::{DEVICE_WAIT, keep_cmdline, own_kernel, set_root_arg, shipped_boot_files};
 use ps5_platform::gpt::{self, Entry, Layout, PS5_START, PS5_TAIL};
-use ps5_platform::root::{M2_ESP, M2_ROOT};
+use ps5_platform::root::{M2_ESP, M2_ROOT, disk_of, is_m2};
 use ps5_platform::{boot_files, cmdline, fat_dir, is_ps5};
 use psboot_install::cancel_point;
 use psboot_install::{
@@ -60,12 +60,16 @@ pub fn disk_path() -> Res<String> {
     }
 }
 
-/// Whether the kernel's command line is a distribution's live image's, in which an SSD shown whole is read-only: the
-/// image's installer takes it for an empty one and erases PS5 OS's areas too.
-///
+/// Whether `name`, the M.2 SSD or a partition of it, is to be read-only: in a distribution's live image, by the
+/// kernel's command line, unless the SSD is shown without PS5 OS's areas. The image's installer would take it for an
+/// empty one and erase them.
+pub fn kept_from_live(name: &str, cmdline: &str) -> bool {
+    is_m2(name) && live(cmdline) && !gpt::shown_plain(&disk_of(name))
+}
+
 /// Fedora's and Anaconda's own, Ubuntu's and Debian's, Arch's, and those that name the file an image is in. Ubuntu's
 /// menus have `---` alone: its installers write what follows it to the installed system's command line, not the word.
-pub fn live(cmdline: &str) -> bool {
+fn live(cmdline: &str) -> bool {
     const LIVE_KEYS: [&str; 6] =
         ["root=live:", "inst.stage2=", "archisobasedir=", "iso-scan/filename=", "findiso=", "img_loop="];
     let is = |a: &str| {
@@ -490,6 +494,8 @@ mod tests {
         ] {
             assert!(!live(line), "{line}");
         }
+        // One whose kernel does not tell how it shows it.
+        assert!(kept_from_live("nvme9n9p1", "---") && !kept_from_live("sda", "---") && !kept_from_live("nvme9n9", ""));
     }
 
     fn image(name: &str) -> (PathBuf, File) {
