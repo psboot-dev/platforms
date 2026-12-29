@@ -10,6 +10,9 @@ pub const M2_ESP: &str = "ps5esp-m2";
 /// The FAT partition's GPT name on a USB drive.
 pub const USB_FAT: &str = "ps5boot";
 
+/// The M.2 SSD of a PS5.
+pub const M2_DISK: &str = "/dev/nvme0n1";
+
 /// Whether a block device, a disk or a partition by its name, is the M.2 SSD or on it: the PS5's only NVMe disk.
 pub fn is_m2(name: &str) -> bool {
     name.starts_with("nvme")

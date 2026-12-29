@@ -2,13 +2,13 @@
 //! for psboot's "Install from bootc".
 use ps5_platform::conf;
 use ps5_platform::gpt;
-use ps5_platform::root::{INSTALLER, M2_ROOT, USB_ROOT};
+use ps5_platform::root::{INSTALLER, M2_DISK, M2_ROOT, USB_ROOT};
 use psboot::install::{ByHand, Drive, Target};
 use psboot::{Opts, Plugin, fail, log};
 use psboot_images::installer::PART;
 use psboot_images::settings::{self, get, on};
 use std::fs;
-use std::io::Write;
+use std::io::{Seek, SeekFrom, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -77,6 +77,13 @@ fn wanted(named: Option<&str>, conf: Option<&str>) -> (String, Option<String>) {
     }
 }
 
+/// Why the M.2 SSD shows no partitions, when it has a table that is not read.
+fn m2_unread() -> Option<&'static str> {
+    let mut f = fs::File::open(M2_DISK).ok()?;
+    let sectors = f.seek(SeekFrom::End(0)).ok()? / 512;
+    gpt::unread(&f, sectors).filter(|_| !gpt::plain(&f))
+}
+
 /// The root [`wanted`] names, waited for. When it does not come: the installer puts it there when this initramfs has
 /// the installer and its settings, else a root found by its partition type stands in for one not named.
 fn find_root(o: &Opts) -> PathBuf {
@@ -106,6 +113,9 @@ fn find_root(o: &Opts) -> PathBuf {
     };
     if let Some(dev) = dev {
         return dev;
+    }
+    if let Some(why) = m2_unread() {
+        log!("no partitions on the M.2 SSD: {why}");
     }
     let wait = wait.as_secs();
     // The installer puts the root where it was asked to; a named root has no stand-in.
