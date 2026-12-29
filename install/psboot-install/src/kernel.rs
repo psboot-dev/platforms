@@ -121,15 +121,14 @@ fn by_the_stub(loader: Option<&str>, firmware: Option<&str>) -> bool {
     loader.is_some_and(|l| l.contains("psboot")) && !firmware.is_some_and(|f| f.contains("U-Boot"))
 }
 
-/// [`MARKER`] on the partition psboot was started from, where psboot-stub would start this system past the bundle. The
-/// last thing a run does: it leaves this process a /run of its own.
+/// [`MARKER`] on the partition psboot was started from, where psboot-stub would start this system past the bundle.
 fn mark() {
     let var = |name| efivar::text(name);
     if !by_the_stub(var("LoaderInfo").as_deref(), var("LoaderFirmwareInfo").as_deref()) {
         return;
     }
     let marked = home::started_from().ok_or_else(|| "the partition psboot was started from: not found".into());
-    let marked = marked.and_then(|dev| own_run().and_then(|()| esp::mounted(&dev.to_string_lossy(), false, mark_in)));
+    let marked = marked.and_then(|dev| own_run(|| esp::mounted(&dev.to_string_lossy(), false, mark_in)));
     match marked {
         Ok(true) => {
             log("boots of this psboot go through its menu system from now on, which finds the bundle: PCR 4, 9 and 12 \
@@ -157,9 +156,15 @@ fn mark_in(top: &Path) -> Res<bool> {
     }
 }
 
-/// A mount namespace of this process with an empty /run, where [`esp::mounted`] makes its directory: the system's is
-/// read-only to psboot-kernel-update.service.
-fn own_run() -> Res {
+/// `f` on a thread with mounts of its own and an empty /run, where [`esp::mounted`] makes its directory: the system's
+/// is read-only to psboot-kernel-update.service.
+fn own_run<T: Send>(f: impl FnOnce() -> Res<T> + Send) -> Res<T> {
+    let run = || empty_run().and_then(|()| f());
+    std::thread::scope(|s| s.spawn(run).join()).unwrap_or_else(|e| std::panic::resume_unwind(e))
+}
+
+/// This thread's mounts its own, with an empty /run.
+fn empty_run() -> Res {
     let null = std::ptr::null();
     let done = unsafe {
         libc::unshare(libc::CLONE_NEWNS) == 0
@@ -1238,6 +1243,17 @@ pub(crate) mod tests {
         assert!(by_the_stub(stub, Some("EDK II 1.00")) && by_the_stub(stub, None));
         assert!(!by_the_stub(stub, Some("Das U-Boot 8233.1")) && !by_the_stub(None, None));
         assert!(!by_the_stub(Some("systemd-boot 259"), None));
+    }
+
+    #[test]
+    #[ignore = "needs root"]
+    fn a_run_of_its_own() {
+        let mounts = || fs::read_link("/proc/thread-self/ns/mnt").unwrap();
+        let entries = || fs::read_dir("/run").unwrap().count();
+        let was = (mounts(), entries());
+        let (own, empty) = own_run(|| Ok((mounts(), entries()))).unwrap();
+        assert!(own != was.0 && empty == 0);
+        assert_eq!((mounts(), entries()), was, "the platform's hook runs after it");
     }
 
     #[test]
