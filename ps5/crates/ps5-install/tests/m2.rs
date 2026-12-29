@@ -89,8 +89,17 @@ fn m2() {
     let (head, tail) = (random(32 * MIB), random(PS5_TAIL as usize * 512));
     write_at(&p("ssd.img"), 0, &head);
     write_at(&p("ssd.img"), (8 << 30) - tail.len() as u64, &tail);
+    // An earlier install's file systems, which start where init's partitions do.
+    let (root, _, esp_end) = m2::layout(SSD / 512 - PS5_START - PS5_TAIL);
+    let starts = [root, esp_end + 1 - (2 << 20)].map(|lba| (PS5_START + lba) * 512);
+    starts.iter().for_each(|&at| write_at(&p("ssd.img"), at, &random(MIB)));
     assert!(run(&w, &[("PSBOOT_INSTALL_DISK", "ssd.img")], &["init", "--yes"]));
     let ssd = fs::File::open(p("ssd.img")).unwrap();
+    for at in starts {
+        let mut b = vec![1; MIB];
+        ssd.read_exact_at(&mut b, at).unwrap();
+        assert!(b.iter().all(|&b| b == 0), "what was there before init");
+    }
     let mut b = vec![0; head.len()];
     ssd.read_exact_at(&mut b, 0).unwrap();
     assert!(b == head);

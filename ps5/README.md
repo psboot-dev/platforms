@@ -143,7 +143,8 @@ arguments: `rd.live.image`, `root=live:`, `inst.stage2=` (Fedora, EL), `boot=cas
 (Ubuntu), `boot=live`, `findiso=` (Debian), `archisobasedir=`, `img_loop=` (Arch). **An image with none of them, or
 started with them edited out, can erase those areas.** An installer has to make a GPT too: on an SSD wiped later, or
 given whole to LUKS, LVM or a file system, the next start shows the PS5 OS's areas again and finds nothing of what was
-put there. A kernel without that patch finds no partitions on the SSD.
+put there. A kernel without that patch finds no partitions on the SSD, and `init` refuses to
+run on it.
 
 The bundle has the rest of what the PS5 needs: warm reboots and boot counting (`psboot-ps5`,
 `ps5-install` and psbootctl, in `/run/psboot-kernel/bin`, with their units), psboot for the FAT or ESP, the original

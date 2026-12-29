@@ -178,6 +178,9 @@ fn entry(n: u32, kind: &str, uuid: String, first_lba: u64, last_lba: u64, name: 
 fn init_ready(write: bool) -> Res<Dev> {
     let path = disk_path()?;
     let d = open_ssd(write)?;
+    if d.block && dev_name(&path).is_some_and(|n| is_m2(&n)) && sysfs(&path, "ps5_plain").is_none() {
+        return Err(format!("this kernel does not show {path} without PS5 OS's areas; not changing it"));
+    }
     // Never formatted by PS5 OS: it would ask to, erasing this.
     if !gpt::plain(&d.f) && zeros(&d.f, 0, PS5_START * 512)? && zeros(&d.f, d.size - PS5_TAIL * 512, PS5_TAIL * 512)? {
         return Err(format!("{path} looks blank. Format it in PS5 OS first: Settings > Storage > M.2 SSD Storage."));
@@ -272,6 +275,10 @@ fn init_as(yes: bool, first: bool, root: bool) -> Res {
     log(&format!("partition 2: LBA {}..{esp_end} ({} GiB), the ESP, named {M2_ESP}", end + 1, ESP_SECTORS >> 21));
     confirm(yes, &format!("This erases what PS5 OS stored on {path} (games, apps) and Linux on it, if any."))?;
     let parts = parts(sectors, root)?;
+    // No file system from before in partitions at the same sectors.
+    for lba in [start, end + 1] {
+        d.f.write_all_at(&vec![0; 1 << 20], (from + lba) * 512).map_err(|e| format!("{path}: {e}"))?;
+    }
     write_table(&d.f, from, sectors, &parts, &guid()?).map_err(|e| format!("{path}: {e}"))?;
     if d.block {
         drop(d);
@@ -555,6 +562,8 @@ mod tests {
         // Between PS5 OS's areas of an SSD shown whole: written since, or an older psboot's; the backup says it too.
         write_table(&f, PS5_START, SECTORS, &parts(SECTORS, true).unwrap(), &g(0)).unwrap();
         refused(all, "not read yet: restart first");
+        f.write_all_at(&[0; 512], (PS5_START + 1) * 512).unwrap();
+        refused(all, "gone but for the copy at its end");
         let old = Layout::new(512, PS5_START, all - 1 - PS5_TAIL, 32, &g(0));
         gpt::write(&f, &old, &[]).unwrap();
         refused(all, "`ps5-install plain` changes it");
