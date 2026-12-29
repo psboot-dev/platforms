@@ -20,6 +20,7 @@ ps5 = { path = "deps/ps5-rust/crates/ps5", features = ["notify", "system"] }
 ps5-std-rt = { path = "deps/ps5-rust/crates/ps5-std-rt" }
 
 [dependencies]
+install-pins = { path = "../../install/pins" }
 ps5-platform = { path = "../crates/ps5-platform" }
 psboot-bootc-layout = { git = "https://github.com/psboot-dev/psboot", default-features = false }
 psboot-formats = { git = "https://github.com/psboot-dev/psboot" }

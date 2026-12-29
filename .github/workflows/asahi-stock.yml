@@ -4,7 +4,7 @@ name: asahi-stock
 
 on:
   pull_request:
-    paths: [psboot.rev, "bundle/**", "asahi/crates/**", asahi/bundle.sh, asahi/variants, "asahi/kernel-16k*.rev", asahi/rpm-sysext.rev, "asahi/fairydust/**", "asahi/platform/**", "asahi/tests/stock-boot*", .github/workflows/asahi-stock.yml]
+    paths: [psboot.rev, "bundle/**", "install/**", "asahi/crates/**", asahi/bundle.sh, asahi/variants, "asahi/kernel-16k*.rev", asahi/rpm-sysext.rev, "asahi/fairydust/**", "asahi/platform/**", "asahi/tests/stock-boot*", .github/workflows/asahi-stock.yml]
   workflow_dispatch:
 
 concurrency:
@@ -40,12 +40,13 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 dosfstools mtools cpio zstd podman >/dev/null
+          sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 dosfstools mtools cpio zstd podman musl-tools >/dev/null
           cd .. && sh .github/rust.sh
           PATH="$HOME/.cargo/bin:$PATH" rustup target add aarch64-unknown-linux-musl
           PATH="$HOME/.cargo/bin:$PATH" cargo build -q --release --locked -p bundle-make
           PATH="$HOME/.cargo/bin:$PATH" RUSTFLAGS="-C relocation-model=static" cargo build -q --release --locked \
             --target aarch64-unknown-linux-musl -p psboot-asahi
+          PATH="$HOME/.cargo/bin:$PATH" sh install/build.sh aarch64
       - name: psboot at psboot.rev and the kernel bundle
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -60,6 +61,7 @@ jobs:
           sudo chmod -R a+rx psboot
           # With the Macs' psboot, which has the bundle's plugin.
           sudo ../bundle/tests/psboot.sh aarch64 psboot ../target/aarch64-unknown-linux-musl/release/psboot psboot/psboot-aarch64.efi
+          sudo cp ../target/aarch64-unknown-linux-musl/release/psboot-install psboot/psboot-install-aarch64
           # boot.bin, which QEMU does not boot, of main's parts, as build.sh joins them; and the same in other bytes.
           sudo podman artifact pull -q "$i/psboot-asahi:latest"
           mkdir m1n1

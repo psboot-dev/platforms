@@ -6,7 +6,7 @@ name: asahi
 on:
   push:
     branches: [main]
-    paths: ["asahi/**", "bundle/**", Cargo.toml, Cargo.lock, psboot.rev, .github/channel.sh, .github/push-artifact.sh, .github/push-site.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/asahi.yml, "!**.md"]
+    paths: ["asahi/**", "bundle/**", "install/**", Cargo.toml, Cargo.lock, psboot.rev, .github/channel.sh, .github/push-artifact.sh, .github/push-site.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/asahi.yml, "!**.md"]
   pull_request:
   # With a commit, no build: its files and bundles go into the channel (the job channel).
   workflow_dispatch:
@@ -39,7 +39,7 @@ jobs:
       pull-requests: read
     with:
       # As on.push.paths.
-      paths: asahi/*|bundle/*|Cargo.toml|Cargo.lock|psboot.rev|.github/channel.sh|.github/push-artifact.sh|.github/push-site.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/asahi.yml
+      paths: asahi/*|bundle/*|install/*|Cargo.toml|Cargo.lock|psboot.rev|.github/channel.sh|.github/push-artifact.sh|.github/push-site.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/asahi.yml
 
   # The *.rev pins, as build.sh, bundle.sh and install read them.
   pins:
@@ -182,7 +182,7 @@ jobs:
           for p in kernel-16k:psboot-asahi-platform kernel-16k-el10:psboot-asahi-platform-el10; do
             sudo PIN="${p%:*}" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PSBOOT_BUNDLE_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${p#*:}:latest" \
               PSBOOT_BUNDLE_SIGNER="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/asahi.yml@refs/heads/main" \
-              ./bundle.sh ../target/release/bundle-make "$r/psboot-install" "$r/psbootctl" esp "${p#*:}"
+              ./bundle.sh ../target/release/bundle-make ../target/aarch64-unknown-linux-musl/release/psboot-install "$r/psbootctl" esp "${p#*:}"
           done
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: github.ref == 'refs/heads/main'
@@ -190,7 +190,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         run: |
           for b in psboot-asahi-platform psboot-asahi-platform-el10; do
-            ../.github/sign.sh "$b/SHA256SUMS" psboot/target/aarch64-unknown-linux-musl/release/psboot-install \
+            ../.github/sign.sh "$b/SHA256SUMS" ../target/aarch64-unknown-linux-musl/release/psboot-install \
               "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$b:latest"
           done
       # What a system with an Asahi kernel of its own takes: update-m1n1/'s files, the sources of m1n1 and U-Boot with
@@ -208,7 +208,7 @@ jobs:
           tags=""
           [ "$GITHUB_REF_NAME" != main ] || tags+=" latest"
           [ "$GITHUB_EVENT_NAME" != pull_request ] || tags+=" pr-$PR"
-          export ONCE=1 INSTALLER="$PWD/psboot/target/aarch64-unknown-linux-musl/release/psboot-install"
+          export ONCE=1 INSTALLER="$GITHUB_WORKSPACE/target/aarch64-unknown-linux-musl/release/psboot-install"
           push() { "$GITHUB_WORKSPACE/.github/push-artifact.sh" "$1" "${COMMIT::12}$tags" "${@:2}"; }
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           a="$RUNNER_TEMP/artifact"
@@ -232,7 +232,7 @@ jobs:
           images="$(grep -oE 'ghcr\.io/[^ ]+:latest' kept/install.conf)"
           for i in $images; do
             mkdir "$RUNNER_TEMP/psboot"
-            sudo PSBOOT_KERNEL_BUNDLE="$i" psboot/target/aarch64-unknown-linux-musl/release/psboot-install kernel \
+            sudo PSBOOT_KERNEL_BUNDLE="$i" ../target/aarch64-unknown-linux-musl/release/psboot-install kernel \
               --to "$RUNNER_TEMP/psboot" --config kept/install.conf
             sudo rm -rf "$RUNNER_TEMP/psboot"
           done
@@ -308,16 +308,13 @@ jobs:
       - name: The bundles, then psboot-asahi
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq podman skopeo >/dev/null
+          sudo apt-get install -y -qq podman skopeo musl-tools >/dev/null
+          (cd .. && sh .github/rust.sh && PATH="$HOME/.cargo/bin:$PATH" sh install/build.sh aarch64)
           commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" --jq .sha)"
           i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          psboot="$i/psboot@$(cut -d' ' -f2 ../psboot.rev)"
-          sudo podman artifact pull -q "$psboot"
-          sudo podman artifact extract --title psboot-install-aarch64 "$psboot" "$RUNNER_TEMP/psboot-install"
-          sudo chmod 0755 "$RUNNER_TEMP/psboot-install"
           for b in psboot-asahi-platform psboot-asahi-platform-el10; do
-            ../.github/channel.sh "$RUNNER_TEMP/psboot-install" "$i/$b" "$commit" "$CHANNEL"
+            ../.github/channel.sh ../target/aarch64-unknown-linux-musl/release/psboot-install "$i/$b" "$commit" "$CHANNEL"
           done
           sudo skopeo copy -q --retry-times 3 --preserve-digests "docker://$i/psboot-asahi:${commit::12}" \
             "docker://$i/psboot-asahi:$CHANNEL"

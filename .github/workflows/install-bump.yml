@@ -1,0 +1,104 @@
+name: install-bump
+
+# What the installers name of images made elsewhere, by digest (install/pins): the runtime and the partitioning tool as
+# install.yml last built them on main. A change becomes the install-bump pull request, which install and tests then
+# check. Every image psboot's menu names (psboot's crates/lib/psboot-images/src/known) is installed on composefs beside
+# psboot, where bootc refuses some that it installs on ostree (install/tests/known.sh).
+
+on:
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/install-bump.yml, install/tests/known.sh, "install/pins/src/*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-bump-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bump:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    outputs:
+      known: ${{ steps.known.outputs.known }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: psboot
+        run: echo "rev=$(cut -d' ' -f1 psboot.rev)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/psboot
+          ref: ${{ steps.psboot.outputs.rev }}
+          path: psboot
+      # A pull request's own pins are the ones to try: main's builds may speak another contract than its installer.
+      - name: The newest builds
+        if: github.event_name != 'pull_request'
+        run: |
+          command -v skopeo >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq skopeo >/dev/null; }
+          for p in runtime:install-runtime partitioner:partitioner; do
+            i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${p#*:}"
+            digest="$(skopeo inspect --raw --retry-times 3 "docker://$i:latest" | sha256sum | cut -d' ' -f1)"
+            echo "$i@sha256:$digest" > "install/pins/src/${p%:*}.pin"
+          done
+          git diff
+      - name: The images psboot's menu names
+        id: known
+        run: |
+          jq -cnR '[inputs | {arch: (input_filename | sub(".*/"; "") | sub("\\.conf$"; "")), image: (sub("^image="; "") | sub(" .*"; ""))}]
+            | "known=\(.)"' -r psboot/crates/lib/psboot-images/src/known/*.conf >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pins
+          path: install/pins/src/*.pin
+
+  install:
+    needs: bump
+    name: ${{ matrix.image }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include: ${{ fromJSON(needs.bump.outputs.known) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pins
+          path: install/pins/src
+      - name: psboot-install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools dosfstools >/dev/null
+          sh .github/rust.sh
+          PATH="$HOME/.cargo/bin:$PATH" sh install/build.sh "$(uname -m)"
+      - run: sudo bash install/tests/known.sh "target/$(uname -m)-unknown-linux-musl/release/psboot-install" "${{ matrix.image }}"
+
+  pr:
+    needs: [bump, install]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pins
+          path: install/pins/src
+      - run: |
+          bash .github/bump-pr.sh pr --hand-commits fail install-bump "The installers' runtime and partitioning tool" \
+            "The newest builds of install/runtime and install/partitioner on main." install/pins/src -- install.yml tests.yml

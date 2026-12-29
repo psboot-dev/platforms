@@ -22,7 +22,7 @@ Usage:
                                  their nodes); with --erase, the SSD, which has no Linux yet, is erased first
                                  (asks, as init does)
   ps5-install install [IMAGE]    install IMAGE (default: the image this install follows) and boot from the SSD
-  ps5-install method ARGS...     the runtime's own commands (psboot's docs/contracts.md);
+  ps5-install method ARGS...     the runtime's own commands (docs/installer.md);
                                  --target m2|usb in ARGS names the drive
   ps5-install store IMAGE --to DRIVE [--live]
                                  store IMAGE, the installer runtime and, if IMAGE needs it, the platform kernel in

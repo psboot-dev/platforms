@@ -233,7 +233,8 @@ if [ -z "${PSBOOT:-}" ]; then
     # "Install from bootc" in free space and "Partition": crates/psboot-asahi, psboot with its install feature, and in the
     # initramfs psboot-install with install.conf, and https, by which it downloads. m1n1's logo is psboot's boot
     # logo too, where m1n1 draws it: U-Boot gives none.
-    (cd "$p" && PSBOOT_FEATURES=install sh build/install.sh aarch64)
+    # Its time is psboot's commit's: the kernel bundle with it stays the same from one commit here to the next.
+    SOURCE_DATE_EPOCH=$(git -C "$p" log -1 --format=%ct) sh "$here/../install/build.sh" aarch64
     # LICENSES names this kernel and what boot.bin holds.
     sed 's|$| (m1n1/boot.bin)|' "$w/boot.licenses" > "$w/licenses"
     # The build in psboot's version, by which psbootctl update takes only a newer psboot.efi: this repository's commit,
@@ -243,7 +244,7 @@ if [ -z "${PSBOOT:-}" ]; then
         PSBOOT_WITH=bt,keymap,net,pad,wifi,https,install,logo PSBOOT_HOSTAP=$h \
         PSBOOT_LICENSE_KERNEL="Linux $(tag linux): GPL-2.0-only; https://github.com/AsahiLinux/linux/tree/$(rev linux) with $(tr '\n' ' ' < "$here/patches/series" | sed 's/ $//') of patches/, configured by psboot-aarch64.config with kernel.config" \
         PSBOOT_LICENSES=$w/licenses \
-        PSBOOT_INSTALLER="${CARGO_TARGET_DIR:-$p/target}/aarch64-unknown-linux-musl/release/psboot-install" \
+        PSBOOT_INSTALLER="${CARGO_TARGET_DIR:-$here/../target}/aarch64-unknown-linux-musl/release/psboot-install" \
         PSBOOT_INSTALLER_CONF=$KEPT/install.conf PSBOOT_LOGO=$here/artwork/m1n1-256.png \
         sh "$p/build/psboot.sh" aarch64 "$k" "$w/out"
     # Where the boot command adds to psboot's command line, it gives the whole line in place of the UKI's: psboot-build's.

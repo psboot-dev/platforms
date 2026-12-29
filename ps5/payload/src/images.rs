@@ -18,7 +18,7 @@ pub fn first() -> Option<String> {
 /// The installer runtime by its digest, which an image store gets beside an image: psboot's pin, which the installer
 /// of the same psboot runs its method in. PSBOOT_RUNTIME (tests).
 pub fn runtime() -> String {
-    test_hook("PSBOOT_RUNTIME").unwrap_or_else(|| psboot_images::pins::runtime().into())
+    test_hook("PSBOOT_RUNTIME").unwrap_or_else(|| install_pins::runtime().into())
 }
 
 /// The boot files by their digest, those CI tested with this payload (ps5-payload.yml's PSBOOT_BOOT_FILES); a build without

@@ -9,6 +9,7 @@
 
 [`bundle/`](bundle) is what the first two share: `bundle/boot`, psboot's plugin that boots a kernel bundle, and
 `bundle/make`, which makes one; [docs/bundle.md](docs/bundle.md) has how it works, and the contract between them.
+[`install/`](install) is the installer behind psboot's "Install from bootc": [docs/installer.md](docs/installer.md).
 
 All are built from the psboot commit in `psboot.rev` (`<commit> sha256:<hex>`, the digest of the manifest of
 `ghcr.io/<owner>/psboot:<commit>`); the first two give a system without a kernel for its machine a
@@ -23,6 +24,9 @@ All are built from the psboot commit in `psboot.rev` (`<commit> sha256:<hex>`, t
 | `ps5-packages` | the PS5's kernel as packages of the distributions |
 | `asahi` | the Macs' installer repository, which is their directory of the site, and kernel bundles |
 | `asahi-stock` | stock images on the Macs' bundles in QEMU |
+| `bundle` | a kernel bundle under a bootc install and eight distributions in QEMU |
+| `install` | the installers' runtime and partitioning tool, and installs through them |
+| `install-bump` | weekly, a pull request for the installers' pins, after an install of every image psboot's menu names |
 | `web` | the page, its boot tests and its directory of the site |
 | `web-bootc` | by hand, bootc images in the page's psboot |
 | `tests` | the crates and the PS5's payload, `psboot.rev` against the lock files |
