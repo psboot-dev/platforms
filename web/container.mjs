@@ -122,7 +122,8 @@ function early(url, layer, { signal, got, taken, end, log }) {
       try {
         const res = await patient(url, { signal, headers: have ? { range: `bytes=${have}-` } : {} }, log);
         if (!res.ok) {
-          const again = res.status >= 500 || res.status === 408 || res.status === 429;
+          // A 429 has had its waits (patient).
+          const again = res.status >= 500 || res.status === 408;
           throw new (again ? Error : Wrong)(`the registry answered ${res.status}`);
         }
         let skip = res.status === 206 ? 0 : have;
