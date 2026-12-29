@@ -57,22 +57,7 @@ const COMPOSEFS: Aside = Aside {
     back: ".convert-back-composefs",
     gone: ".convert-gone-composefs",
 };
-/// 0.1's method's names, on a root that it left half way through a conversion.
-const OSTREE_3: Aside = Aside {
-    backend: Backend::Ostree,
-    dir: "ps5-ostree",
-    moving: "ps5-ostree.tmp",
-    back: "ps5-ostree.back",
-    gone: "ps5-ostree.gone",
-};
-const COMPOSEFS_3: Aside = Aside {
-    backend: Backend::Composefs,
-    dir: "ps5-composefs",
-    moving: "ps5-composefs.tmp",
-    back: "ps5-composefs.back",
-    gone: "ps5-composefs.gone",
-};
-const ALL: [Aside; 4] = [OSTREE, COMPOSEFS, OSTREE_3, COMPOSEFS_3];
+const ALL: [Aside; 2] = [OSTREE, COMPOSEFS];
 
 impl Aside {
     /// For a conversion that starts now.
@@ -93,14 +78,6 @@ impl Aside {
     }
 }
 
-/// Whether the top of `m` has what only an install of `b` has there.
-fn holds(m: &Path, b: Backend) -> bool {
-    match b {
-        Backend::Ostree => m.join("ostree/deploy").exists(),
-        Backend::Composefs => m.join("composefs").exists() || m.join("state").exists(),
-    }
-}
-
 /// The old install that waits on `m`, and how far it is. Two are refused: which one the root's other files belong to
 /// cannot be told.
 pub(super) fn waiting(m: &Path) -> Res<Option<(Aside, At)>> {
@@ -109,8 +86,6 @@ pub(super) fn waiting(m: &Path) -> Res<Option<(Aside, At)>> {
     let found: Vec<_> = dirs.filter(|w| m.join(name(w)).is_dir()).collect();
     match found[..] {
         [] => Ok(None),
-        // 0.1's rollback moves the old install back out of `dir` itself.
-        [(a, At::Aside)] if [OSTREE_3, COMPOSEFS_3].contains(&a) && holds(m, a.backend) => Ok(Some((a, At::Back))),
         [one] => Ok(Some(one)),
         _ => Err(format!(
             "more than one old install at the top of the root: {}; nothing written",
@@ -237,8 +212,6 @@ pub(super) fn put_back(m: &Path, (aside, at): (Aside, At), boot: impl FnOnce() -
         for e in new_entries(m)? {
             remove(&e)?;
         }
-    }
-    if !back.is_dir() {
         rename(&old_root, &back)?;
     }
     for e in fs::read_dir(&back).map_err(err(&back))?.flatten() {
@@ -345,8 +318,6 @@ mod tests {
         for (aside, dir, moving) in [
             (Aside::new(Backend::Ostree), ".convert-old-ostree", ".convert-moving-ostree"),
             (Aside::new(Backend::Composefs), ".convert-old-composefs", ".convert-moving-composefs"),
-            (OSTREE_3, "ps5-ostree", "ps5-ostree.tmp"),
-            (COMPOSEFS_3, "ps5-composefs", "ps5-composefs.tmp"),
         ] {
             let _ = fs::remove_dir_all(&m);
             // A run stopped after it had moved home. boot and ostree still belong to the old install.
@@ -371,7 +342,9 @@ mod tests {
         let _ = fs::remove_dir_all(&m);
         fs::create_dir_all(m.join("boot")).unwrap();
         assert_eq!(waiting(&m), Ok(None));
-        for (one, two) in [("ps5-ostree", ".convert-old-ostree"), ("ps5-composefs", "ps5-composefs.tmp")] {
+        for (one, two) in
+            [(".convert-old-ostree", ".convert-old-composefs"), (".convert-old-composefs", ".convert-moving-composefs")]
+        {
             fs::create_dir(m.join(one)).unwrap();
             assert!(waiting(&m).is_ok_and(|w| w.is_some_and(|(a, at)| a.dir == one && at == At::Aside)));
             fs::create_dir(m.join(two)).unwrap();
@@ -620,7 +593,7 @@ mod tests {
     #[test]
     fn a_convert_after_a_rollback_cut_short() {
         let m = std::env::temp_dir().join(format!("psboot-method-back-convert-{}", std::process::id()));
-        for aside in [OSTREE, COMPOSEFS] {
+        for aside in ALL {
             let (to, old) = (other(aside.backend), m.join(aside.dir));
             let _ = fs::remove_dir_all(&m);
             an_install(&old, aside.backend, false);
@@ -643,21 +616,5 @@ mod tests {
         fs::create_dir(m.join("composefs")).unwrap();
         assert_eq!(waiting(&m), Ok(Some((COMPOSEFS, At::Aside))));
         fs::remove_dir_all(&m).unwrap();
-    }
-
-    #[test]
-    fn a_rollback_0_1_cut_short() {
-        let dir = std::env::temp_dir().join(format!("psboot-method-back-3-{}", std::process::id()));
-        let (m, want) = (dir.join("root"), dir.join("want"));
-        for (aside, back) in [(OSTREE_3, "ostree"), (COMPOSEFS_3, "composefs"), (COMPOSEFS_3, "state")] {
-            let _ = fs::remove_dir_all(&dir);
-            an_install(&want, aside.backend, true);
-            an_install(&m.join(aside.dir), aside.backend, true);
-            fs::rename(m.join(aside.dir).join(back), m.join(back)).unwrap();
-            assert_eq!(waiting(&m), Ok(Some((aside, At::Back))));
-            put_back(&m, (aside, At::Back), || Ok(())).unwrap();
-            assert_eq!(tree(&m), tree(&want));
-        }
-        fs::remove_dir_all(&dir).unwrap();
     }
 }
