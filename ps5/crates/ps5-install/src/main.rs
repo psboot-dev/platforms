@@ -73,11 +73,6 @@ impl Program for Ps5Install {
         ]
     }
 
-    /// Its lines in the log, and no progress lines.
-    fn registry_hooks(&self) -> psboot_registry::Hooks {
-        psboot_registry::Hooks { log, progress: |_, _, _| {}, tick: || {} }
-    }
-
     /// A line of the log, as the method's own lines are.
     fn step_failed(&self, e: &str) {
         log(e);
