@@ -30,7 +30,7 @@ are used too. Nothing in the image changes, so the image updates and rolls back 
 bundle's whatever deployment boots. With a TPM the bundle's kernel and the initramfs as it boots are measured into PCR
 11, for a UKI too: what is sealed to that UKI does not open.
 
-A distribution installed from its packages boots on a bundle too: psboot's `tests/classic.sh` boots Fedora 45, Debian 13, Ubuntu
+A distribution installed from its packages boots on a bundle too: `bundle/tests/classic.sh` boots Fedora 45, Debian 13, Ubuntu
 24.04 and 26.04, Arch, openSUSE Tumbleweed and AlmaLinux 10 so. `psbootctl setup [ROOT]`, from the platform's psboot.efi
 (`sh psboot.efi setup /mnt`), puts the bundle there; run in the system itself, it also runs the platform's `hook`
 ("The contract", below). The modules are bound beside the distribution's own there, whose package manager goes on
@@ -84,7 +84,7 @@ psboot looks at the root's `/sbin/init`, or what `init=` names. Where that is ne
 it, and the entry has an initramfs, it adds a first program for that, which puts the bundle's files in `/run` but the
 units, then runs the initramfs' own `/init`. OpenRC takes no services from `/run`: `psbootctl setup` writes the three to
 `/etc/init.d`, where they do nothing on the system's own kernel (`rc-update add psboot-kernel-up default` turns on daily
-updates). An entry without an initramfs gets none of the bundle's modules. psboot's `tests/classic.sh` boots Alpine so. Busybox'
+updates). An entry without an initramfs gets none of the bundle's modules. `bundle/tests/classic.sh` boots Alpine so. Busybox'
 mdev, Alpine's default, sees what is plugged in later only on a kernel with `CONFIG_UEVENT_HELPER`: on another, use udev
 (`setup-devd udev`). With another init `psbootctl setup --force` puts the bundle there, and two services of your own run
 `os.sh` and `good.sh`, or `up.sh` for updates too.

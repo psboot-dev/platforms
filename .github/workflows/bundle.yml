@@ -1,0 +1,111 @@
+name: bundle
+
+# A kernel bundle of Fedora's kernel in QEMU: under a bootc install, and under distributions as their projects ship
+# them, installed from packages. The images are the latest, so not for main.
+
+on:
+  pull_request:
+    paths: [psboot.rev, "bundle/**", "asahi/crates/psboot-asahi/**", .github/workflows/bundle.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: bundle-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  FEDORA: 45
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: bundle-make, and a psboot with the bundle's plugin in psboot's UKI at psboot.rev
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq cpio zstd binutils podman >/dev/null
+          sh .github/rust.sh
+          rustup target add x86_64-unknown-linux-musl
+          RUSTFLAGS="-C relocation-model=static" cargo build -q --release --locked --target x86_64-unknown-linux-musl \
+            -p psboot-asahi -p bundle-make
+          mkdir out
+          cp target/x86_64-unknown-linux-musl/release/{psboot,bundle-make} out/
+          echo "$GITHUB_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          p="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot@$(cut -d' ' -f2 psboot.rev)"
+          podman artifact pull -q "$p"
+          mkdir artifact
+          podman artifact extract "$p" artifact
+          # An artifact's files keep no mode.
+          chmod +x artifact/psboot-build-x86_64
+          bundle/tests/psboot.sh x86_64 artifact out/psboot out/psboot.efi
+          cp artifact/psboot-build-x86_64 artifact/psbootctl-x86_64 artifact/psboot-stub-x86_64.efi out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-tests
+          path: out
+          retention-days: 1
+
+  boot:
+    name: boot (${{ matrix.name }})
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [bootc, fedora, debian, ubuntu, ubuntu-24.04, arch, opensuse, almalinux, alpine]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: psboot
+        run: echo "rev=$(cut -d' ' -f1 psboot.rev)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ github.repository_owner }}/psboot
+          ref: ${{ steps.psboot.outputs.rev }}
+          path: psboot
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle-tests
+          path: out
+      - name: QEMU, and the Fedora before's kernel
+        run: |
+          (cd psboot && sh .github/apt.sh install qemu-system-x86 qemu-utils ovmf kmod zstd cpio btrfs-progs xfsprogs)
+          [ -w /dev/kvm ] || sudo chmod 666 /dev/kvm
+          chmod +x out/psboot out/bundle-make out/psboot-build-x86_64 out/psbootctl-x86_64
+          image="quay.io/fedora/fedora-bootc:$((FEDORA - 1))"
+          sudo bash psboot/tests/pull.sh "$image"
+          mkdir -p work/kernel
+          sudo cp -r "$(sudo podman image mount "$image")/usr/lib/modules/." work/kernel/
+          sudo chmod -R a+rX work/kernel
+      - name: bundle/tests/classic.sh
+        if: matrix.name != 'bootc'
+        run: |
+          BUNDLE_MAKE=$PWD/out/bundle-make PSBOOT_BUILD=$PWD/out/psboot-build-x86_64 PSBOOTCTL=$PWD/out/psbootctl-x86_64 \
+            STUB=$PWD/out/psboot-stub-x86_64.efi OVMF=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            bundle/tests/classic.sh ${{ matrix.name }} out/psboot.efi work/kernel work/log
+      - name: A bootc install with the composefs backend and systemd-boot
+        if: matrix.name == 'bootc'
+        run: |
+          sudo bash psboot/tests/bootc-install.sh "quay.io/fedora/fedora-bootc:$FEDORA" composefs work/bootc.img
+          sudo chmod a+r work/bootc.img
+      - name: bundle/tests/bootc.sh
+        if: matrix.name == 'bootc'
+        run: |
+          (cd psboot && sh .github/rust.sh && sh .github/apt.sh install busybox-static e2fsprogs xorriso systemd-ukify \
+            systemd-boot-efi dosfstools mtools fdisk)
+          # psboot's test harness makes its own disks of a kernel: the bundle's.
+          mkdir -p work/tree/usr/lib && cp -r work/kernel work/tree/usr/lib/modules
+          KVM=1 PSBOOT_SRC=psboot BOOTC_DISK=work/bootc.img BUNDLE_MODULES=work/kernel OVMF=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            BUNDLE_MAKE=$PWD/out/bundle-make PSBOOTCTL=$PWD/out/psbootctl-x86_64 STUB=$PWD/out/psboot-stub-x86_64.efi \
+            bundle/tests/bootc.sh out/psboot work/tree work/log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: bundle-${{ matrix.name }}
+          path: work/log
