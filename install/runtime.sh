@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 what=$2
 case "$what" in
-runtime) sources=(install/psboot-method rust-toolchain.toml) ;;
+runtime) sources=(install/psboot-method Cargo.toml rust-toolchain.toml) ;;
 partitioner) sources=() ;;
 *) exit 2 ;;
 esac

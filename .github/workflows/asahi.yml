@@ -6,7 +6,7 @@ name: asahi
 on:
   push:
     branches: [main]
-    paths: ["asahi/**", "bundle/**", "install/**", Cargo.toml, Cargo.lock, psboot.rev, .github/channel.sh, .github/push-artifact.sh, .github/push-site.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/asahi.yml, "!**.md"]
+    paths: ["asahi/**", "bundle/**", "install/**", Cargo.toml, Cargo.lock, rust-toolchain.toml, psboot.rev, .github/channel.sh, .github/push-artifact.sh, .github/push-site.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/asahi.yml, "!asahi/tests/**", "!bundle/tests/**", "!install/tests/**", "!**.md"]
   pull_request:
   # With a commit, no build: its files and bundles go into the channel (the job channel).
   workflow_dispatch:
@@ -38,8 +38,8 @@ jobs:
       contents: read
       pull-requests: read
     with:
-      # As on.push.paths.
-      paths: asahi/*|bundle/*|install/*|Cargo.toml|Cargo.lock|psboot.rev|.github/channel.sh|.github/push-artifact.sh|.github/push-site.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/asahi.yml
+      # As on.push.paths, with the tests and the scripts no artifact is made of.
+      paths: asahi/*|bundle/*|install/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|psboot.rev|.github/apt.sh|.github/changes.sh|.github/workflows/changes.yml|.github/channel.sh|.github/push-artifact.sh|.github/push-site.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/asahi.yml
 
   # The *.rev pins, as build.sh, bundle.sh and install read them.
   pins:

@@ -10,12 +10,11 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: cargo
-    directories: [/, /ps5/shim]
+    directory: /
     schedule:
       interval: weekly
     ignore:
       - dependency-name: psboot*
-      - dependency-name: uboot-shim
     groups:
       crates:
         patterns: ["*"]

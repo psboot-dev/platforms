@@ -4,7 +4,7 @@ name: asahi-stock
 
 on:
   pull_request:
-    paths: [psboot.rev, "bundle/**", "install/**", "asahi/crates/**", asahi/bundle.sh, asahi/variants, "asahi/kernel-16k*.rev", asahi/rpm-sysext.rev, "asahi/fairydust/**", "asahi/platform/**", "asahi/tests/stock-boot*", .github/workflows/asahi-stock.yml]
+    paths: [psboot.rev, "bundle/**", "install/**", "asahi/crates/**", asahi/bundle.sh, asahi/variants, "asahi/kernel-16k*.rev", asahi/rpm-sysext.rev, "asahi/fairydust/**", "asahi/platform/**", "asahi/tests/stock-boot*", Cargo.toml, Cargo.lock, rust-toolchain.toml, .github/apt.sh, .github/rust.sh, .github/workflows/asahi-stock.yml]
   workflow_dispatch:
 
 concurrency:
