@@ -104,7 +104,7 @@ impl Platform for Generic {
 
     /// `devices DEV`, which every install asks for, is nothing here: lsblk and bootc read an ordinary GPT
     /// themselves. `devices DEV ESP`, for a root beside psboot on its ESP: a udev database in which that ESP is its
-    /// disk's only one ([`crate::free::devices`]). `esp` is a conversion's, which this installer does not do.
+    /// disk's only one ([`crate::free::devices`]).
     fn step(&self, step: &[String]) -> Res {
         match step.iter().map(String::as_str).collect::<Vec<_>>()[..] {
             ["devices", _] => Ok(()),

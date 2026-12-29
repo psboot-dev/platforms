@@ -22,11 +22,6 @@ pub trait Program: Sync {
     fn options(&self) -> &'static [(&'static str, bool)] {
         &[]
     }
-    /// psboot-registry's hooks: by default its lines in the log and its downloads' progress
-    /// ([`crate::registry_hooks`]).
-    fn registry_hooks(&self) -> psboot_registry::Hooks {
-        crate::registry_hooks()
-    }
     /// What the copy in the runtime says when a step the method asked for failed: by default `<command>: <error>` on
     /// stderr.
     fn step_failed(&self, e: &str) {
@@ -200,7 +195,7 @@ pub fn main_with(platform: &'static dyn Platform, program: &'static dyn Program)
     if let ["signed", dir, image, identity] = words[..] {
         end(kernel::signed(Path::new(dir), image, identity));
     }
-    psboot_registry::set_hooks(program.registry_hooks());
+    psboot_registry::set_hooks(crate::registry_hooks());
     if let Err(e) = program.setup(&a) {
         eprintln!("{}: {e}", program.command());
         exit(1);
