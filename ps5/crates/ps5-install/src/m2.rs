@@ -185,15 +185,14 @@ fn init_ready(write: bool) -> Res<Dev> {
     Ok(d)
 }
 
-/// Whether a GPT on the disk has the root init makes as its partition 1. Read from the disk, not from the kernel's
-/// partitions, which may not be there yet, with its backup. An error when that cannot be told: the disk is not read, a
-/// table on it fails its checks, one is where the kernel does not read it ([`gpt::unread`]), or it holds partitions
-/// init did not make (another tool's Linux, a distribution's own installer's).
-fn root_in(f: &File, sectors: u64) -> Res<bool> {
+/// Whether a GPT on the disk, shown `plain` or whole, has the root init makes as its partition 1. Read from the disk,
+/// not from the kernel's partitions, which may not be there yet, with its backup. An error when that cannot be told:
+/// the disk is not read, a table on it fails its checks, one is where the kernel does not read it ([`gpt::unread`]), or
+/// it holds partitions init did not make (another tool's Linux, a distribution's own installer's).
+fn root_in(f: &File, sectors: u64, plain: bool) -> Res<bool> {
     let refused = |why: &str| {
         Err(format!("{why}, so Linux may be on it; not erasing it. To erase it all the same: sudo ps5-install init"))
     };
-    let plain = gpt::plain(f);
     if !plain && let Some(why) = gpt::unread(f, sectors) {
         return refused(why);
     }
@@ -207,7 +206,7 @@ fn root_in(f: &File, sectors: u64) -> Res<bool> {
         match gpt::read_at(f, lba, 512) {
             Some(t) if t.iter().any(|e| e.n == 1 && e.name == M2_ROOT) => return Ok(true),
             // init_empty's, with nothing in it yet.
-            Some(t) => others |= plain && t.iter().any(|e| Some(e.n) != gpt::m2_esp(&t)),
+            Some(t) => others |= t.iter().any(|e| Some(e.n) != gpt::m2_esp(&t)),
             None => failed = true,
         }
     }
@@ -222,7 +221,7 @@ fn root_in(f: &File, sectors: u64) -> Res<bool> {
 fn has_root(path: &str) -> Res<bool> {
     let size = File::open(path).and_then(|mut f| Ok((f.seek(SeekFrom::End(0))?, f)));
     let (size, f) = size.map_err(|e| format!("{path}: {e}"))?;
-    root_in(&f, size / 512).map_err(|e| format!("{path}: {e}"))
+    root_in(&f, size / 512, gpt::plain(&f)).map_err(|e| format!("{path}: {e}"))
 }
 
 pub fn init(yes: bool) -> Res {
@@ -261,7 +260,7 @@ fn init_as(yes: bool, first: bool, root: bool) -> Res {
     let path = disk_path()?;
     let d = init_ready(true)?;
     let (sectors, from) = between(&d);
-    if first && root_in(&d.f, d.size / 512).map_err(|e| format!("{path}: {e}"))? {
+    if first && root_in(&d.f, d.size / 512, gpt::plain(&d.f)).map_err(|e| format!("{path}: {e}"))? {
         return Err(format!("{path} has a Linux partition now; not erasing it"));
     }
     let (start, end, esp_end) = layout(sectors);
@@ -544,6 +543,7 @@ mod tests {
     #[test]
     fn a_linux_root_is_looked_for_on_the_disk() {
         let (img, f) = image("root");
+        let root_in = |f: &File, sectors| super::root_in(f, sectors, gpt::plain(f));
         let refused = |sectors, why: &str| {
             let e = root_in(&f, sectors).unwrap_err();
             assert!(e.contains(why) && e.ends_with("sudo ps5-install init"), "{e}");
@@ -572,6 +572,9 @@ mod tests {
         assert_eq!(root_in(&f, SECTORS), Ok(false), "init_empty's");
         write(&named("other"));
         refused(SECTORS, "not the ones ps5-install init makes");
+        // The kernel shows an SSD with such a table whole: PS5 OS's areas are not left out.
+        let whole = super::root_in(&f, SECTORS, false).unwrap_err();
+        assert!(whole.contains("not the ones ps5-install init makes"), "{whole}");
         write(&named(M2_ROOT));
         assert_eq!(root_in(&f, SECTORS), Ok(true));
         // The primary gone: the backup says it still.
