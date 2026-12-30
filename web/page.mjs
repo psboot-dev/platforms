@@ -352,5 +352,3 @@ $("form").addEventListener("submit", (e) => {
     status(`Stopped (${end.kind}, ${end.code}). Boot again to start over.`);
   });
 });
-// index.html keeps Boot disabled until here.
-$("boot").disabled = false;
