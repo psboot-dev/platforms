@@ -19,6 +19,7 @@ import { cpio, pullStage, stage1 as stage1Of } from "./cpio.mjs";
 import { boot } from "./host.mjs";
 
 const w = mkdtempSync(join(tmpdir(), "psboot-container-"));
+process.on("exit", () => rmSync(w, { recursive: true, force: true }));
 const kernel = await WebAssembly.compile(readFileSync(fileURLToPath(import.meta.resolve("unkernel/unkernel.wasm"))));
 const stage1 = stage1Of(process.argv[2]);
 const stage = pullStage();
@@ -298,7 +299,6 @@ await boot({ kernel, stage1, cmdline: "psboot.root=LABEL=psb-shell psboot.entry=
   }) });
 check(/shell: pid 1 root \/dev\/wda rw/.test(out), "an image with neither a kernel nor an init: its shell as PID 1");
 
-rmSync(w, { recursive: true, force: true });
 if (fails.length) {
   console.log(`\nFAILED: ${fails.join("; ")}`);
   process.exit(1);

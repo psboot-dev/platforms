@@ -172,9 +172,9 @@ function shown() {
     const name = document.createElement("span");
     name.textContent = i.ref;
     const facts = document.createElement("small");
-    const pulled = i.at ? `pulled ${new Date(i.at).toLocaleDateString()}` : "";
+    const pulled = `pulled ${new Date(i.at).toLocaleDateString()}`;
     facts.textContent = pulled;
-    dataDiskInfo({ name: i.label }).then(({ bytes }) => bytes && (facts.textContent = [pulled, size(bytes)].filter(Boolean).join(", "))).catch(() => {});
+    dataDiskInfo({ name: i.label }).then(({ bytes }) => bytes && (facts.textContent = `${pulled}, ${size(bytes)}`)).catch(() => {});
     const button = (text, does) => {
       const b = document.createElement("button");
       Object.assign(b, { type: "button", className: "plain", textContent: text, ariaLabel: `${text}: ${i.ref}` });
@@ -291,7 +291,7 @@ async function images(kernel) {
   const open = new Map();
   const typed = $("image").value.trim();
   const ref = typed && normalRef(typed);
-  let chosen = ref && kept.finished().find((i) => typeof i.ref === "string" && normalRef(i.ref) === ref)?.label;
+  let chosen = ref && kept.finished().find((i) => i.ref === ref)?.label;
   const label = chosen ?? (ref && await nextLabel(ref));
   if (ref && !(await kept.hold(label))) throw new Error(`${ref} is in use in another tab`);
   if (ref && !chosen) {

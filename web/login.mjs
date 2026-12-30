@@ -41,6 +41,7 @@ const timer = setTimeout(() => {
 
 let disk, made;
 process.on("exit", () => made && rmSync(made, { recursive: true, force: true }));
+process.on("SIGINT", () => process.exit(130));
 if (existsSync(what)) disk = await openDisk(what, { readOnly: false });
 else {
   // The proxy answers pages: a browser would send the Origin.
