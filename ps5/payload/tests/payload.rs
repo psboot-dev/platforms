@@ -2,7 +2,7 @@
 //! a PS5 of its own and a free port for each scenario. GHCR_BOOT=<psboot-ps5 tag> also gets real boot files
 //! from ghcr.io.
 
-use psboot_test::standin::*;
+use install_standin::*;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -1242,7 +1242,7 @@ fn the_images_to_pick_from() {
     let ps5 = Ps5::new("psboot-images");
     let payload = ps5.serve(&[]);
     let images = payload.json("images")["images"].clone();
-    assert_eq!(images[0], json!({"ref": "ghcr.io/ublue-os/bazzite:stable", "name": "Bazzite (KDE)"}));
+    assert_eq!(images[0], json!({"ref": "ghcr.io/ublue-os/bazzite:stable", "name": "Bazzite (KDE Plasma)"}));
     assert_eq!(payload.json("status")["default_image"], images[0]["ref"]);
 
     eprintln!("=== a name alone is a known image's, and the installer gets its whole reference ===");

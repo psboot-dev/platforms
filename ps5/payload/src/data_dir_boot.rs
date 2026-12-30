@@ -4,7 +4,6 @@ use crate::settings::{self, InstallTarget, conf, data_dir, data_dir_str, install
 use crate::{disk, log, registry};
 use ps5_platform::conf::{HEAD, INSTALL, has_settings, settings_cpio, split_settings};
 use ps5_platform::{BZIMAGE, CMDLINE_TXT, DEFAULT_CMDLINE, SHIM, UKI, write_boot_files};
-use psboot_formats::pe;
 use psboot_images::settings::get;
 use std::collections::HashMap;
 use std::fs::File;
@@ -50,7 +49,7 @@ fn boot_files(r: &str) -> Result<HashMap<String, Vec<u8>>, String> {
     let Some(uki) = files.get(ART_UKI).filter(|_| shim && inst) else {
         return Err(format!("{r} lacks uboot-shim, psboot.efi or install.img: boot files from before UEFI"));
     };
-    if pe::end(uki) != Some(uki.len()) {
+    if psboot_shim::pe_end(uki) != Some(uki.len()) {
         return Err(format!("{r}: psboot.efi does not end with its last section, so the installer cannot follow it"));
     }
     Ok(files)

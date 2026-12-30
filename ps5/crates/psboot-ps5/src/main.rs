@@ -1,10 +1,10 @@
 //! PS5 stage-1: psboot with what the PS5 needs (README). `psboot-ps5 load`
 //! loads it for warm reboots.
+use next::{Listed, previous};
 use ps5_platform::cmdline;
 use ps5_platform::root::is_m2;
 use psboot::disk::Root;
 use psboot::{Boot, Opts, Plugin, bls, fail, log, ui};
-use psboot_bootc_layout::next::{Listed, previous};
 use std::ffi::CStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,6 +22,7 @@ mod firmware;
 mod installer;
 #[cfg(feature = "display-debug")]
 mod modeset;
+mod next;
 mod opt;
 mod pairings;
 mod reboot;
@@ -29,6 +30,7 @@ mod reboot;
 mod regdump;
 #[cfg(feature = "display-debug")]
 mod regtrace;
+mod shutdown;
 mod trampoline;
 
 const PREFIX: &str = "psboot-ps5";
@@ -139,7 +141,7 @@ fn main() {
         }
         Some("load") => return reboot::load().unwrap_or_else(|e| fail(format!("{e}; the reboot will not use kexec"))),
         Some("blessed") => {
-            match count::COUNTER.bless() {
+            match count::bless() {
                 Ok(true) => {}
                 Ok(false) => log!("not the default entry's deployment: the boot files stay"),
                 Err(e) => fail(format!("blessed: {e}")),

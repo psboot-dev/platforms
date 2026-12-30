@@ -1,7 +1,7 @@
 //! `psboot-install kernel ROOT`: a kernel bundle into an ostree root's /var from a stand-in registry, nothing when it
 //! is current, the whole of a newer one in its place.
 
-use psboot_test::standin::*;
+use install_standin::*;
 use std::fs;
 use std::process::Command;
 

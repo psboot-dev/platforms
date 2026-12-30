@@ -4,9 +4,9 @@
 //! hold refused before any download. The runtime is named by its index's digest too, as psboot pins it, or by its
 //! manifest's.
 
+use install_standin::*;
 use psboot_install::pick_stored as pick;
 use psboot_registry::store::{self as st, Store};
-use psboot_test::standin::*;
 use std::fs;
 
 const BIN: &str = env!("CARGO_BIN_EXE_psboot-install");

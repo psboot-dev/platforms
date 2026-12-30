@@ -44,6 +44,7 @@ pub fn bundle(owner: &str) -> String {
     format!("ghcr.io/{owner}/psboot-ps5-platform:latest")
 }
 
+use psboot_formats::uki::loader_info;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -77,14 +78,6 @@ pub const UKI: &str = "EFI/BOOT/BOOTX64.EFI";
 pub const SHIM: &str = "psboot/uboot-shim";
 /// Beside stage-1 as stage1/build.sh makes it, and beside an image's psboot.efi: U-Boot, which becomes [`SHIM`].
 pub const UBOOT_SHIM: &str = "uboot-shim";
-
-/// What an EFI binary's `#### LoaderInfo: … ####` marker says, as bootctl reads it.
-fn loader_info(b: &[u8]) -> Option<&str> {
-    const MARK: &[u8] = b"#### LoaderInfo: ";
-    let at = b.windows(MARK.len()).position(|w| w == MARK)? + MARK.len();
-    let len = b[at..].windows(5).take(256).position(|w| w == b" ####")?;
-    std::str::from_utf8(&b[at..at + len]).ok()
-}
 
 /// [`loader_info`] of an EFI binary: read as far as its marker, which can be megabytes in.
 fn loader_info_of(file: &Path) -> Option<String> {
@@ -179,13 +172,5 @@ mod tests {
         put(UKI, &far);
         assert!(boot_files(&d).is_some(), "the marker across two reads");
         std::fs::remove_dir_all(&d).unwrap();
-    }
-
-    #[test]
-    fn loader_info() {
-        use super::loader_info;
-        assert_eq!(loader_info(b"MZ..#### LoaderInfo: systemd-boot 258.2 ####\0.."), Some("systemd-boot 258.2"));
-        assert_eq!(loader_info(b"MZ #### LoaderInfo: psboot-stub 0.1.0 ####"), Some("psboot-stub 0.1.0"));
-        assert_eq!(loader_info(b"MZ no marker"), None);
     }
 }

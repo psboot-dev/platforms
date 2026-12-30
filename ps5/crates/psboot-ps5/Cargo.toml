@@ -21,7 +21,9 @@ psboot = { workspace = true, features = ["bootc", "bt", "commands", "install", "
 psboot-bootc-layout.workspace = true
 psboot-blk.workspace = true
 psboot-bt.workspace = true
+psboot-formats.workspace = true
 psboot-images.workspace = true
+psboot-rt.workspace = true
 psboot-install.workspace = true
 serde_json.workspace = true
 libc.workspace = true

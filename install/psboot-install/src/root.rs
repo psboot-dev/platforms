@@ -197,7 +197,7 @@ mod tests {
         let root = |config: Option<&str>, kernel: bool| {
             let _ = fs::remove_dir_all(&t);
             fs::create_dir_all(&t).unwrap();
-            let digest = crate::configs::tests::layout(&t, config);
+            let digest = psboot_mklive::fixture::layout(&t, config, false);
             let mut r = Root::new(&EXT4, "x", Backend::Ostree, Some("rt".into())).unwrap();
             r.stored.image = Some(store::Layout::standin(&t, &t.join("layout"), &digest));
             if kernel {

@@ -20,7 +20,7 @@ psboot-registry.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-psboot-test.workspace = true
+install-standin.workspace = true
 
 [[test]]
 name = "m2"

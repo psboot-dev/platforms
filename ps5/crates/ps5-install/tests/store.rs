@@ -4,7 +4,7 @@
 //! nothing before the image is found; and a loop disk named as psboot's "Install from bootc" names a USB drive. The
 //! store itself is psboot-install's tests'.
 
-use psboot_test::standin::*;
+use install_standin::*;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -39,7 +39,7 @@ fn runtime(w: &Work) -> Vec<u8> {
                   mount /root.img /target && echo /target > /run/psboot-install/tree\n";
     fs::create_dir_all(w.p("tree")).unwrap();
     fs::write(w.p("tree/data"), "installed\n").unwrap();
-    psboot_test::standin::runtime(w, "rt", method, &["mke2fs", "mkdir", "mount", "touch"], &[], Some("tree"))
+    install_standin::runtime(w, "rt", method, &["mke2fs", "mkdir", "mount", "touch"], &[], Some("tree"))
 }
 
 /// One install at a time: each unpacks its runtime in /run/psboot-install-runtime.
@@ -146,7 +146,7 @@ fn install_from_a_store() {
     eprintln!("=== a stored runtime of another method contract: store the image again, it says ===");
     let image2 = Oci::new("test/ps5-test", "latest", &[random(MIB)]);
     let old = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 1; exit 0; }\nexit 1\n";
-    let rt1 = Oci::new(RUNTIME_REPO, "old", &[psboot_test::standin::runtime(&w, "rt1", old, &[], &[], None)]);
+    let rt1 = Oci::new(RUNTIME_REPO, "old", &[install_standin::runtime(&w, "rt1", old, &[], &[], None)]);
     let env = serve(&reg, &image2, &rt1);
     let (ok, out) = store(&w, &env, &usb.0);
     assert!(ok, "{out}");

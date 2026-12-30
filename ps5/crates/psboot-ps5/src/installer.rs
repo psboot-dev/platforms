@@ -8,8 +8,7 @@ use psboot::{Opts, Plugin, fail, log};
 use psboot_images::installer::PART;
 use psboot_images::settings::{self, get, on};
 use std::fs;
-use std::io::{Seek, SeekFrom, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::io::{Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
@@ -203,12 +202,6 @@ fn divided(d: &Drive, f: &fs::File, plain: bool) -> Option<ByHand> {
     Some(ByHand { parts, esp, ..hand })
 }
 
-/// Readable by root only.
-fn write_private(path: &str, text: &str) -> std::io::Result<()> {
-    let _ = fs::remove_file(path);
-    fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?.write_all(text.as_bytes())
-}
-
 impl psboot::install::Installer for Menu {
     fn words(&self) -> psboot::install::Words {
         ps5_platform::conf::WORDS
@@ -236,7 +229,7 @@ impl psboot::install::Installer for Menu {
     }
 
     fn start(&self, conf: &str, net: Option<&str>) -> Result<Child, String> {
-        write_private(MENU_SETTINGS, conf).map_err(|e| format!("{MENU_SETTINGS}: {e}"))?;
+        psboot_rt::write_private(MENU_SETTINGS, conf.as_bytes()).map_err(|e| format!("{MENU_SETTINGS}: {e}"))?;
         let mut c = Command::new(installer());
         c.args(["auto", &installs(conf), "--settings", MENU_SETTINGS]);
         if let Some(n) = net {

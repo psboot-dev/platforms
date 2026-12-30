@@ -426,10 +426,10 @@ pub unsafe fn main(bp: u64, platform: unsafe fn(u64) -> Platform) -> u64 {
         false => (b, rda, rdsz),
     };
     let pre = parse::cpio_len(b);
-    if pre != 0 && (parse::pe_end(&b[pre..]).is_some() || parse::esp_end(&b[pre..]).is_some()) {
+    if pre != 0 && (psboot_shim::pe_end(&b[pre..]).is_some() || parse::esp_end(&b[pre..]).is_some()) {
         b.rotate_left(pre);
     }
-    let efi = parse::pe_end(b).unwrap_or(0) as u64;
+    let efi = psboot_shim::pe_end(b).unwrap_or(0) as u64;
     let end = if efi != 0 { efi } else { parse::esp_end(b).unwrap_or(0) as u64 };
     wr(slots::EFI, if efi != 0 { rda } else { 0 });
     wr(slots::EFI + 8, efi);

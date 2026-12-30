@@ -3,18 +3,6 @@
 version = 4
 
 [[package]]
-name = "adler2"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
-
-[[package]]
-name = "adler32furious"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a7de6b57eacbfc41e2b56113b8ddc1e884ec7f65c10f8613d90923444f195bc"
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -114,15 +102,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "crc32fast"
-version = "1.5.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
-dependencies = [
- "cfg-if",
-]
-
-[[package]]
 name = "crypto-common"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -148,31 +127,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
-name = "fdeflate"
-version = "0.3.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
-dependencies = [
- "simd-adler32",
-]
-
-[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
-
-[[package]]
-name = "flate2"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "975a0ab832310b6b56696e262b2e54af2f39ef6bdf51a5b82a2f559d5e3986c7"
-dependencies = [
- "crc32fast",
- "miniz_oxide 0.9.1",
- "sirocco",
- "zlib-rs",
-]
 
 [[package]]
 name = "getrandom"
@@ -219,6 +177,14 @@ dependencies = [
 [[package]]
 name = "install-pins"
 version = "0.1.1"
+
+[[package]]
+name = "install-standin"
+version = "0.1.1"
+dependencies = [
+ "psboot-images",
+ "serde_json",
+]
 
 [[package]]
 name = "itertools"
@@ -270,26 +236,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
-name = "miniz_oxide"
-version = "0.8.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
-dependencies = [
- "adler2",
- "simd-adler32",
-]
-
-[[package]]
-name = "miniz_oxide"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
-dependencies = [
- "adler2",
- "simd-adler32",
-]
-
-[[package]]
 name = "nom"
 version = "7.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -310,19 +256,6 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
-
-[[package]]
-name = "png"
-version = "0.18.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61"
-dependencies = [
- "bitflags",
- "crc32fast",
- "fdeflate",
- "flate2",
- "miniz_oxide 0.8.9",
-]
 
 [[package]]
 name = "proc-macro2"
@@ -363,7 +296,7 @@ dependencies = [
 [[package]]
 name = "psboot-blk"
 version = "0.2.0-pre.3"
-source = "git+https://github.com/psboot-dev/psboot#f37ba56da31f0c61c4fb7a609892abfa84256629"
+source = "git+https://github.com/psboot-dev/psboot#33e54d603fb9b1b9139ca392183859ccae91fc1c"
 dependencies = [
  "psboot-formats",
 ]
@@ -371,7 +304,7 @@ dependencies = [
 [[package]]
 name = "psboot-bootc-layout"
 version = "0.2.0-pre.3"
-source = "git+https://github.com/psboot-dev/psboot#f37ba56da31f0c61c4fb7a609892abfa84256629"
+source = "git+https://github.com/psboot-dev/psboot#33e54d603fb9b1b9139ca392183859ccae91fc1c"
 dependencies = [
  "psboot-formats",
 ]
@@ -379,17 +312,12 @@ dependencies = [
 [[package]]
 name = "psboot-bootcfg"
 version = "0.2.0-pre.3"
-source = "git+https://github.com/psboot-dev/psboot#f37ba56da31f0c61c4fb7a609892abfa84256629"
-
-[[package]]
-name = "psboot-chain"
-version = "0.2.0-pre.3"
-source = "git+https://github.com/psboot-dev/psboot#f37ba56da31f0c61c4fb7a609892abfa84256629"
+source = "git+https://github.com/psboot-dev/psboot#33e54d603fb9b1b9139ca392183859ccae91fc1c"
 
 [[package]]
 name = "psboot-clock"
 version = "0.2.0-pre.3"
-source = "git+https://github.com/psboot-dev/psboot#f37ba56da31f0c61c4fb7a609892abfa84256629"
+source = "git+https://github.com/psboot-dev/psboot#33e54d603fb9b1b9139ca392183859ccae91fc1c"
 dependencies = [
  "rustls",
 ]
@@ -397,16 +325,15 @@ dependencies = [
 [[package]]
 name = "psboot-formats"
 version = "0.2.0-pre.3"
-source = "git+https://github.com/psboot-dev/psboot#f37ba56da31f0c61c4fb7a609892abfa84256629"
+source = "git+https://github.com/psboot-dev/psboot#33e54d603fb9b1b9139ca392183859ccae91fc1c"
 dependencies = [
  "psboot-bootcfg",
- "psboot-chain",
 ]
 
 [[package]]
 name = "psboot-images"
 version = "0.2.0-pre.3"
-source = "git+https://github.com/psboot-dev/psboot#f37ba56da31f0c61c4fb7a609892abfa84256629"
+source = "git+https://github.com/psboot-dev/psboot#33e54d603fb9b1b9139ca392183859ccae91fc1c"
 dependencies = [
  "psboot-json",
  "sha2",
@@ -415,18 +342,19 @@ dependencies = [
 [[package]]
 name = "psboot-json"
 version = "0.2.0-pre.3"
-source = "git+https://github.com/psboot-dev/psboot#f37ba56da31f0c61c4fb7a609892abfa84256629"
+source = "git+https://github.com/psboot-dev/psboot#33e54d603fb9b1b9139ca392183859ccae91fc1c"
 
 [[package]]
 name = "psboot-logo"
 version = "0.2.0-pre.3"
-source = "git+https://github.com/psboot-dev/psboot#f37ba56da31f0c61c4fb7a609892abfa84256629"
+source = "git+https://github.com/psboot-dev/psboot#33e54d603fb9b1b9139ca392183859ccae91fc1c"
 
 [[package]]
 name = "psboot-payload"
-version = "0.2.67"
+version = "0.2.68"
 dependencies = [
  "install-pins",
+ "install-standin",
  "ps5",
  "ps5-platform",
  "ps5-std-rt",
@@ -435,7 +363,7 @@ dependencies = [
  "psboot-images",
  "psboot-logo",
  "psboot-registry",
- "psboot-test",
+ "psboot-shim",
  "qrcodegen",
  "ruzstd",
  "serde",
@@ -446,7 +374,7 @@ dependencies = [
 [[package]]
 name = "psboot-registry"
 version = "0.2.0-pre.3"
-source = "git+https://github.com/psboot-dev/psboot#f37ba56da31f0c61c4fb7a609892abfa84256629"
+source = "git+https://github.com/psboot-dev/psboot#33e54d603fb9b1b9139ca392183859ccae91fc1c"
 dependencies = [
  "psboot-clock",
  "psboot-images",
@@ -458,15 +386,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "psboot-test"
+name = "psboot-shim"
 version = "0.2.0-pre.3"
-source = "git+https://github.com/psboot-dev/psboot#f37ba56da31f0c61c4fb7a609892abfa84256629"
-dependencies = [
- "png",
- "psboot-formats",
- "psboot-images",
- "serde_json",
-]
+source = "git+https://github.com/psboot-dev/psboot#33e54d603fb9b1b9139ca392183859ccae91fc1c"
 
 [[package]]
 name = "qrcodegen"
@@ -608,9 +530,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.157"
+version = "1.0.158"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+checksum = "32677bed4724cf5acfc0a6e253be59bdf934239bd35e0e5f7c67966db69bf39a"
 dependencies = [
  "itoa",
  "memchr",
@@ -641,22 +563,6 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
-
-[[package]]
-name = "simd-adler32"
-version = "0.3.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
-
-[[package]]
-name = "sirocco"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe0bb60b4d32f2b470fe03345e9595395ea33f6ae1e41d2b2d83a8d7efe03fab"
-dependencies = [
- "adler32furious",
- "crc32fast",
-]
 
 [[package]]
 name = "subtle"
@@ -843,12 +749,6 @@ name = "zeroize"
 version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
-
-[[package]]
-name = "zlib-rs"
-version = "0.6.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
 
 [[package]]
 name = "zmij"

@@ -11,7 +11,7 @@ use bundle_format::{
     DIGESTS, DIR, DUE, EFI, ESP, FILES, FORMAT, GOOD, HOOK, IMAGE, KERNEL, NATIVE, NEW, PREVIOUS, RELEASE, RUN,
     SIGNATURE, SIGNED, SIGNER, SUMS, TRIES, VARIANTS, kept, native_in, readable, words,
 };
-use psboot_bootc_layout::root_var;
+use psboot_bootc_layout::stateroot_var;
 use psboot_core::home;
 use psboot_images::oci::{self, Image};
 use psboot_registry::store as st;
@@ -756,9 +756,50 @@ fn exchange(a: &Path, b: &Path) -> std::io::Result<()> {
     if r == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
 }
 
+/// The /var of a root mounted on `root`: an ostree install's (its one stateroot's), a composefs install's, else the
+/// root's own.
+fn root_var(root: &Path) -> Result<PathBuf, String> {
+    let deploy = root.join("ostree/deploy");
+    if deploy.is_dir() {
+        let states: Vec<PathBuf> = fs::read_dir(&deploy)
+            .map_err(|e| format!("{}: {e}", deploy.display()))?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.join("var").is_dir())
+            .collect();
+        return match &states[..] {
+            [one] => Ok(one.join("var")),
+            _ => Err(format!("{}: not one stateroot with a /var", deploy.display())),
+        };
+    }
+    let composefs = root.join(stateroot_var(""));
+    if root.join("composefs").is_dir() || composefs.is_dir() {
+        return Ok(composefs);
+    }
+    Ok(root.join("var"))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn the_var_of_each_root() {
+        let t = std::env::temp_dir().join(format!("psboot-install-var-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        let (ostree, composefs, plain) = (t.join("ostree-root"), t.join("composefs-root"), t.join("plain"));
+        let mk = |p: PathBuf| fs::create_dir_all(p).unwrap();
+        mk(ostree.join("ostree/deploy/default/var"));
+        mk(ostree.join("ostree/deploy/default/deploy"));
+        mk(composefs.join("composefs"));
+        mk(plain.join("var"));
+        assert_eq!(root_var(&ostree), Ok(ostree.join("ostree/deploy/default/var")));
+        assert_eq!(root_var(&composefs), Ok(composefs.join("state/os/default/var")));
+        assert_eq!(root_var(&plain), Ok(plain.join("var")));
+        mk(ostree.join("ostree/deploy/other/var"));
+        assert!(root_var(&ostree).is_err());
+        fs::remove_dir_all(&t).unwrap();
+    }
 
     #[test]
     fn the_artifact_named() {
@@ -943,7 +984,7 @@ pub(crate) mod tests {
         ] {
             let _ = fs::remove_dir_all(&t);
             fs::create_dir_all(&t).unwrap();
-            let digest = crate::configs::tests::layout_of(&t, config, linked);
+            let digest = psboot_mklive::fixture::layout(&t, config, linked);
             let dir = t.join("layout");
             let image = st::check(&dir, &digest).unwrap();
             assert_eq!(needed_by_layers(&dir, &image, bundle(), offline), Ok(need), "{config:?} {linked}");

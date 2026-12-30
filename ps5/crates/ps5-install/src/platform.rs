@@ -72,7 +72,8 @@ impl Platform for Ps5 {
                 Ok(Box::new(M2::new(Fat::None)))
             }
             Some("usb") => {
-                let (size, data) = (settings::usb_size(conf)?, settings::usb_data_gib(conf)? << 30);
+                let data = settings::gib(conf, settings::USB_DATA_GIB)?.unwrap_or(0);
+                let size = settings::usb_size(conf)?;
                 match settings::drive(conf)? {
                     Some((_, bytes)) if size.is_some_and(|s| s != bytes) => {
                         Err(format!("{}= and {}= name two sizes", settings::USB_SIZE, settings::DRIVE_SIZE))
@@ -155,7 +156,7 @@ mod tests {
         assert_eq!(name("image=x\ntarget=usb\nusb_size=32017047552\n"), Ok(USB_ROOT));
         assert_eq!(name("target=usb\nusb_size=32G\n"), Err("usb_size=32G: not a size in bytes".into()));
         assert_eq!(name("target=usb\nusb_size=1\nusb_data_gib=64\n"), Ok(USB_ROOT));
-        assert_eq!(name("target=usb\nusb_data_gib=6.5\n"), Err("usb_data_gib=6.5: not a number".into()));
+        assert_eq!(name("target=usb\nusb_data_gib=6.5\n"), Err("usb_data_gib=6.5: not a number of GiB".into()));
         assert_eq!(name("target=usb\ndrive=sda\n"), Err("drive=sda without drive_size=".into()));
         assert_eq!(name("target=usb\ndrive=../x\ndrive_size=1\n"), Err("drive ../x: a disk's name, as sda".into()));
         assert!(

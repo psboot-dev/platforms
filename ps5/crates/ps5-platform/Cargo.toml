@@ -10,3 +10,6 @@ publish.workspace = true
 psboot-blk.workspace = true
 psboot-formats.workspace = true
 psboot-images.workspace = true
+
+[dev-dependencies]
+psboot-shim.workspace = true

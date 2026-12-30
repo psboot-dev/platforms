@@ -1,7 +1,7 @@
 //! The install a loader's stage-1 runs with the settings it hands over: on the drive the settings' `target=` names,
 //! as the platform has it. Exit [`EXIT_NO_NETWORK`]: no network, stage-1 reboots.
 use crate::config::config;
-use crate::net::{ADDR, address, network, write_private};
+use crate::net::{ADDR, address, network};
 use crate::platform::{names, platform};
 use crate::root::Root;
 use crate::target::{self, Target};
@@ -207,7 +207,7 @@ fn new_token() -> Res<String> {
     });
     let t = token_from(&mut bytes).ok_or("/dev/urandom ran out")?;
     let _ = fs::create_dir_all("/run");
-    write_private(TOKEN, &t).map_err(|e| e.to_string())?;
+    psboot_rt::write_private(TOKEN, t.as_bytes()).map_err(|e| e.to_string())?;
     Ok(t)
 }
 
@@ -530,9 +530,9 @@ mod tests {
     }
 
     /// In `w`, the root of a runtime whose `method backends` says what its file `needs` has.
-    fn runtime_root(w: &psboot_test::standin::Work) -> std::path::PathBuf {
+    fn runtime_root(w: &install_standin::Work) -> std::path::PathBuf {
         let method = "#!/bin/sh\necho \"$METHOD_CONTRACT $*\" >>/asked\ncat /needs && [ -s /needs ]\n";
-        psboot_test::standin::runtime(w, "rt", method, &["cat"], &[], None);
+        install_standin::runtime(w, "rt", method, &["cat"], &[], None);
         w.p("rt")
     }
 
@@ -542,7 +542,7 @@ mod tests {
         use crate::backends::tests::{IMG, NEEDS, stored};
         use psboot_images::settings::Backend::{self, Composefs, Ostree};
         crate::free::tests::generic();
-        let w = psboot_test::standin::Work::new("psboot-install-backends-auto");
+        let w = install_standin::Work::new("psboot-install-backends-auto");
         let layout = stored(&w.p("image"), &[(IMG, b"070701 not an archive")]);
         let rt = runtime_root(&w);
         let run = |needs: &str, backend: Backend, is_stored: bool| {
@@ -577,7 +577,7 @@ mod tests {
     #[ignore = "needs root"]
     fn a_failed_install_is_undone() {
         crate::free::tests::generic();
-        let w = psboot_test::standin::Work::new("psboot-install-undone");
+        let w = install_standin::Work::new("psboot-install-undone");
         let rt = runtime_root(&w);
         fs::write(rt.join("needs"), "ostree\n").unwrap();
         let r = Root::new(&psboot_images::settings::EXT4, "x", settings::Backend::Ostree, Some("rt".into())).unwrap();

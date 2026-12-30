@@ -3,9 +3,10 @@
 mod boot;
 mod place;
 
-use psboot_core::{config, uki, version};
+use psboot_core::disk::{Space, space};
+use psboot_core::{config, home, uki, version};
 use psboot_formats::pe;
-use psboot_formats::uki::{LINUX, program};
+use psboot_formats::uki::{LINUX, loader_info, program};
 use std::collections::HashSet;
 use std::fs;
 use std::io::Cursor;
@@ -122,16 +123,13 @@ fn places(o: &Opts) -> Vec<PathBuf> {
 }
 
 fn is_psboot(b: &[u8]) -> bool {
-    let info = b"#### LoaderInfo: psboot-stub ";
-    b.windows(info.len()).any(|w| w == info)
+    loader_info(b).is_some_and(|i| i.starts_with("psboot-stub "))
 }
 
-/// psboot's Linux that comes with the psboot.efi `src`: beside it, else in the release's zip that `src` is in.
+/// psboot's Linux that comes with the psboot.efi `src`.
 fn linux_of(src: &Path) -> PathBuf {
-    let beside = src.with_file_name(LINUX.rsplit('/').next().unwrap());
-    let src = fs::canonicalize(src).unwrap_or(src.into());
-    let zip = src.ancestors().nth(3).filter(|_| src.ends_with("EFI/BOOT/BOOTX64.EFI")).map(|t| t.join(LINUX));
-    zip.filter(|z| !beside.is_file() && z.is_file()).unwrap_or(beside)
+    let (dir, name) = LINUX.rsplit_once('/').unwrap();
+    home::comes_with(src, name, dir)
 }
 
 /// The psboot.efi `given`, else the system's: its path and bytes, with its Linux from the file beside it: the MBR's code
@@ -198,17 +196,6 @@ fn the_rest(given: Option<&str>, dir: &Path) {
     }
 }
 
-/// What the file system of `p` has free, and its block's size, in bytes.
-fn space(p: &Path) -> Result<(u64, u64)> {
-    let c = std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
-    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
-        return Err(format!("{}: {}", p.display(), std::io::Error::last_os_error()));
-    }
-    let block = (s.f_frsize as u64).max(1);
-    Ok((s.f_bavail as u64 * block, block))
-}
-
 /// The psboot an MBR starts made the one of `given` when that is newer, with `shim`. Its directory; none with --graceful
 /// where no MBR starts one.
 fn update(o: &Opts, given: Option<&str>, shim: &[u8]) -> Result<Option<PathBuf>> {
@@ -227,7 +214,7 @@ fn update(o: &Opts, given: Option<&str>, shim: &[u8]) -> Result<Option<PathBuf>>
     let (had, new) = (version_of(&have), source.as_ref().map(|s| version_of(&s.1)).unwrap_or_default());
     match source {
         Some((src, data)) if data != have && version::newer(&new, &had) => {
-            let (free, block) = space(&dir)?;
+            let Space { free, block, .. } = space(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
             // Beside the one there, with a block for its name.
             let need = data.len().next_multiple_of(block as usize) as u64 + block;
             if need > free && free + p.drop_old(need - free) < need {
@@ -322,22 +309,9 @@ mod tests {
 
     /// One of `parts` alone.
     fn front(parts: &[(&str, &str)]) -> Vec<u8> {
-        let mut stub = vec![0u8; 0x400];
-        for (at, b) in [
-            (0, &b"MZ"[..]),
-            (0x3c, &[0x40]),
-            (0x40, b"PE\0\0"),
-            (0x54, &[0xf0]),
-            (0x58, &[0x0b, 2]),
-            (0x58 + 32, &[0, 0x10]),
-            (0x58 + 36, &[0, 2]),
-            (0x58 + 60, &[0, 4]),
-            (0x3c0, b"#### LoaderInfo: psboot-stub 0.1.0 ####"),
-        ] {
-            stub[at..at + b.len()].copy_from_slice(b);
-        }
-        let parts: Vec<_> = parts.iter().map(|(n, b)| (*n, b.as_bytes())).collect();
-        pe::build(&stub, &parts).unwrap()
+        let info = (".sdmagic", "#### LoaderInfo: psboot-stub 0.1.0 ####");
+        let parts: Vec<_> = [info].iter().chain(parts).map(|(n, b)| (*n, b.as_bytes())).collect();
+        pe::build(&pe::hollow("x86_64").unwrap(), &parts).unwrap()
     }
 
     #[test]

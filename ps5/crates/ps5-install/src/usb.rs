@@ -4,6 +4,7 @@ use crate::{DEVICE_WAIT, ROOT_MIN, set_root_arg};
 use ps5_platform::gpt::{self, Entry, Layout};
 use ps5_platform::probe::probe;
 use ps5_platform::root::{PENDING, USB_FAT, USB_ROOT, is_m2};
+use psboot_blk::root::on_usb;
 use psboot_install::Root;
 use psboot_install::cancel_point;
 use psboot_install::config;
@@ -87,12 +88,6 @@ fn find(wait: u32) -> Res<Drive> {
 /// The whole disks on a USB bus, and those `also` names, with their sizes in bytes: never the M.2 SSD (nvme), nor a
 /// disk built in.
 fn usb_disks(sys: &Path, also: &[String]) -> Vec<(String, u64)> {
-    let on_usb = |dir: &Path| {
-        let usb = |c: std::path::Component| {
-            c.as_os_str().to_str().and_then(|c| c.strip_prefix("usb")).is_some_and(|n| n.parse::<u32>().is_ok())
-        };
-        fs::canonicalize(dir).is_ok_and(|d| d.components().any(usb))
-    };
     let mut v: Vec<(String, u64)> = fs::read_dir(sys)
         .into_iter()
         .flatten()
