@@ -58,7 +58,7 @@ read -r url rev <<<"$pin"
 owner="${url#https://github.com/}"
 PSBOOT="ghcr.io/${owner%%/*}/psboot:${rev::12}"
 PSBOOT="${PSBOOT,,}"
-read -r drev digest < "$REPO/psboot.rev"
+read -r drev digest release < "$REPO/psboot.rev"
 # Its manifest's digest as podman has it; empty without it.
 stored() {
     "$PODMAN" artifact inspect "$PSBOOT" 2>/dev/null | grep -o '"Digest": *"sha256:[0-9a-f]*"' | grep -o 'sha256:.*[0-9a-f]' || true
@@ -125,10 +125,11 @@ else
 fi
 args+=(-v "$SHIM:/shim:ro" -e "GITHUB_REPOSITORY=${GITHUB_REPOSITORY:-}")
 # The build in psboot's version, for its menu and psboot.efi's .psbver: this repository's, <commit's UTC time,
-# YYYYMMDDhhmm>g<commit>, as psboot's own builds have psboot's. A shallow checkout has no commit count.
+# YYYYMMDDhhmm>g<commit>, as psboot's own builds have psboot's. A shallow checkout has no commit count. psboot.rev's
+# third word, if it has one, is this repository's own release, 0.2.0-pre.4.1, in place of psboot's.
 if build="$(TZ=UTC git -C "$ROOT" log -1 --date=format-local:%Y%m%d%H%M --abbrev=7 --format=%cdg%h 2>/dev/null)"; then
     git -C "$ROOT" diff --quiet HEAD -- 2>/dev/null || build="$build-dirty"
-    args+=(-e "PSBOOT_BUILD_ID=$build" -e "COMMIT=$(git -C "$ROOT" rev-parse HEAD)")
+    args+=(-e "PSBOOT_BUILD_ID=$build" -e "PSBOOT_RELEASE=$release" -e "COMMIT=$(git -C "$ROOT" rev-parse HEAD)")
 fi
 
 "$PODMAN" run --rm --platform linux/amd64 "${args[@]}" \

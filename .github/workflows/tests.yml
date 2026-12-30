@@ -120,11 +120,13 @@ jobs:
           command -v shellcheck >/dev/null || sh .github/apt.sh install shellcheck
           shellcheck -x -S warning $(git ls-files '*.sh') asahi/platform/hook ps5/kernel/packages/debian/{headers.postinst,image.script} \
             ps5/platform/run/psboot-kernel/bin/bazzite/rpm-ostree web/{pull,pull-dhcp,psboot-init}
-      - name: The three lock files are at psboot.rev, "<commit> <psboot's artifact's manifest digest>"
+      - name: The three lock files are at psboot.rev, "<commit> <psboot's artifact's manifest digest> [<psboot's version>.<n>]"
         run: |
           pin="$(stage1/psboot-rev.sh ../Cargo.lock ../uefi/Cargo.lock payload/Cargo.lock 2>&1)" || { echo "::error::$pin"; exit 1; }
           echo "psboot $pin"
-          [[ $(< ../psboot.rev) =~ ^${pin#* }\ sha256:[0-9a-f]{64}$ ]] || { echo "::error::psboot.rev is $(< ../psboot.rev)"; exit 1; }
+          v="$(sed -n '/^name = "psboot-core"$/{n;s/^version = "\(.*\)"$/\1/p}' ../Cargo.lock)"
+          [[ $(< ../psboot.rev) =~ ^${pin#* }\ sha256:[0-9a-f]{64}(\ ${v//./\\.}\.[0-9]+)?$ ]] ||
+            { echo "::error::psboot.rev is $(< ../psboot.rev)"; exit 1; }
 
   tests-ok:
     if: always()

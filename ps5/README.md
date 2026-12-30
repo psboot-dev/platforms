@@ -308,7 +308,9 @@ by hand, once psboot's CI has published that commit's `ghcr.io/<owner>/psboot`, 
 digest there, and with them the image the installer's test looks up (`tests/image`).
 
 `psboot.efi`'s version, by which `psbootctl update` takes only a newer one, is that psboot's with this repository's
-commit after it: `<psboot's version>+<time>g<hash>`.
+commit after it: `<psboot's version>^<time>g<hash>`. A release of this repository alone, between two of psboot's, is a
+third word in `../psboot.rev`, `0.2.0-pre.4.1` on psboot 0.2.0-pre.4, which stands in place of psboot's version there and
+in the Macs' `psboot.efi`. The next bump takes it out.
 
 ## Credits
 
