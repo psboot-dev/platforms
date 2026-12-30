@@ -61,17 +61,6 @@ fn mount_fat_in<'a>(
     devices.into_iter().find_map(|d| Some((d.clone(), mount_with(d, at, find)?)))
 }
 
-/// `text` as `name` next to the boot files.
-#[cfg(feature = "display-debug")]
-pub fn write(name: &str, text: &str) {
-    let Some((_, dir)) = mount_fat(|_| true) else { return };
-    let ok =
-        psboot::disk::remount_rw_at(FAT) && fs::write(Path::new(crate::text(FAT)).join(dir).join(name), text).is_ok();
-    psboot::log!("{} {name} next to the boot files", if ok { "wrote" } else { "could not write" });
-    unsafe { libc::sync() };
-    umount(FAT);
-}
-
 /// psboot's directory: `psboot` where the boot files' layout starts, the top of the FAT or their folder. Where no FAT
 /// has them, the one on a FAT with a kernel in it.
 pub fn home() -> Option<(PathBuf, PathBuf)> {
