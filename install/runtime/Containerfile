@@ -3,7 +3,7 @@
 # composefs) and converting a root in place. install/runtime.sh builds it, with the method beside this file.
 FROM quay.io/fedora/fedora-minimal:45
 # bootc asks bootctl its version for the composefs backend; mkfs.vfat makes the ESP.
-# e2fsprogs and btrfs-progs: convert's resize2fs, tune2fs and btrfs-convert; util-linux: blkid, mount.
+# e2fsprogs and btrfs-progs: convert's tune2fs and btrfs-convert; util-linux: blkid, mount.
 RUN dnf -y install --setopt=install_weak_deps=False bootc selinux-policy-targeted \
         btrfs-progs xfsprogs e2fsprogs dosfstools util-linux /usr/bin/bootctl && \
     dnf clean all && rm -rf /var/cache/* /var/log/* /usr/share/doc /usr/share/man /usr/share/locale

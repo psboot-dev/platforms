@@ -40,7 +40,8 @@ deleted, so a digest stays good. psboot-install, and with it every platform's in
   root's boot files; the method puts no loader there, which is the installer's to write, and needs none in the image.
   `--shared-esp` (composefs only) keeps the platform's loader: it is not formatted, every file on it before is there
   after, the same (what is too large to copy is compared by size and time), and the root's boot entry and kernel go
-  beside them. The installer sets the root's label last, then
+  beside them. The method refuses one with another system's boot entries, with a `loader/loader.conf` or with less than
+  320 MiB free. The installer sets the root's label last, then
   writes the platform's boot files: a root without its label is an unfinished install.
 - `--home HOME`: the partition HOME has an ext4, btrfs or xfs file system, which the installed system mounts as `/home`,
   read-write, in every later deployment too. The method writes nothing to HOME, and fails before it writes PART when it
