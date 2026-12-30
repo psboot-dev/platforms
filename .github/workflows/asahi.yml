@@ -113,10 +113,13 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: psboot
         run: echo "rev=$(cut -d' ' -f1 ../psboot.rev)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: ${{ github.repository_owner }}/psboot
           ref: ${{ steps.psboot.outputs.rev }}
           path: asahi/psboot

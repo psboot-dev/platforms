@@ -58,6 +58,8 @@ jobs:
       ref: ${{ steps.key.outputs.ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Key
         id: key
         env:
@@ -75,11 +77,16 @@ jobs:
         if: steps.key.outputs.have != 'true'
         env:
           REF: ${{ steps.key.outputs.ref }}
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           sudo bash kernel/build.sh work/kmod
           printf 'FROM scratch\nCOPY lib /lib\n' |
             sudo podman build -q -t "$REF" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -f - work/kmod
+      - name: Push
+        if: steps.key.outputs.have != 'true'
+        env:
+          REF: ${{ steps.key.outputs.ref }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           sudo podman push "$REF"
 
@@ -110,6 +117,8 @@ jobs:
       OGC: ${{ matrix.ogc }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Key
         id: key
         env:
@@ -132,7 +141,6 @@ jobs:
         if: steps.key.outputs.have != 'true'
         env:
           REF: ${{ steps.key.outputs.ref }}
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           sudo env OGC="$OGC" KERNEL_CONFIG=kernel/os.config KERNEL_WORK="$PWD/work/os-kernel" bash kernel/build.sh work/os
           grep -qx CONFIG_X86_PS5=y work/os/lib/modules/*/config
@@ -143,6 +151,12 @@ jobs:
           ls work/os/lib/firmware/amdgpu
           printf 'FROM scratch\nCOPY lib /lib\n' |
             sudo podman build -q -t "$REF" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -f - work/os
+      - name: Push
+        if: steps.key.outputs.have != 'true'
+        env:
+          REF: ${{ steps.key.outputs.ref }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           sudo podman push "$REF"
 
@@ -159,6 +173,8 @@ jobs:
       tags: ${{ steps.push.outputs.tags }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ps5/work/stage1-cache
