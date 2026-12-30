@@ -1,17 +1,16 @@
 //! Start Linux: ps5-linux-loader, sent to the ELF loader, then what Linux starts with, on the same connection.
 use crate::config::{ELF_LOADER, LOADER_WAIT, RETRY_WAIT, TRIES};
 use crate::settings::data_dir;
-use crate::{data_dir_boot, disk, handoff, log, ps5os, registry, site};
+use crate::{data_dir_boot, disk, handoff, log, ps5os, registry};
 use ps5_platform::{BZIMAGE, CMDLINE_TXT, DEFAULT_CMDLINE, DEFAULT_VRAM, INITRD, SHIM, UKI, VRAM_TXT};
 use serde::Deserialize;
-use sha2::Digest;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// The loader from PSBOOT_LOADER at build time, zstd-compressed; empty: downloaded from the site.
+/// The loader from PSBOOT_LOADER at build time, zstd-compressed; empty in a build for a test, which names a file.
 const LOADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/ps5-linux-loader.elf.zst"));
 
 /// Where the boot files come from for one start: in the loader's order (a USB drive's first), or as picked.
@@ -138,35 +137,18 @@ fn elf_len(elf: &[u8]) -> Option<usize> {
     (end <= elf.len()).then_some(end)
 }
 
-/// The sha256 of the loader on the site, from the build that published it.
-fn pinned() -> Option<String> {
-    option_env!("PSBOOT_LOADER_SHA256").map(str::to_string).or_else(|| registry::test_hook("PSBOOT_LOADER_SHA256"))
-}
-
-/// The loader from the site, if it is the one this payload was built with.
-fn download() -> Result<Vec<u8>, String> {
-    let want = pinned().ok_or("this payload has no ps5-linux-loader built in, nor its sha256 to check a download")?;
-    let elf = registry::get_bytes(&site("ps5-linux-loader.elf"))?;
-    let got = format!("{:x}", sha2::Sha256::digest(&elf));
-    if got != want {
-        return Err(format!(
-            "the downloaded ps5-linux-loader is not the one this payload was built for (sha256 {got})"
-        ));
-    }
-    Ok(elf)
-}
-
 fn loader() -> Result<Vec<u8>, String> {
-    let elf = if LOADER.is_empty() {
-        download()?
+    let mut elf = vec![];
+    if let Some(file) = registry::test_hook("PSBOOT_LOADER") {
+        elf = std::fs::read(&file).map_err(|e| format!("{file}: {e}"))?;
+    } else if LOADER.is_empty() {
+        return Err("this payload has no ps5-linux-loader built in".into());
     } else {
-        let mut elf = vec![];
         ruzstd::decoding::StreamingDecoder::new(LOADER)
             .map_err(|e| e.to_string())
             .and_then(|mut d| std::io::Read::read_to_end(&mut d, &mut elf).map_err(|e| e.to_string()))
             .map_err(|e| format!("the built-in loader: {e}"))?;
-        elf
-    };
+    }
     if !elf.starts_with(b"\x7fELF") {
         return Err("ps5-linux-loader is not an ELF file".into());
     }

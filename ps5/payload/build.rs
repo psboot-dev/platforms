@@ -1,5 +1,4 @@
-// Without PSBOOT_LOADER the payload downloads the loader when it starts Linux, and runs it only if its
-// sha256 is PSBOOT_LOADER_SHA256.
+// PSBOOT_LOADER is the loader the payload has built in; without it (a build for a test) it has none.
 // For the PS5, ps5-linux-loader's offsets and dumps from PS5_LINUX_LOADER_SRC are linked in.
 use std::path::Path;
 use std::process::Command;
@@ -15,11 +14,6 @@ fn main() {
         ruzstd::encoding::compress_to_vec(&elf[..], ruzstd::encoding::CompressionLevel::Fastest)
     });
     fs::write(out.join("ps5-linux-loader.elf.zst"), zst).unwrap();
-    println!("cargo:rerun-if-env-changed=PSBOOT_LOADER_SHA256");
-    if let Ok(sum) = env::var("PSBOOT_LOADER_SHA256") {
-        assert!(sum.len() == 64 && sum.bytes().all(|c| c.is_ascii_hexdigit()), "PSBOOT_LOADER_SHA256: {sum}");
-        println!("cargo:rustc-env=PSBOOT_LOADER_SHA256={}", sum.to_ascii_lowercase());
-    }
     // The boot files the payload puts on a PS5: by a digest, or a pull request's by its tag. Never latest, which
     // changes without the payload.
     for v in ["PSBOOT_BOOT_FILES", "PSBOOT_BOOT_TAG"] {

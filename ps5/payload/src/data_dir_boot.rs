@@ -3,7 +3,7 @@ use crate::config::{ART_INSTALL, ART_SHIM, ART_UKI, CONF};
 use crate::settings::{self, InstallTarget, conf, data_dir, data_dir_str, install_conf, with_label, with_root};
 use crate::{disk, log, registry};
 use ps5_platform::conf::{HEAD, INSTALL, has_settings, settings_cpio, split_settings};
-use ps5_platform::{BZIMAGE, CMDLINE_TXT, DEFAULT_CMDLINE, INSTALL_IMG, SHIM, UKI, write_boot_files};
+use ps5_platform::{BZIMAGE, CMDLINE_TXT, DEFAULT_CMDLINE, SHIM, UKI, write_boot_files};
 use psboot_formats::pe;
 use psboot_images::settings::get;
 use std::collections::HashMap;
@@ -201,7 +201,6 @@ pub fn update(r: &str) -> Result<(), String> {
     let files = boot_files(r)?;
     if let Some(dir) = fat {
         update_in(&dir, &files, |as_they_are| Ok(as_they_are.to_vec()))?;
-        write_in(&dir, INSTALL_IMG, &[&files[ART_INSTALL]])?;
         log(&format!("updated the boot files in {}", dir.display()));
     }
     if in_data {
