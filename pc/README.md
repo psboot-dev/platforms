@@ -71,8 +71,8 @@ on the image's ESP, so that the image starts on a BIOS too.
 
 ```sh
 sh uefi/build.sh uboot-shim
-UBOOT_SHIM="$PWD/uboot-shim" cargo build --release -p psboot-bios
-pc/tests/bios.sh target/release/psboot-bios <psboot.efi, linux-x86_64.efi beside it> <directory for the logs> # QEMU; psboot-bios static, for x86_64-unknown-linux-musl
+UBOOT_SHIM="$PWD/uboot-shim" cargo build --release --target x86_64-unknown-linux-musl -p psboot-bios
+pc/tests/bios.sh target/x86_64-unknown-linux-musl/release/psboot-bios <psboot.efi, linux-x86_64.efi beside it> <directory for the logs> # QEMU
 ```
 
 CI (`pc.yml`) publishes them with `uboot-shim-x86_64`, `uboot-shim-aarch64`, `LICENSES` and `SHA256SUMS` at
