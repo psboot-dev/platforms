@@ -24,6 +24,9 @@ on:
 permissions:
   contents: read
 
+env:
+  FEDORA: 45
+
 # A cancelled check is a red X on its commit, so main's runs queue. GitHub keeps one waiting run a group: a third push
 # cancels the second's, whose commit then has no artifact.
 concurrency:
@@ -145,7 +148,7 @@ jobs:
           sudo env OGC="$OGC" KERNEL_CONFIG=kernel/os.config KERNEL_WORK="$PWD/work/os-kernel" bash kernel/build.sh work/os
           grep -qx CONFIG_X86_PS5=y work/os/lib/modules/*/config
           sudo mkdir -p work/os/lib/firmware
-          sudo podman run --rm -v "$PWD/work/os/lib/firmware:/out" quay.io/fedora/fedora:45 \
+          sudo podman run --rm -v "$PWD/work/os/lib/firmware:/out" "quay.io/fedora/fedora:$FEDORA" \
             bash -c 'dnf -y -q install amd-gpu-firmware >/dev/null && mkdir /out/amdgpu &&
               cp -L /usr/lib/firmware/amdgpu/cyan_skillfish* /out/amdgpu/'
           ls work/os/lib/firmware/amdgpu
@@ -215,9 +218,9 @@ jobs:
           ls out/platform*
           grep -H . out/platform*/release
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
       - name: The bundles' signatures
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         run: |
           # out/platform is latest, out/platform-<kind> latest-<kind>.
           for d in out/platform*; do
@@ -270,10 +273,10 @@ jobs:
           sudo bash tests/installer-test.sh out/install.img out/test/ps5-install "$(cat tests/image)" \
             "${BUNDLE:-ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest}"
       - name: main's files, readable for the upload
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         run: sudo chmod -R a+rX out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         with:
           name: main
           path: ps5/out
@@ -288,7 +291,7 @@ jobs:
     continue-on-error: ${{ github.ref == 'refs/heads/main' }}
     needs: [platform, boot, stock]
     # Not a fork's.
-    if: needs.boot.outputs.tags || (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
+    if: needs.boot.outputs.tags || github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
@@ -338,9 +341,9 @@ jobs:
           grep -H . bundle/release
           head -n4 bundle/LICENSES
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
       - name: Its signature
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         run: |
           ../.github/sign.sh bundle/SHA256SUMS out/ps5-install \
             "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest-$TAG"
@@ -368,12 +371,12 @@ jobs:
           sh ../.github/apt.sh install --no-install-recommends qemu-system-x86 dosfstools cpio kmod zstd xz-utils
           chmod 0755 out/bundle-make out/psboot-ps5 out/psbootctl out/ps5-install
           sudo bash tests/stock-test.sh \
-            quay.io/fedora/fedora-bootc:45 quay.io/fedora/fedora-bootc:44 out
+            "quay.io/fedora/fedora-bootc:$FEDORA" "quay.io/fedora/fedora-bootc:$((FEDORA - 1))" out
 
   # main's artifacts, signed and tested above: consoles take latest by themselves.
   publish:
     needs: [boot, stock]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -421,6 +424,7 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5"
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           sh ../.github/apt.sh install musl-tools
+          (cd .. && sh .github/rust.sh)
           sh ../install/build.sh x86_64
           ../.github/channel.sh ../target/x86_64-unknown-linux-musl/release/psboot-install "$image-platform" "$commit" "$CHANNEL"
           sudo skopeo copy -q --retry-times 3 --preserve-digests "docker://$image:${commit::12}" "docker://$image:$CHANNEL"
