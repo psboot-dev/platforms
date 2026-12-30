@@ -27,9 +27,9 @@ sudo stage1/build.sh out/initrd.img work/kmod/lib/modules/<version>   # or none
 
 CI (`ps5.yml`) publishes them as `ghcr.io/<owner>/psboot-ps5` (`latest`, `pre`, the commit, `pr-<n>` with its head commit;
 a pull request writes neither `latest` nor the tag of a commit on `main`, nor the kernel `main` reuses):
-`bzImage`, `initrd.img` (psboot's kernel and stage-1, as the upstream PS5 loader starts them), `install.img` (the
-installer after stage-1), `uboot-shim`, `psboot.efi` (a UKI of both), `psboot-ps5`, `ps5-install`, `psbootctl`,
-`ps5-modprobe.conf` (the module options the PS5 needs, as stage-1 loads them) and `LICENSES`.
+`install.img` (the installer after stage-1), `uboot-shim`, `psboot.efi` (a UKI of psboot's kernel and stage-1),
+`psboot-ps5`, `ps5-install`, `psbootctl`, `ps5-modprobe.conf` (the module options the PS5 needs, as stage-1 loads them)
+and `LICENSES`.
 `psboot.efi` is a shell script too, which puts `psbootctl` in `/usr/local/bin` and runs it: on a PS5's Linux
 `sudo sh /boot/EFI/BOOT/BOOTX64.EFI` (`/boot/efi/…` on ostree) says which psboot is on the ESP.
 

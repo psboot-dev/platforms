@@ -3,7 +3,7 @@ name: ps5
 # psboot's PS5 kernel (psboot-ps5-kernel, built when kernel/ changes), the platform kernels (psboot-ps5-os-kernel)
 # and their bundles (psboot-ps5-platform:<tag> and :<tag>-ogc, and :<tag>-<distribution> with that one's own build of
 # the kernel), and psboot-ps5: the boot files a payload puts
-# on the PS5 (bzImage, initrd.img, install.img, uboot-shim, psboot.efi) with psboot-ps5, ps5-install, psbootctl, the
+# on the PS5 (install.img, uboot-shim, psboot.efi) with psboot-ps5, ps5-install, psbootctl, the
 # PS5's module options (ps5-modprobe.conf) and LICENSES.
 
 on:
@@ -239,7 +239,6 @@ jobs:
           kver="$(ls work/kmod/lib/modules)"
           sudo env STAGE1_CACHE="$PWD/work/stage1-cache" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
             bash stage1/build.sh out/initrd.img out/install.img "work/kmod/lib/modules/$kver"
-          sudo cp "work/kmod/lib/modules/$kver/vmlinuz" out/bzImage
           PSBOOTCTL_DIR="$PWD/work/bin" sh out/psboot.efi --help > /dev/null
           cmp work/bin/psbootctl out/psbootctl
           ls -l out

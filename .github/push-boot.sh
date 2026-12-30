@@ -8,8 +8,8 @@ push="$(realpath "$(dirname "$0")")/push-artifact.sh"
 cd "$1"
 image="$2"
 read -ra tags <<<"$3"
-"$push" "$image" "${tags[*]}" bzImage initrd.img install.img uboot-shim psboot.efi \
-    psboot-ps5 ps5-install psbootctl ps5-modprobe.conf LICENSES
+"$push" "$image" "${tags[*]}" install.img uboot-shim psboot.efi psboot-ps5 \
+    ps5-install psbootctl ps5-modprobe.conf LICENSES
 for b in '' -ogc; do
     (cd "platform$b" && "$push" "$image-platform" "${tags[*]/%/$b}" *)
 done

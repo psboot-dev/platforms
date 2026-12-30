@@ -205,13 +205,7 @@ fn take_back(file: &Path, remount: &dyn Fn(bool) -> bool) -> io::Result<()> {
 
 /// The name a boot of the entry `file` gives it, as systemd-boot counts: a try fewer left, one more done.
 fn counted_name(file: &Path) -> Option<PathBuf> {
-    let name = file.file_name()?.to_string_lossy();
-    let (plain, (left, done)) = match bls::counter(&name) {
-        (p, Some(t)) => (p, t),
-        _ => return None,
-    };
-    let (base, ext) = plain.rsplit_once('.')?;
-    Some(file.with_file_name(format!("{base}+{}-{}.{ext}", left.saturating_sub(1), done.saturating_add(1))))
+    Some(file.with_file_name(psboot_formats::bls::next(&file.file_name()?.to_string_lossy())?))
 }
 
 /// `uki` with what the loader handed over (as `root` has it) in front, as the loader puts it, at `out`.
