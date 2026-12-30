@@ -42,15 +42,12 @@ pub fn unread(f: &File, sectors: u64) -> Option<&'static str> {
     };
     // The kernel asks the first header alone.
     match (old(PS5_START + 1), sectors.checked_sub(1 + PS5_TAIL).and_then(old)) {
-        (Some(true), _) | (None, Some(true)) => {
-            Some("its partition table is of psboot 0.2.0-pre.2 or older, whose `ps5-install plain` changes it")
-        }
         (Some(false), _) => Some("its partition table is not read yet: restart first"),
-        (None, Some(false)) => Some(
-            "its partition table is gone but for the copy at its end, which no start reads; only \
-             `ps5-install init` (in psboot's shell, or with sudo in a running Linux) makes a new one, erasing the SSD",
-        ),
         (None, None) => None,
+        _ => Some(
+            "its partition table is one no start reads; only `ps5-install init` (in psboot's shell, or with sudo in \
+             a running Linux) makes a new one, erasing the SSD",
+        ),
     }
 }
 

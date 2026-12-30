@@ -529,16 +529,16 @@ mod tests {
         assert_eq!(root_in(&f, all), Ok(false), "no table");
         let unread = File::options().write(true).open(&img).unwrap();
         assert!(root_in(&unread, all).unwrap_err().starts_with("read: "));
-        // Between PS5 OS's areas of an SSD shown whole: written since, or an older psboot's; the backup says it too.
+        // Between PS5 OS's areas of an SSD shown whole: written since, or counted from the SSD's start; the backup too.
         write_table(&f, PS5_START, SECTORS, &parts(SECTORS, true).unwrap(), &g(0)).unwrap();
         refused(all, "not read yet: restart first");
         f.write_all_at(&[0; 512], (PS5_START + 1) * 512).unwrap();
-        refused(all, "gone but for the copy at its end");
+        refused(all, "one no start reads");
         let old = Layout::new(512, PS5_START, all - 1 - PS5_TAIL, 32, &g(0));
         gpt::write(&f, &old, &[]).unwrap();
-        refused(all, "`ps5-install plain` changes it");
+        refused(all, "one no start reads");
         f.write_all_at(&[0; 512], (PS5_START + 1) * 512).unwrap();
-        refused(all, "`ps5-install plain` changes it");
+        refused(all, "one no start reads");
 
         f.set_len(0).unwrap();
         f.set_len(SECTORS * 512).unwrap();
