@@ -513,7 +513,7 @@ mod tests {
         let root_in = |f: &File, sectors| gpt::m2_root(f, sectors, gpt::plain(f), signature_at);
         let refused = |sectors, why: &str| {
             let e = root_in(&f, sectors).unwrap_err();
-            assert!(e.contains(why) && e.contains("ps5-install init, in psboot's shell"), "{e}");
+            assert!(e.contains(why) && e.contains("not erasing it"), "{e}");
         };
         let all = SIZE / 512;
         assert_eq!(root_in(&f, all), Ok(false), "no table");
