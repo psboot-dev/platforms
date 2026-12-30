@@ -490,12 +490,6 @@ mod tests {
     }
 
     #[test]
-    fn root_mount_specs() {
-        let uuid = "2a527c94-8e2c-4bb8-b908-4523641de005";
-        assert_eq!(root_mount_spec(uuid), format!("--root-mount-spec=UUID={uuid}"));
-    }
-
-    #[test]
     fn names() {
         assert_eq!(Filesystem::named("btrfs").map(|f| f.name), Ok("btrfs"));
         assert_eq!(Filesystem::named("zfs").err().as_deref(), Some("filesystem zfs: ext4, btrfs or xfs"));

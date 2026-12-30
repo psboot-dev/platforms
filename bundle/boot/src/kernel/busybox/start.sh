@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# By the system's bash, its init script "$1": the bundle's files are in the /run that made when it starts systemd.
+# By the system's bash, its init script "$1": the bundle's files are in the initramfs' /run, which
+# switch_root.sh moved here.
 run="${0%/psboot-kernel/*}"
 exec() {
 	# Redirections alone, which end with this function.
