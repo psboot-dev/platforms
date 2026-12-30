@@ -75,7 +75,12 @@ jobs:
           p="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot@$(cut -d' ' -f2 psboot.rev)"
           sudo podman artifact pull -q "$p"
           sudo podman artifact extract --title "$EFI" "$p" work/psboot.efi
-          sudo chown "$(id -u)" work/psboot.efi
+          mkdir -p work/two
+          [ "$ARCH" != x86_64 ] || {
+            sudo podman artifact extract --title psboot-x86_64-stub.efi "$p" work/two/psboot.efi
+            sudo podman artifact extract --title linux-x86_64.efi "$p" work/two/linux-x86_64.efi
+          }
+          sudo chown -R "$(id -u)" work/psboot.efi work/two
       - name: The shim starts it, and what is around it
         run: uefi/tests/shim.sh "out/uboot-shim-$ARCH" work/psboot.efi work/logs
       - name: psboot-bios, and what the site has beside it
@@ -98,7 +103,7 @@ jobs:
           } > out/LICENSES
       - name: A BIOS PC's disks
         if: matrix.arch == 'x86_64'
-        run: pc/tests/bios.sh out/psboot-bios work/psboot.efi work/logs
+        run: pc/tests/bios.sh out/psboot-bios work/two/psboot.efi work/logs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

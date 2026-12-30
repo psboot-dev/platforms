@@ -4,6 +4,8 @@ mod boot;
 mod place;
 
 use psboot_core::{config, uki, version};
+use psboot_formats::pe;
+use psboot_formats::uki::{LINUX, program};
 use std::fs;
 use std::io::Cursor;
 use std::os::unix::ffi::OsStrExt;
@@ -33,7 +35,8 @@ const USAGE: &str = "usage: psboot-bios [status]              the disks whose MB
        psboot-bios image <image> [<kernel arguments>]
                                        boot code in a disk image, for the psboot.efi in EFI/BOOT on its ESP
   --esp <dir>   the ESP, or a directory on ext4, xfs or btrfs, else $SYSTEMD_ESP_PATH, else /efi, /boot/efi or /boot
-<psboot.efi> left out: /usr/lib/psboot/psboot.efi, a package's or an image's.";
+<psboot.efi> left out: /usr/lib/psboot/psboot.efi, a package's or an image's. Its Linux, linux-x86_64.efi, is read from
+beside it or from the release's unpacked zip it is in: both are one file on the disk.";
 
 #[derive(Default)]
 pub struct Opts {
@@ -117,13 +120,26 @@ fn is_psboot(b: &[u8]) -> bool {
     b.windows(info.len()).any(|w| w == info)
 }
 
-/// The psboot.efi `given`, else the system's: its path and bytes.
+/// psboot's Linux that comes with the psboot.efi `src`: beside it, else in the release's zip that `src` is in.
+fn linux_of(src: &Path) -> PathBuf {
+    let beside = src.with_file_name(LINUX.rsplit('/').next().unwrap());
+    let src = fs::canonicalize(src).unwrap_or(src.into());
+    let zip = src.ancestors().nth(3).filter(|_| src.ends_with("EFI/BOOT/BOOTX64.EFI")).map(|t| t.join(LINUX));
+    zip.filter(|z| !beside.is_file() && z.is_file()).unwrap_or(beside)
+}
+
+/// The psboot.efi `given`, else the system's: its path and bytes, with its Linux from the file beside it: the MBR's code
+/// reads one file.
 fn source(given: Option<&str>) -> Result<(PathBuf, Vec<u8>)> {
     let p = PathBuf::from(given.unwrap_or(SYSTEM_EFI));
     if given.is_none() && !p.exists() {
         return Err("which psboot.efi? EFI/BOOT/BOOTX64.EFI of psboot-x86_64.zip".into());
     }
-    let b = read(&p)?;
+    let mut b = read(&p)?;
+    if is_psboot(&b) && matches!(program(&mut Cursor::new(&b)), Ok(true)) {
+        let linux = linux_of(&p);
+        b = pe::join(&b, &read(&linux)?).map_err(|e| format!("{} with {}: {e}", p.display(), linux.display()))?;
+    }
     if !is_psboot(&b) || uki::info_at(&mut Cursor::new(&b), 0).is_err() {
         return Err(format!("{}: not psboot", p.display()));
     }
@@ -283,6 +299,11 @@ mod tests {
 
     /// A psboot.efi of `parts`.
     pub fn efi(parts: &[(&str, &str)]) -> Vec<u8> {
+        front(&[parts, &[(".linux", "K")]].concat())
+    }
+
+    /// One of `parts` alone.
+    fn front(parts: &[(&str, &str)]) -> Vec<u8> {
         let mut stub = vec![0u8; 0x400];
         for (at, b) in [
             (0, &b"MZ"[..]),
@@ -297,8 +318,8 @@ mod tests {
         ] {
             stub[at..at + b.len()].copy_from_slice(b);
         }
-        let parts: Vec<_> = parts.iter().chain([&(".linux", "K")]).map(|(n, b)| (*n, b.as_bytes())).collect();
-        psboot_formats::pe::build(&stub, &parts).unwrap()
+        let parts: Vec<_> = parts.iter().map(|(n, b)| (*n, b.as_bytes())).collect();
+        pe::build(&stub, &parts).unwrap()
     }
 
     #[test]
@@ -312,5 +333,19 @@ mod tests {
         assert!(of(&efi(&[(version::MACHINE, "ps5")])).unwrap_err().ends_with("psboot for ps5, not for a PC"));
         assert!(of(b"MZ").unwrap_err().ends_with("not psboot"));
         fs::remove_file(&p).unwrap();
+    }
+
+    #[test]
+    fn psboot_efi_and_its_linux_are_one_file() {
+        let d = std::env::temp_dir().join(format!("psboot-bios-linux-{}", std::process::id()));
+        let (zip, lib) = (d.join("EFI/BOOT/BOOTX64.EFI"), d.join("lib/psboot.efi"));
+        let linux = pe::build(&pe::hollow("x86_64").unwrap(), &[(".osrel", b"ID=psboot\n"), (".linux", b"K")]).unwrap();
+        for (at, beside) in [(&zip, d.join(LINUX)), (&lib, d.join("lib/linux-x86_64.efi"))] {
+            put(at, &front(&[(version::VERSION, "0.2.0")])).unwrap();
+            assert!(source(at.to_str()).unwrap_err().contains("linux-x86_64.efi: "));
+            put(&beside, &linux).unwrap();
+            assert!(source(at.to_str()).unwrap().1 == efi(&[(version::VERSION, "0.2.0")]));
+        }
+        fs::remove_dir_all(&d).unwrap();
     }
 }

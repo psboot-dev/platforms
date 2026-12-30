@@ -1,8 +1,9 @@
 #!/bin/bash
 # psboot-bios's disks in QEMU, started by SeaBIOS: an image, and disks installed on from a running Linux.
-# Usage: pc/tests/bios.sh <psboot-bios> <psboot.efi> <directory for the logs>
+# Usage: pc/tests/bios.sh <psboot-bios> <psboot.efi, linux-x86_64.efi beside it> <directory for the logs>
 set -euo pipefail
 BIOS="$1" EFI="$2" OUT="$3"
+LINUX_EFI="$(dirname "$EFI")/linux-x86_64.efi"
 HERE="$(dirname "$0")"
 # shellcheck source=uefi/tests/lib.sh
 . "$HERE/../../uefi/tests/lib.sh"
@@ -25,8 +26,9 @@ image() {
     truncate -s 320M "$W/image.part"
     mkfs.vfat -F 32 "$W/image.part" > /dev/null
     entry image > "$W/image.conf"
-    mmd -i "$W/image.part" ::/EFI ::/EFI/BOOT ::/loader ::/loader/entries
+    mmd -i "$W/image.part" ::/EFI ::/EFI/BOOT ::/loader ::/loader/entries ::/psboot
     mcopy -i "$W/image.part" "$EFI" ::/EFI/BOOT/BOOTX64.EFI
+    mcopy -i "$W/image.part" "$LINUX_EFI" ::/psboot/
     mcopy -i "$W/image.part" "$W/linux" ::/vmlinuz
     mcopy -i "$W/image.part" "$W/final.img" ::/final.img
     mcopy -i "$W/image.part" "$W/image.conf" ::/loader/entries/
@@ -51,6 +53,7 @@ disk ext4
 cp "$HERE/init" "$W/install/init"
 cp "$BIOS" "$W/install/usr/bin/psboot-bios"
 cp "$EFI" "$W/install/files/psboot.efi"
+cp "$LINUX_EFI" "$W/install/files/"
 cp "$W/linux" "$W/install/files/vmlinuz"
 cp "$W/final.img" "$W/install/files/"
 chmod 755 "$W/install/init" "$W/install/usr/bin/psboot-bios"
