@@ -341,7 +341,7 @@ fn m2_erased_by_auto() {
 
 fn write_ssd_table(img: &Path, table: &[Entry]) {
     let f = File::options().read(true).write(true).open(img).unwrap();
-    m2::write_table(&f, 0, SSD / 512, table, &m2::guid().unwrap()).unwrap();
+    m2::write_table(&f, 0, SSD / 512, table, &psboot_install::guid().unwrap()).unwrap();
 }
 
 /// The SSD in `file` as the kernel shows it with a GPT between PS5 OS's areas.
@@ -413,7 +413,7 @@ fn a_chosen_partition() {
     let root = |n, first_lba, name: &str| Entry {
         n,
         kind: gpt::ROOT_X86_64.into(),
-        uuid: m2::guid().unwrap(),
+        uuid: psboot_install::guid().unwrap(),
         name: name.into(),
         first_lba,
         last_lba: first_lba + (1 << 20) - 1,

@@ -11,7 +11,7 @@ use ps5_platform::gpt::ESP;
 use ps5_platform::probe::probe;
 use ps5_platform::root::{CONNECTION, Disks, Sysfs, disk_of};
 use ps5_platform::{CMDLINE_TXT, DEFAULT_CMDLINE, VIOLA_FIRMWARE, boot_files, cmdline, conf};
-use psboot::cpio::{DIR, Entry, FILE};
+use psboot::cpio::{Entry, FILE, with_dirs};
 use psboot::disk::{remount_ro_at, remount_rw_at, umount};
 use psboot::{Boot, Plugin, bls, log};
 use std::cell::Cell;
@@ -223,19 +223,9 @@ fn with_handed(root: &Path, uki: &Path, out: &Path) -> io::Result<()> {
     for n in names.filter(|n| root.join(n).is_file()) {
         files.push((n, fs::read(root.join(n))?));
     }
-    let mut dirs: Vec<String> = files
-        .iter()
-        .flat_map(|(n, _)| Path::new(n).ancestors().skip(1).map(|a| a.to_string_lossy().into_owned()))
-        .filter(|d| !d.is_empty())
-        .collect();
-    dirs.sort();
-    dirs.dedup();
     let mode = |n: &str| if n == CONNECTION { 0o600 } else { 0o644 };
-    let entries = dirs
-        .iter()
-        .map(|d| Entry::new(d, DIR | 0o755, &[]))
-        .chain(files.iter().map(|(n, b)| Entry::new(n, FILE | mode(n), b)));
-    in_front(entries, uki, out, 0o600)
+    let entries = files.iter().map(|(n, b)| Entry::new(n, FILE | mode(n), b));
+    in_front(with_dirs(entries), uki, out, 0o600)
 }
 
 #[cfg(test)]
@@ -318,7 +308,7 @@ mod tests {
         assert!(rest == b"MZ uki" && archive.len() % 4 == 0);
         let entries = psboot::cpio::read(archive).unwrap();
         let names: Vec<_> = entries.iter().map(|e| e.name).collect();
-        let want = ["lib", "lib/firmware", "lib/firmware/amdgpu", "psboot", CONNECTION, conf::TIME];
+        let want = ["psboot", CONNECTION, conf::TIME, "lib", "lib/firmware", "lib/firmware/amdgpu"];
         assert_eq!(names, [&want[..], &["lib/firmware/amdgpu/viola_ce.bin"]].concat());
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(fs::metadata(&out).unwrap().permissions().mode() & 0o777, 0o600);

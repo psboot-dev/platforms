@@ -81,7 +81,7 @@ pub const SHIM: &str = "psboot/uboot-shim";
 pub const UBOOT_SHIM: &str = "uboot-shim";
 
 /// What an EFI binary's `#### LoaderInfo: … ####` marker says, as bootctl reads it.
-pub fn loader_info(b: &[u8]) -> Option<&str> {
+fn loader_info(b: &[u8]) -> Option<&str> {
     const MARK: &[u8] = b"#### LoaderInfo: ";
     let at = b.windows(MARK.len()).position(|w| w == MARK)? + MARK.len();
     let len = b[at..].windows(5).take(256).position(|w| w == b" ####")?;

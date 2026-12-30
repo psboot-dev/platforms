@@ -37,6 +37,7 @@ pub use auto::{EXIT_NO_NETWORK, cancel_point};
 pub use blkpg::kernel_parts;
 pub use chosen::Chosen;
 pub use config::{Config, config, hook as test_hook};
+pub use free::guid;
 pub use generic::{COMMANDS as GENERIC_COMMANDS, GENERIC};
 pub use kmod::{DIR as MODULES_DIR, load as load_modules};
 pub use partition::{Divided, command as partition};

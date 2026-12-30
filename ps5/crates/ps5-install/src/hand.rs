@@ -51,21 +51,25 @@ fn open(disk: &str) -> Res<File> {
     File::open(disk).map_err(|e| format!("{disk}: {e}"))
 }
 
+/// The M.2 SSD's path when `drive` is it, by its path or its name.
+pub fn only_m2(drive: &str) -> Res<String> {
+    let disk = disk_path()?;
+    match drive == disk || format!("/dev/{drive}") == disk {
+        true => Ok(disk),
+        false => Err(format!("{drive} is not the M.2 SSD; not changing it")),
+    }
+}
+
 /// `target=part`: only on the M.2 SSD.
 pub fn target(conf: &str) -> Res<Box<dyn Target>> {
-    match named_drive(conf)? {
-        Some(d) if d != disk_path()? => Err(format!("{d} is not the M.2 SSD; not changing it")),
-        _ => Ok(Box::new(Chosen::new(&M2_DRIVE, conf)?)),
-    }
+    named_drive(conf)?.map(|d| only_m2(&d)).transpose()?;
+    Ok(Box::new(Chosen::new(&M2_DRIVE, conf)?))
 }
 
 /// `partition DRIVE [--erase] [-- PROGRAM ARGS...]`: psboot-install's; with `erase`, the M.2 SSD first gets a table
 /// with only an ESP, unless it has a Linux partition.
 pub fn command(drive: &str, erase: bool, yes: bool, program: &[&str]) -> Res {
-    let disk = disk_path()?;
-    if drive != disk && format!("/dev/{drive}") != disk {
-        return Err(format!("{drive} is not the M.2 SSD; not changing it"));
-    }
+    let disk = only_m2(drive)?;
     if erase {
         m2::init_empty(yes)?;
     }
@@ -88,12 +92,12 @@ mod tests {
         let sectors = (8 << 30) / 512;
         let (start, end, _) = layout(sectors);
         let was = m2::parts(sectors, false).unwrap();
-        write_table(&f, 0, sectors, &was, &m2::guid().unwrap()).unwrap();
+        write_table(&f, 0, sectors, &was, &psboot_install::guid().unwrap()).unwrap();
         assert_eq!(M2_DRIVE.esp("/dev/nvme0n1", &was, Some("/dev/sda1")).as_deref(), Some("/dev/nvme0n1p2"));
         let root = Entry {
             n: 1,
             kind: gpt::ROOT_X86_64.into(),
-            uuid: m2::guid().unwrap(),
+            uuid: psboot_install::guid().unwrap(),
             name: M2_DRIVE.name("bazzite").unwrap(),
             first_lba: start,
             last_lba: end,

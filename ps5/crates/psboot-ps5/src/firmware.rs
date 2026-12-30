@@ -3,7 +3,7 @@
 use bundle_format as bundle;
 use ps5_platform::VIOLA_FIRMWARE;
 use ps5_platform::pci;
-use psboot::cpio::{self, DIR, Entry, FILE};
+use psboot::cpio::{self, Entry, FILE, with_dirs};
 use psboot::disk::{mount_at, node, remount_rw_at, umount};
 use psboot::{Boot, Plugin, log};
 use psboot_bootc_layout::composefs;
@@ -138,16 +138,8 @@ fn viola_initrd(fw: &Path, initrd: &Path, out: &Path) -> io::Result<()> {
 
 /// `files` (path in the initramfs, mode and contents), then `initrd`, as `out`.
 fn files_in_front(files: &[(String, u32, Vec<u8>)], initrd: &Path, out: &Path) -> io::Result<()> {
-    let mut entries: Vec<Entry> = vec![];
-    for (path, mode, data) in files {
-        for dir in path.match_indices('/').map(|(i, _)| &path[..i]) {
-            if !entries.iter().any(|e| e.name == dir) {
-                entries.push(Entry::new(dir, DIR | 0o755, &[]));
-            }
-        }
-        entries.push(Entry::new(path, FILE | mode, data));
-    }
-    in_front(entries, initrd, out, 0o600)
+    let entries = files.iter().map(|(path, mode, data)| Entry::new(path, FILE | mode, data));
+    in_front(with_dirs(entries), initrd, out, 0o600)
 }
 
 /// On a PS5 Pro, the initrd with the Viola GPU firmware in front: amdgpu loads it
@@ -270,6 +262,7 @@ impl Plugin for Handed {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use psboot::cpio::DIR;
     use std::os::unix::fs::symlink;
 
     #[test]

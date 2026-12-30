@@ -15,6 +15,8 @@ use std::path::Path;
 
 /// How long a disk or partition takes to show up.
 const DEVICE_WAIT: u32 = 10;
+/// The least room for the root, in bytes.
+const ROOT_MIN: u64 = 4 << 30;
 
 /// An image's psboot, [`psboot_install::PSBOOT_EFI`] and uboot-shim beside it, into dir as the boot files.
 pub fn shipped_boot_files(dir: &Path, efi: &Path) -> Res {

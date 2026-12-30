@@ -1,13 +1,12 @@
 //! The USB drive, from stage-1: the one whose root the payload emptied, found by the root's partition name, or the
 //! one the payload named by its size, which is partitioned here when it does not have the layout yet.
-use crate::m2::guid;
-use crate::{DEVICE_WAIT, set_root_arg};
+use crate::{DEVICE_WAIT, ROOT_MIN, set_root_arg};
 use ps5_platform::gpt::{self, Entry, Layout};
 use ps5_platform::probe::probe;
 use ps5_platform::root::{PENDING, USB_FAT, USB_ROOT, is_m2};
 use psboot_install::cancel_point;
 use psboot_install::config;
-use psboot_install::{BLKRRPART, Dev, Res, log, open, part_path, run, sysfs, wait_for, with_mounted};
+use psboot_install::{BLKRRPART, Dev, Res, guid, log, open, part_path, run, sysfs, wait_for, with_mounted};
 use psboot_install::{Root, image_psboot};
 use psboot_install::{Target, fs_on, unfinished};
 use std::fs::{self, File};
@@ -21,8 +20,6 @@ const MIB: u64 = 1 << 20;
 /// A USB drive's layout: the FAT from 1 MiB to 500 MiB, the root after it to the end of the drive.
 const FAT_START: u64 = MIB;
 const ROOT_START: u64 = 500 * MIB;
-/// The least room for the root.
-const ROOT_MIN: u64 = 4 << 30;
 /// The data partition a store can be on, at the end of a drive partitioned here when the settings ask for one.
 pub const DATA: &str = "psbootdata";
 /// Microsoft basic data: what PS5 OS, Windows and macOS take an exFAT partition for.
@@ -307,7 +304,7 @@ fn to_erase(disk: String, size: u64, sector: u64, data: u64) -> Res<Drive> {
     Ok(Drive { part, fat, data, blank: Some(sector), disk })
 }
 
-/// The blank drive [`by_size`] found, erased and partitioned, with a data partition of `data` bytes unless 0.
+/// The drive [`to_erase`] took, erased and partitioned, with a data partition of `data` bytes unless 0.
 fn partition(s: &Drive, size: u64, sector: u64, data: u64) -> Res {
     let disk = &s.disk;
     let and = match data {
@@ -421,7 +418,7 @@ impl Target for Usb {
         if self.size.is_some() {
             fat_on(&s.fat)?;
         }
-        if let Some(d) = s.data.as_deref().filter(|_| s.blank.is_some()) {
+        if let Some(d) = s.data.as_deref() {
             data_on(d)?;
         }
         Ok(())
