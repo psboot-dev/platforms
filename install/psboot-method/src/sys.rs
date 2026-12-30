@@ -135,12 +135,9 @@ fn named(program: Option<String>) -> Res<String> {
         .ok_or_else(|| "METHOD_PLATFORM is not set: the installer's steps cannot be run".into())
 }
 
-/// Runs a step of [`platform_program`]. It does nothing when the installer names no program.
+/// Runs a step of [`platform_program`].
 pub fn platform(step: &[&str]) -> Res {
-    match platform_program() {
-        Ok(p) => live(&p, step),
-        Err(_) => Ok(()),
-    }
+    live(&platform_program()?, step)
 }
 
 /// The environment that the platform's drives need the method's tools to have: `METHOD_PLATFORM env`'s lines.

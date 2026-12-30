@@ -196,14 +196,6 @@ fn composefs_install(root: &Path, entries: &[Entry]) -> Res<Old> {
     let id = default_deployment(all, entries).ok_or_else(|| format!("no deployment in {}", dir.display()))?;
     let deploy = Path::new("state/deploy").join(&id);
     let origin = fs::read_to_string(root.join(&deploy).join(format!("{id}.origin"))).unwrap_or_default();
-    // composefs writes the origin as `key = value`.
-    let origin: String = origin
-        .lines()
-        .map(|l| match l.split_once('=') {
-            Some((k, v)) => format!("{}={}\n", k.trim(), v.trim()),
-            None => format!("{l}\n"),
-        })
-        .collect();
     let var = PathBuf::from("state/os/default/var");
     // Its image's own arguments are in the image, which is not mounted here.
     let added = Err("a composefs install's cannot be told from its image's here".into());

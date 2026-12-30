@@ -7,4 +7,6 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+# libc alone, none of psboot's crates: the runtime's key (install/runtime.sh) is of this crate's files and libc's
+# version, and a new psboot.rev builds no new runtime.
 libc.workspace = true
