@@ -66,7 +66,7 @@ pub fn refresh_settings() -> Result<(), String> {
     let Ok(uki) = std::fs::read(data_dir().join(UKI)) else { return Ok(()) };
     let Some((old, rest)) = split_settings(&uki) else { return Ok(()) };
     let text = from_conf()?;
-    let cmdline = std::fs::read_to_string(data_dir().join(CMDLINE_TXT)).ok();
+    let cmdline = settings::text_of(&data_dir().join(CMDLINE_TXT))?;
     let fit = with_label(cmdline.as_deref().unwrap_or(DEFAULT_CMDLINE));
     let cmdline = cmdline.unwrap_or_default();
     if old == text.as_bytes() && fit == cmdline {
@@ -253,7 +253,7 @@ pub fn run(m2: M2) -> Result<(), String> {
     };
     note(&now);
     // The root for stage-1, which looks for the USB drive's first.
-    let old = std::fs::read_to_string(data_dir().join(CMDLINE_TXT)).ok().filter(|s| !s.trim().is_empty());
+    let old = settings::text_of(&data_dir().join(CMDLINE_TXT))?.filter(|s| !s.trim().is_empty());
     write(CMDLINE_TXT, &[fit(old.as_deref().unwrap_or(DEFAULT_CMDLINE)).as_bytes()])?;
     let Some(image) = image else {
         crate::toast("Boot files ready. Start Linux to boot the Linux on the M.2 SSD.");

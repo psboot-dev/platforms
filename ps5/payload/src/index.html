@@ -246,10 +246,12 @@
     $('store').disabled = !!job || !v('store-to');
   }
 
+  // Whether the root that the USB drive's cmdline.txt names is the one the installer makes on the M.2 SSD.
+  function onM2() { return s.usb_root == 'LABEL=' + s.default_label; }
   function plan() {
     var i = s.install, from = v('from');
     if (s.fat && from != 'data_dir') {
-      var root = s.usb_root ? 'the Linux on the M.2 SSD' : 'the Linux on the USB drive' + (s.usb && s.usb.image ? ' (' + short(s.usb.image) + ')' : '');
+      var root = s.usb_root ? (onM2() ? 'the Linux on the M.2 SSD' : 'the root ' + s.usb_root) : 'the Linux on the USB drive' + (s.usb && s.usb.image ? ' (' + short(s.usb.image) + ')' : '');
       return { from: 'usb', text: 'Boots ' + root + '.' };
     }
     if (!s.data_dir_boot || from == 'usb') return { from: null, text: 'Nothing to start yet: install Linux below.' };
@@ -321,7 +323,7 @@
     $('usb-info').textContent = drive
       ? 'ERASES ALL of ' + drive.dev + ' (' + gib(drive.bytes) + '), whatever is on it. Linux starts at once: its installer partitions the drive and installs the image (needs ethernet or a Wi-Fi), then boots it.'
       : s.usb
-      ? s.usb.dev + ', ' + s.usb.mib + ' MiB, now ' + (s.usb.image ? short(s.usb.image) : 'unknown (' + s.usb.image_error + ')') + '. Empties the root, and the next start of Linux installs the image (needs ethernet or a Wi-Fi); its boot files and cmdline.txt stay.'
+      ? s.usb.dev + ', ' + s.usb.mib + ' MiB, now ' + (s.usb.image ? short(s.usb.image) : 'unknown (' + s.usb.image_error + ')') + '. Empties the root, and the next start of Linux installs the image (needs ethernet or a Wi-Fi); its cmdline.txt stays.'
       : drives().length ? 'Pick the USB drive to erase.'
       : 'No USB drive (' + s.usb_error + '). Plug one in to erase and install Linux on, or install to the M.2 SSD.';
     var net = i.wifi_ssid ? 'the Wi-Fi ' + i.wifi_ssid : s.wifi ? 'the Wi-Fi ' + s.wifi + ' (from the PS5 settings)' : null;
@@ -451,7 +453,7 @@
     $('o-usb').className = p.from == 'usb' ? 'on' : '';
     $('o-data-dir').className = p.from == 'data_dir' ? 'on' : '';
     $('o-usb').lastElementChild.textContent = !s.fat ? '· none'
-      : '· ' + (s.usb_root ? 'M.2 SSD' : s.usb && s.usb.image ? short(s.usb.image) : 'Linux');
+      : '· ' + (s.usb_root ? (onM2() ? 'M.2 SSD' : s.usb_root) : s.usb && s.usb.image ? short(s.usb.image) : 'Linux');
     $('o-data-dir').lastElementChild.textContent = !s.data_dir_boot ? '· empty'
       : '· M.2 SSD' + (s.installer ? ', or installs ' + short(i.image) + ' if it has none' + (i.dryrun ? ' (dry run)' : '') : '');
     $('which').options[1].disabled = !s.fat;
@@ -512,6 +514,10 @@
     request('/api/images').then(function (j) {
       images = j.images || false;
       if (s) fillImages();
+    }).catch(function () {
+      images = false;
+      if (s) fillImages();
+      setTimeout(loadImages, 3000);
     });
   }
   status().then(loadImages);

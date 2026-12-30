@@ -4,12 +4,12 @@ use crate::{log, sys};
 use ps5_platform::cmdline;
 use ps5_platform::root::M2_ROOT;
 use psboot_images::settings::{self as conf, TARGET, USB_SIZE};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// The M.2 SSD's root: label= in the settings, else ps5root-m2.
 fn root() -> String {
-    format!("LABEL={}", conf::get(&conf(), "label").unwrap_or(M2_ROOT))
+    format!("LABEL={}", conf::get(&conf(), conf::LABEL).unwrap_or(M2_ROOT))
 }
 
 fn conf_path() -> PathBuf {
@@ -47,9 +47,18 @@ pub fn with_root(text: &str) -> String {
 
 /// A cmdline.txt that boots the root the installer makes: label= when set, else as [`with_root`].
 pub fn with_label(text: &str) -> String {
-    match conf::get(&conf(), "label") {
+    match conf::get(&conf(), conf::LABEL) {
         Some(_) => format!("{}\n", cmdline::set(text, cmdline::ROOT, &root())),
         None => with_root(text),
+    }
+}
+
+/// The text of `file`, None without one: a file that cannot be read is not written over as one that is not there.
+pub fn text_of(file: &Path) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", file.display())),
     }
 }
 
@@ -71,7 +80,7 @@ fn lines(text: &str) -> String {
 
 pub fn install_conf() -> Result<(String, String), String> {
     let conf = conf();
-    let image = conf::get(&conf, "image").map(str::to_string);
+    let image = conf::get(&conf, conf::IMAGE).map(str::to_string);
     image.map(|i| (conf, i)).ok_or_else(|| "no image picked for the M.2 SSD (image= in /data/psboot.conf)".into())
 }
 
@@ -120,7 +129,7 @@ pub fn has_typed_psk() -> bool {
 
 /// The Wi-Fi typed on the page: (name, passphrase).
 pub fn typed_wifi() -> Option<(String, Option<String>)> {
-    let ssid = conf::get(&conf(), "wifi_ssid")?.to_string();
+    let ssid = conf::get(&conf(), conf::WIFI_SSID)?.to_string();
     Some((ssid, TYPED_PSK.lock().unwrap().clone()))
 }
 
@@ -157,15 +166,15 @@ impl Settings {
     fn values(&self) -> [(&'static str, Option<String>); 11] {
         let trim = |v: &Option<String>| v.as_deref().map(|v| v.trim().to_string());
         [
-            ("image", self.image.as_deref().map(crate::images::normalize)),
+            (conf::IMAGE, self.image.as_deref().map(crate::images::normalize)),
             ("boot", trim(&self.boot)),
-            ("dryrun", self.dryrun.map(|on| if on { "1" } else { "" }.to_string())),
-            ("wifi_ssid", self.wifi_ssid.clone()),
-            ("filesystem", trim(&self.filesystem)),
-            ("backend", trim(&self.backend)),
-            ("label", trim(&self.label)),
+            (conf::DRYRUN, self.dryrun.map(|on| if on { "1" } else { "" }.to_string())),
+            (conf::WIFI_SSID, self.wifi_ssid.clone()),
+            (conf::FILESYSTEM, trim(&self.filesystem)),
+            (conf::BACKEND, trim(&self.backend)),
+            (conf::LABEL, trim(&self.label)),
             ("data_dir", trim(&self.data_dir)),
-            ("usb_data_gib", trim(&self.usb_data_gib)),
+            (conf::USB_DATA_GIB, trim(&self.usb_data_gib)),
             // On unless turned off.
             ("lan_token", self.lan_token.map(|on| if on { "" } else { "0" }.to_string())),
             ("boot_follow", self.boot_follow.map(|on| if on { "1" } else { "" }.to_string())),
@@ -187,10 +196,9 @@ pub fn save(settings: &Settings) -> Result<(), String> {
     static SAVE: Mutex<()> = Mutex::new(());
     let _one = SAVE.lock().unwrap();
     let path = conf_path();
-    let mut lines: Vec<String> =
-        std::fs::read_to_string(&path).unwrap_or_default().lines().map(str::to_string).collect();
+    let mut lines: Vec<String> = text_of(&path)?.unwrap_or_default().lines().map(str::to_string).collect();
     // The passphrase stays in memory; one in the file goes.
-    remove(&mut lines, "wifi_psk");
+    remove(&mut lines, conf::WIFI_PSK);
     for (key, v) in values {
         let Some(v) = v else { continue };
         conf::check(key, &v)?;

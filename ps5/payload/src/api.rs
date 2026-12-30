@@ -261,9 +261,8 @@ fn drives() -> Value {
     };
     let usb = disk::find_root().map(|r| {
         let image = disk::usb_image(&r);
-        let label = ps5_platform::probe::probe(&r.dev).map(|f| f.label);
         json!({
-            "dev": r.dev, "mib": r.size >> 20, "fs": r.fs, "label": label,
+            "dev": r.dev, "mib": r.size >> 20, "fs": r.fs,
             "image": image.as_ref().ok(), "image_error": image.err(),
         })
     });
@@ -322,8 +321,7 @@ fn status(from_ps5: bool) -> Value {
         "usb_root": fat
             .as_ref()
             .and_then(|d| std::fs::read_to_string(d.join(ps5_platform::CMDLINE_TXT)).ok())
-            .and_then(|c| cmdline::get(&c, cmdline::ROOT).map(str::to_string))
-            .filter(|r| disk::elsewhere(r, drives["usb"]["label"].as_str())),
+            .and_then(|c| disk::named_root(&c).map(str::to_string)),
         "fat": fat,
         "data_dir_files": data,
         "data_dir_boot": data_dir_boot::has_boot_files(&data_dir),
@@ -338,15 +336,15 @@ fn status(from_ps5: bool) -> Value {
         "installer": data_dir_boot::has_installer(&data_dir),
         "boot_replaced": data_dir_boot::replaced(),
         "install": {
-            "image": conf::get(&conf, "image"),
+            "image": conf::get(&conf, conf::IMAGE),
             "boot": conf::get(&conf, "boot"),
-            "dryrun": conf::on(&conf, "dryrun"),
-            "wifi_ssid": conf::get(&conf, "wifi_ssid"),
+            "dryrun": conf::on(&conf, conf::DRYRUN),
+            "wifi_ssid": conf::get(&conf, conf::WIFI_SSID),
             "wifi_psk": settings::has_typed_psk(),
-            "filesystem": conf::get(&conf, "filesystem"),
-            "backend": conf::get(&conf, "backend"),
-            "label": conf::get(&conf, "label"),
-            "usb_data_gib": conf::get(&conf, "usb_data_gib"),
+            "filesystem": conf::get(&conf, conf::FILESYSTEM),
+            "backend": conf::get(&conf, conf::BACKEND),
+            "label": conf::get(&conf, conf::LABEL),
+            "usb_data_gib": conf::get(&conf, conf::USB_DATA_GIB),
             "boot_follow": settings::boot_follow(&conf),
         },
         "wifi": SSID.get().cloned().flatten(),

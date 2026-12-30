@@ -424,7 +424,7 @@ source = "git+https://github.com/psboot-dev/psboot#f37ba56da31f0c61c4fb7a609892a
 
 [[package]]
 name = "psboot-payload"
-version = "0.2.66"
+version = "0.2.67"
 dependencies = [
  "install-pins",
  "ps5",

@@ -3,9 +3,10 @@ use crate::config::{ELF_LOADER, LOADER_WAIT, RETRY_WAIT, TRIES};
 use crate::settings::data_dir;
 use crate::{data_dir_boot, disk, handoff, log, ps5os, registry};
 use ps5_platform::{BZIMAGE, CMDLINE_TXT, DEFAULT_CMDLINE, DEFAULT_VRAM, INITRD, SHIM, UKI, VRAM_TXT};
+use psboot_registry::CANCEL;
 use serde::Deserialize;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -107,14 +108,14 @@ impl Handoff {
         Ok(Handoff { header, kernel, initrd })
     }
 
-    /// All but the last byte, then `before_last`, then that byte. The loader only reads until it has the last byte;
-    /// when it gave up before, a write here fails and `before_last` is not run.
-    fn send(&self, to: &mut impl Write, before_last: impl FnOnce()) -> std::io::Result<()> {
+    /// All but the last byte, then `before_last`, then that byte unless that failed. The loader only reads until it
+    /// has the last byte; when it gave up before, a write here fails and `before_last` is not run.
+    fn send(&self, to: &mut impl Write, before_last: impl FnOnce() -> std::io::Result<()>) -> std::io::Result<()> {
         to.write_all(&self.header)?;
         to.write_all(&self.kernel)?;
         let (rest, last) = self.initrd.split_at(self.initrd.len().saturating_sub(1));
         to.write_all(rest)?;
-        before_last();
+        before_last()?;
         to.write_all(last)
     }
 }
@@ -264,10 +265,20 @@ fn send(dir: &Path, from_data_dir: bool, make: impl FnOnce(&[u8]) -> Result<Hand
     let m2_busy = busy.clone();
     // The ELF loader hands the connection to the loader as its stdin and stdout, and closes it when the loader ends.
     let output = std::thread::spawn(move || output(out, &m2_busy));
-    // The M.2 SSD's volumes stay mounted until the loader has the boot files: a start that fails before leaves them
-    // to PS5 OS.
-    let unmount = || busy.store(!ps5os::unmount_m2(), Ordering::Relaxed);
-    handoff.send(&mut sock, unmount).map_err(|e| format!("the boot files to the loader: {}", unsent(e)))?;
+    // The M.2 SSD's volumes stay mounted until the loader has the boot files: a start that fails or is cancelled
+    // before leaves them to PS5 OS.
+    let unmount = || {
+        if CANCEL.load(Ordering::Relaxed) {
+            return Err(std::io::Error::other("cancelled"));
+        }
+        busy.store(!ps5os::unmount_m2(), Ordering::Relaxed);
+        Ok(())
+    };
+    if let Err(e) = handoff.send(&mut sock, unmount) {
+        // The loader waits for the rest until the connection ends, which `output` holds open too.
+        let _ = sock.shutdown(Shutdown::Both);
+        return Err(format!("the boot files to the loader: {}", unsent(e)));
+    }
     log("ps5-linux-loader has the boot files; Linux starts once the PS5 is in rest mode");
     // The job runs until the loader ends or hangs, so that nothing else starts meanwhile.
     let said = output.join().map_err(|_| "the loader's output could not be read")?;
@@ -334,10 +345,11 @@ mod tests {
     fn before_the_last_byte() {
         let h = Handoff { header: vec![1; 8], kernel: vec![2; 8], initrd: vec![3; 8] };
         let (sent, at) = (std::cell::Cell::new(0), std::cell::Cell::new(None));
-        h.send(&mut Conn(&sent, 24), || at.set(Some(sent.get()))).unwrap();
+        let seen = |at: &std::cell::Cell<_>, sent: &std::cell::Cell<_>| Ok(at.set(Some(sent.get())));
+        h.send(&mut Conn(&sent, 24), || seen(&at, &sent)).unwrap();
         assert_eq!((sent.get(), at.get()), (24, Some(23)));
         let (sent, at) = (std::cell::Cell::new(0), std::cell::Cell::new(None));
-        assert!(h.send(&mut Conn(&sent, 20), || at.set(Some(sent.get()))).is_err());
+        assert!(h.send(&mut Conn(&sent, 20), || seen(&at, &sent)).is_err());
         assert_eq!(at.get(), None);
     }
 

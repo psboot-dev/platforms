@@ -41,28 +41,26 @@ fn pairing(slot: &[u8]) -> Result<Option<Value>, ()> {
     })))
 }
 
-/// The PS5 OS's Bluetooth pairings and how many make no sense; None: the registry has none to read.
-fn pairings() -> Option<(Vec<Value>, usize)> {
-    let slots = crate::ps5os::bluetooth_slots();
-    if slots.is_empty() {
-        return None;
-    }
+/// The PS5 OS's Bluetooth pairings and how many make no sense.
+fn pairings() -> (Vec<Value>, usize) {
     let (mut devices, mut skipped) = (vec![], 0);
-    for slot in &slots {
+    for slot in &crate::ps5os::bluetooth_slots() {
         match pairing(slot) {
             Ok(d) => devices.extend(d),
             Err(()) => skipped += 1,
         }
     }
-    Some((devices, skipped))
+    (devices, skipped)
 }
 
-/// Wi-Fi networks for Linux, the one typed on the page first, then the PS5 OS's, each name once.
+/// Wi-Fi networks for Linux, the one typed on the page first, then the PS5 OS's, each name once. A name typed
+/// without a passphrase, which a payload started since has no more, takes the PS5 OS's for it.
 fn networks() -> Vec<Value> {
     let mut out: Vec<(String, Option<String>)> = crate::settings::typed_wifi().into_iter().collect();
     for n in crate::ps5os::networks() {
-        if !out.iter().any(|o| o.0 == n.0) {
-            out.push(n);
+        match out.iter_mut().find(|o| o.0 == n.0) {
+            Some(typed) => typed.1 = typed.1.take().or(n.1),
+            None => out.push(n),
         }
     }
     out.into_iter()
@@ -83,7 +81,7 @@ fn connection(devices: &[Value]) -> Vec<u8> {
 /// The archive for boot files in `dir`, after the firmware dump there, with the pairings for stage-1.
 /// `from_data_dir`: they are on /data, which Linux cannot read, so the Wi-Fi firmware goes in too.
 pub fn archive(dir: &Path, from_data_dir: bool) -> Result<Vec<u8>, String> {
-    let (devices, skipped) = pairings().unwrap_or_default();
+    let (devices, skipped) = pairings();
     if skipped > 0 {
         crate::log(&format!("{skipped} Bluetooth pairings in the PS5 OS's registry make no sense: left out"));
     }
