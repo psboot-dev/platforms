@@ -75,7 +75,7 @@ pub fn m2_root(
         ))
     };
     if !plain && let Some(why) = unread(f, sectors) {
-        return refused(why);
+        return Err(format!("{why}; not erasing it, as Linux may be on it"));
     }
     let read = |lba: u64| {
         let mut b = [0; 512];
