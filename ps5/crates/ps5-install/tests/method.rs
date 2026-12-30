@@ -53,7 +53,7 @@ const SECTORS: u64 = (8 << 30) / 512;
 
 fn write_table(dev: &str, table: &[Entry]) {
     let f = File::options().read(true).write(true).open(dev).unwrap();
-    m2::write_table(&f, 0, SECTORS, table, &m2::guid().unwrap()).unwrap();
+    m2::write_table(&f, 0, SECTORS, table, &psboot_install::guid().unwrap()).unwrap();
 }
 
 /// The M.2 SSD with `table`, as the kernel shows it.
@@ -94,7 +94,7 @@ fn method_on_a_divided_ssd() {
         last_lba: end,
         ..table[0].clone()
     };
-    table.push(Entry { uuid: m2::guid().unwrap(), ..third });
+    table.push(Entry { uuid: psboot_install::guid().unwrap(), ..third });
     write_table(&ssd.0, &table);
     let out = convert();
     assert!(out.contains("partitions are not as ps5-install init makes them") && !out.contains("args: "), "{out}");

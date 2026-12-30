@@ -68,9 +68,7 @@ impl Platform for Ps5 {
         let named = named_drive(conf)?;
         match get(conf, settings::TARGET) {
             Some("m2") => {
-                if let Some(d) = named.filter(|d| crate::m2::disk_path().as_ref() != Ok(d)) {
-                    return Err(format!("{d} is not the M.2 SSD; not changing it"));
-                }
+                named.map(|d| hand::only_m2(&d)).transpose()?;
                 Ok(Box::new(M2::new(Fat::None)))
             }
             Some("usb") => {

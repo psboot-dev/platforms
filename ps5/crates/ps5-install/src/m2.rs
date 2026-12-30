@@ -1,17 +1,17 @@
 //! The M.2 SSD: its partition table (init) and an install onto it.
-use crate::{DEVICE_WAIT, keep_cmdline, own_kernel, set_root_arg, shipped_boot_files};
+use crate::{DEVICE_WAIT, ROOT_MIN, keep_cmdline, own_kernel, set_root_arg, shipped_boot_files};
 use ps5_platform::gpt::{self, Entry, Layout, PS5_START, PS5_TAIL};
 use ps5_platform::root::{M2_DISK, M2_ESP, M2_ROOT, disk_of, is_m2};
 use ps5_platform::{boot_files, cmdline, fat_dir, is_ps5};
 use psboot_install::cancel_point;
 use psboot_install::{
-    BLKRRPART, Dev, Res, confirm, dev_name, log, mounted, open, part_path, sysfs, wait_for, with_mounted,
+    BLKRRPART, Dev, Res, confirm, dev_name, guid, log, mounted, open, part_path, sysfs, wait_for, with_mounted,
 };
 use psboot_install::{Root, image_psboot};
 use psboot_install::{Target, fs_on, signature_at, unfinished};
 use psboot_install::{config, test_hook as hook};
 use std::fs::{self, File};
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, Seek, SeekFrom};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{FileExt, FileTypeExt};
 use std::path::{Path, PathBuf};
@@ -21,8 +21,6 @@ use std::time::Duration;
 
 /// The ESP after the root: psboot's boot files, and the composefs backend's kernels and entries.
 const ESP_SECTORS: u64 = 2048 * 1024;
-/// The least room for the root.
-const ROOT_MIN_SECTORS: u64 = 4 * 2048 * 1024;
 /// How long `auto` waits before it erases the SSD for its first install, and how often it says so.
 const ERASE_DELAY: Duration = Duration::from_secs(30);
 const ERASE_NOTICE: Duration = Duration::from_secs(5);
@@ -88,7 +86,7 @@ fn open_ssd(write: bool) -> Res<Dev> {
     if d.block && sysfs(&path, "queue/logical_block_size").as_deref() != Some("512") {
         return Err(format!("{path} does not have 512-byte sectors"));
     }
-    if d.size / 512 < PS5_START + ROOT_MIN_SECTORS + PS5_TAIL + 2 {
+    if d.size < (PS5_START + PS5_TAIL + 2) * 512 + ROOT_MIN {
         return Err(format!("{path} is too small"));
     }
     Ok(d)
@@ -129,14 +127,6 @@ fn zeros(f: &File, off: u64, len: u64) -> Res<bool> {
         }
     }
     Ok(true)
-}
-
-pub fn guid() -> Res<String> {
-    let mut g = [0; 16];
-    File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut g)).map_err(|e| format!("/dev/urandom: {e}"))?;
-    g[7] = g[7] & 0x0f | 0x40;
-    g[8] = g[8] & 0x3f | 0x80;
-    Ok(gpt::guid(&g))
 }
 
 /// Where init puts the root and the ESP after it on an SSD with `sectors` between PS5 OS's areas: first, last LBA of

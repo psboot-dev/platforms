@@ -24,9 +24,6 @@ pub const PENDING: &[u8] = b"ps5-install: Linux installs the root here at its ne
 
 // Paths relative to a root.
 
-/// psboot as an image ships it: the UKI of psboot's kernel and stage-1, with
-/// U-Boot (uboot-shim) beside it, where psboot's psboot-update.service takes it from.
-pub const PSBOOT_EFI: &str = "usr/lib/psboot/psboot.efi";
 pub const INSTALLER: &str = "usr/bin/ps5-install";
 /// Where Linux mounts the FAT partition, or the ESP.
 pub const EFI_MOUNT: &str = "boot/efi";
