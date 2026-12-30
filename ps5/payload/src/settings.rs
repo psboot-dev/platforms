@@ -68,12 +68,10 @@ pub fn conf() -> String {
     lines(&text)
 }
 
-/// A Wi-Fi name keeps the spaces at its end.
 fn lines(text: &str) -> String {
     text.lines()
-        .map(|l| l.trim_start().trim_end_matches('\r'))
-        .map(|l| if l.starts_with("wifi_") { l } else { l.trim_end() })
-        .filter(|l| !l.trim().is_empty() && !l.starts_with('#') && l.contains('='))
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && l.contains('='))
         .map(|l| format!("{l}\n"))
         .collect()
 }
@@ -84,8 +82,7 @@ pub fn install_conf() -> Result<(String, String), String> {
     image.map(|i| (conf, i)).ok_or_else(|| "no image picked for the M.2 SSD (image= in /data/psboot.conf)".into())
 }
 
-/// Settings that stay in /data/psboot.conf: Linux gets the Wi-Fi and the time in memory ([`typed_wifi`],
-/// [`crate::handoff`]).
+/// Settings that stay in /data/psboot.conf: Linux gets the time and PS5 OS's Wi-Fi in memory ([`crate::handoff`]).
 const NOT_FOR_INSTALLER: [&str; 7] =
     [conf::TIME, conf::WIFI_SSID, conf::WIFI_PSK, "lan_token", "boot_follow", "boot", "data_dir"];
 
@@ -119,34 +116,12 @@ pub fn boot_follow(conf: &str) -> bool {
     conf::on(conf, "boot_follow")
 }
 
-/// The passphrase typed on the page: in memory only, never in the settings file.
-static TYPED_PSK: Mutex<Option<String>> = Mutex::new(None);
-
-/// Whether a passphrase was typed since the payload started.
-pub fn has_typed_psk() -> bool {
-    TYPED_PSK.lock().unwrap().is_some()
-}
-
-/// The Wi-Fi typed on the page: (name, passphrase).
-pub fn typed_wifi() -> Option<(String, Option<String>)> {
-    let ssid = conf::get(&conf(), conf::WIFI_SSID)?.to_string();
-    Some((ssid, TYPED_PSK.lock().unwrap().clone()))
-}
-
-/// The Wi-Fi Linux tries first: the one typed on the page, else the one PS5 OS uses.
-pub fn first_wifi() -> Option<String> {
-    typed_wifi().map(|(ssid, _)| ssid).or_else(crate::wifi)
-}
-
 /// What the page saves; a key it leaves out stays as it is, and an empty one goes.
 #[derive(serde::Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
     image: Option<String>,
     boot: Option<String>,
-    dryrun: Option<bool>,
-    wifi_ssid: Option<String>,
-    wifi_psk: Option<String>,
     filesystem: Option<String>,
     backend: Option<String>,
     label: Option<String>,
@@ -163,13 +138,11 @@ impl Settings {
     }
 
     /// Each key with its value as the file has it.
-    fn values(&self) -> [(&'static str, Option<String>); 11] {
+    fn values(&self) -> [(&'static str, Option<String>); 9] {
         let trim = |v: &Option<String>| v.as_deref().map(|v| v.trim().to_string());
         [
             (conf::IMAGE, self.image.as_deref().map(crate::images::normalize)),
             ("boot", trim(&self.boot)),
-            (conf::DRYRUN, self.dryrun.map(|on| if on { "1" } else { "" }.to_string())),
-            (conf::WIFI_SSID, self.wifi_ssid.clone()),
             (conf::FILESYSTEM, trim(&self.filesystem)),
             (conf::BACKEND, trim(&self.backend)),
             (conf::LABEL, trim(&self.label)),
@@ -187,18 +160,12 @@ fn remove(lines: &mut Vec<String>, key: &str) {
 }
 
 pub fn save(settings: &Settings) -> Result<(), String> {
-    let psk = settings.wifi_psk.clone();
-    if psk.as_ref().is_some_and(|p| p.contains(['\n', '\r'])) {
-        return Err("wifi_psk has a line break".into());
-    }
     let values = settings.values();
     // Over the read and the replace: two saves at once would each drop the other's key.
     static SAVE: Mutex<()> = Mutex::new(());
     let _one = SAVE.lock().unwrap();
     let path = conf_path();
     let mut lines: Vec<String> = text_of(&path)?.unwrap_or_default().lines().map(str::to_string).collect();
-    // The passphrase stays in memory; one in the file goes.
-    remove(&mut lines, conf::WIFI_PSK);
     for (key, v) in values {
         let Some(v) = v else { continue };
         conf::check(key, &v)?;
@@ -213,9 +180,6 @@ pub fn save(settings: &Settings) -> Result<(), String> {
     let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
     ps5_platform::replace(&path, text.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
     log(&format!("saved {}", path.display()));
-    if let Some(psk) = psk {
-        *TYPED_PSK.lock().unwrap() = Some(psk).filter(|p| !p.is_empty());
-    }
     Ok(())
 }
 
@@ -224,11 +188,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn values_keep_their_spaces() {
-        let conf = lines("  image=a \r\n# x\n\nwifi_ssid= my net \nlabel=my root  \nnoise\n");
-        assert_eq!(conf, "image=a\nwifi_ssid= my net \nlabel=my root\n");
-        assert_eq!(conf::get(&conf, "wifi_ssid"), Some(" my net "));
-        assert_eq!(conf::get(&conf, "label"), Some("my root"), "only a Wi-Fi name keeps its spaces");
+    fn lines_without_what_is_no_setting() {
+        assert_eq!(lines("  image=a \r\n# x\n\nlabel=my root  \nnoise\n"), "image=a\nlabel=my root\n");
     }
 
     #[test]

@@ -53,14 +53,12 @@ fn pairings() -> (Vec<Value>, usize) {
     (devices, skipped)
 }
 
-/// Wi-Fi networks for Linux, the one typed on the page first, then the PS5 OS's, each name once. A name typed
-/// without a passphrase, which a payload started since has no more, takes the PS5 OS's for it.
+/// PS5 OS's Wi-Fi networks for Linux, the one in use first, each name once.
 fn networks() -> Vec<Value> {
-    let mut out: Vec<(String, Option<String>)> = crate::settings::typed_wifi().into_iter().collect();
+    let mut out: Vec<(String, Option<String>)> = vec![];
     for n in crate::ps5os::networks() {
-        match out.iter_mut().find(|o| o.0 == n.0) {
-            Some(typed) => typed.1 = typed.1.take().or(n.1),
-            None => out.push(n),
+        if !out.iter().any(|o| o.0 == n.0) {
+            out.push(n);
         }
     }
     out.into_iter()

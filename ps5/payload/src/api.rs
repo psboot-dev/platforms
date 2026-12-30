@@ -2,7 +2,7 @@
 use crate::config::{DATA_DIR, DRIVES_KEPT, STACK, WRONG_TOKEN_WAIT};
 use crate::http::{Request, Response};
 use crate::method::{self, InstallMethod};
-use crate::{Job, SSID, STATE, VERSION, data_dir_boot, disk, images, local_ip, log, port, settings, toast, uptime};
+use crate::{Job, SSID, STATE, VERSION, data_dir_boot, disk, images, local_ip, log, port, settings, toast};
 use ps5_platform::cmdline;
 use ps5_platform::root::M2_ROOT;
 use psboot_images::settings::{self as conf, Backend, EXT4, FILESYSTEMS};
@@ -105,9 +105,12 @@ fn body<T: DeserializeOwned + Default>(req: &Request) -> Result<T, Response> {
     serde_json::from_slice(&req.body).map_err(|e| json_reply(400, json!({ "error": e.to_string() })))
 }
 
+const FONT: &[u8] = include_bytes!("page/Inter-Regular.otf");
+const FONT_SEMIBOLD: &[u8] = include_bytes!("page/Inter-SemiBold.otf");
+
 /// The page, which no other site may frame.
 fn page() -> Response {
-    Response::new(200, "text/html; charset=utf-8", include_bytes!("index.html").to_vec())
+    Response::new(200, "text/html; charset=utf-8", include_bytes!("page/index.html").to_vec())
         .with("X-Frame-Options", "DENY")
         .with("Content-Security-Policy", "frame-ancestors 'none'")
 }
@@ -135,7 +138,11 @@ pub fn handle(req: Request) {
     if let Some(why) = refused(&req) {
         return respond(req, api, json_reply(403, json!({ "error": why })));
     }
-    let auth = if matches!(path, "/" | "/logo.bmp") { Auth::Ok } else { auth(&req, path) };
+    let auth = if matches!(path, "/" | "/logo.bmp" | "/inter.otf" | "/inter-semibold.otf") {
+        Auth::Ok
+    } else {
+        auth(&req, path)
+    };
     let refusal = match auth {
         Auth::Ok => None,
         Auth::NoToken | Auth::WrongToken => Some((401, "the code on the PS5 screen is needed")),
@@ -147,6 +154,8 @@ pub fn handle(req: Request) {
     let res = match (req.method.as_str(), path) {
         ("GET", "/") => page(),
         ("GET", "/logo.bmp") => Response::new(200, "image/bmp", psboot_logo::LOGO.to_vec()),
+        ("GET", "/inter.otf") => Response::new(200, "font/otf", FONT.to_vec()),
+        ("GET", "/inter-semibold.otf") => Response::new(200, "font/otf", FONT_SEMIBOLD.to_vec()),
         ("GET", "/api/status") => json_reply(200, status(from_ps5(&req))),
         ("GET", "/api/images") => json_reply(200, images::list()),
         ("GET", "/api/log") => log_since(query_arg(query, "from").parse().unwrap_or(0)),
@@ -199,7 +208,13 @@ fn quit() -> Option<Job> {
 
 fn log_since(from: usize) -> Response {
     let s = STATE.lock().unwrap();
-    json_reply(200, json!({ "next": s.log.next(), "lines": s.log.from(from), "job": s.job, "progress": s.progress }))
+    json_reply(
+        200,
+        json!({
+            "next": s.log.next(), "lines": s.log.from(from),
+            "job": s.job, "progress": s.progress, "ended": s.ended,
+        }),
+    )
 }
 
 fn cancel() -> Response {
@@ -293,10 +308,6 @@ fn status(from_ps5: bool) -> Value {
     let data_dir_str = settings::data_dir_of(&conf);
     let data_dir = crate::sys(&data_dir_str);
     let fat = disk::fat_dir();
-    let data: Vec<String> = std::fs::read_dir(&data_dir)
-        .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
-        .unwrap_or_default();
-    let default_image = images::first();
     let on = settings::lan_token(&conf);
     let ip = local_ip();
     let shown = ip.as_deref().unwrap_or("?");
@@ -306,13 +317,11 @@ fn status(from_ps5: bool) -> Value {
     });
     json!({
         "version": VERSION,
-        "default_image": default_image,
         "boot_repo": crate::psboot_ps5(Some("")).trim_end_matches(':').to_string(),
         "ip": shown,
         "lan_qr": lan.as_deref().filter(|_| on && ip.is_some()).and_then(crate::qr::svg),
         "lan": lan,
         "lan_token": on,
-        "uptime": uptime(),
         "job": STATE.lock().unwrap().job,
         "usb": drives["usb"],
         "usb_error": drives["usb_error"],
@@ -323,11 +332,9 @@ fn status(from_ps5: bool) -> Value {
             .and_then(|d| std::fs::read_to_string(d.join(ps5_platform::CMDLINE_TXT)).ok())
             .and_then(|c| disk::named_root(&c).map(str::to_string)),
         "fat": fat,
-        "data_dir_files": data,
         "data_dir_boot": data_dir_boot::has_boot_files(&data_dir),
         "data_dir": data_dir_str,
         "default_data_dir": DATA_DIR,
-        "default_cmdline": ps5_platform::DEFAULT_CMDLINE,
         "default_label": M2_ROOT,
         "filesystems": FILESYSTEMS.map(|f| f.name),
         "default_filesystem": EXT4.name,
@@ -338,9 +345,6 @@ fn status(from_ps5: bool) -> Value {
         "install": {
             "image": conf::get(&conf, conf::IMAGE),
             "boot": conf::get(&conf, "boot"),
-            "dryrun": conf::on(&conf, conf::DRYRUN),
-            "wifi_ssid": conf::get(&conf, conf::WIFI_SSID),
-            "wifi_psk": settings::has_typed_psk(),
             "filesystem": conf::get(&conf, conf::FILESYSTEM),
             "backend": conf::get(&conf, conf::BACKEND),
             "label": conf::get(&conf, conf::LABEL),
@@ -368,7 +372,7 @@ pub fn start(job: Job, f: impl FnOnce() -> Result<(), String> + Send + 'static) 
         if s.quitting {
             return json_reply(409, json!({ "error": "a new psboot takes over" }));
         }
-        s.job = Some(job);
+        (s.job, s.ended) = (Some(job), None);
         CANCEL.store(false, Ordering::Relaxed);
     }
     let name = job.to_string();
@@ -377,7 +381,7 @@ pub fn start(job: Job, f: impl FnOnce() -> Result<(), String> + Send + 'static) 
         let r = f();
         // Before the log says it ended: a job writes the drives.
         forget_drives();
-        match r {
+        match &r {
             Ok(()) => log(&format!("{name}: done")),
             Err(e) => {
                 log(&format!("{name}: FAILED: {e}"));
@@ -386,6 +390,7 @@ pub fn start(job: Job, f: impl FnOnce() -> Result<(), String> + Send + 'static) 
         }
         let mut s = STATE.lock().unwrap();
         (s.job, s.progress) = (None, None);
+        s.ended = Some(json!({ "job": job, "error": r.err() }));
     });
     if spawned.is_err() {
         STATE.lock().unwrap().job = None;
@@ -420,7 +425,7 @@ mod tests {
     /// The page's words for what the installer does, as ps5-install does it.
     #[test]
     fn the_page_says_what_the_installer_does() {
-        let page = include_str!("index.html");
+        let page = include_str!("page/index.html");
         let m2 = include_str!("../../crates/ps5-install/src/m2.rs");
         let usb = include_str!("../../crates/ps5-install/src/usb.rs");
         let delay =
