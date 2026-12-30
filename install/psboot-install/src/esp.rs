@@ -13,11 +13,9 @@ use psboot_images::settings::{Filesystem, SharedEsp};
 use std::ffi::CString;
 use std::fs;
 use std::io;
-use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::FileTypeExt;
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 
 pub const ENTRIES: &str = "loader/entries";
 pub const STAGED: &str = "loader/entries.staged";
@@ -176,10 +174,7 @@ pub fn clean(top: &Path, uuid: &str, before: Option<&[String]>) -> Res<Vec<Strin
             Err(e) => return Err(format!("{}: {e}; deleted: {}", d.display(), list(&gone))),
         }
     }
-    let t = fs::File::open(top).map_err(|e| format!("{}: {e}", top.display()))?;
-    if unsafe { libc::syncfs(t.as_raw_fd()) } != 0 {
-        return Err(format!("syncing: {}; deleted: {}", io::Error::last_os_error(), list(&gone)));
-    }
+    crate::sync_all(top).map_err(|e| format!("syncing {e}; deleted: {}", list(&gone)))?;
     Ok(gone)
 }
 
@@ -219,10 +214,7 @@ pub(crate) fn free(top: &Path) -> Res<u64> {
 
 /// The ESP `dev` mounted on a directory of psboot-install's own, read-only or not, for f.
 pub(crate) fn mounted<T>(dev: &str, ro: bool, f: impl FnOnce(&Path) -> Res<T>) -> Res<T> {
-    static N: AtomicU32 = AtomicU32::new(0);
-    let n = N.fetch_add(1, Ordering::Relaxed);
-    let at = Path::new("/run").join(format!("psboot-install.esp.{}.{n}", std::process::id()));
-    fs::create_dir_all("/run").and_then(|_| fs::create_dir(&at)).map_err(|e| format!("{}: {e}", at.display()))?;
+    let at = crate::mount_dir()?;
     let c = |p: &Path| CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string());
     let (cdev, cat) = (c(Path::new(dev))?, c(&at)?);
     let flags = libc::MS_NODEV | libc::MS_NOSUID | libc::MS_NOEXEC | if ro { libc::MS_RDONLY } else { 0 };

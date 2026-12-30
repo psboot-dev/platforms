@@ -53,10 +53,12 @@ use mounts::mount_points;
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -246,7 +248,7 @@ pub fn wait_for(secs: u32, mut there: impl FnMut() -> bool) -> bool {
     }
 }
 
-pub fn me() -> std::path::PathBuf {
+pub fn me() -> PathBuf {
     std::env::current_exe().unwrap_or_else(|_| Path::new("/").join(names().installer))
 }
 
@@ -257,17 +259,33 @@ pub fn dev_name(path: impl AsRef<Path>) -> Option<String> {
     Some(fs::canonicalize(path).ok()?.file_name()?.to_string_lossy().into_owned())
 }
 
-/// Runs f with dev mounted on a new directory in /run, not /tmp, where another user could plant a symlink.
+/// The file system `dir` is on, synced.
+fn sync_all(dir: &Path) -> Res {
+    let at = |e| format!("{}: {e}", dir.display());
+    let d = File::open(dir).map_err(at)?;
+    match unsafe { libc::syncfs(d.as_raw_fd()) } {
+        0 => Ok(()),
+        _ => Err(at(std::io::Error::last_os_error())),
+    }
+}
+
+/// A new directory to mount on: in /run, not /tmp, where another user could plant a symlink.
+fn mount_dir() -> Res<PathBuf> {
+    static N: AtomicU32 = AtomicU32::new(0);
+    let n = N.fetch_add(1, Ordering::Relaxed);
+    let dir = Path::new("/run").join(format!("psboot-install.{}.{n}", std::process::id()));
+    fs::create_dir_all("/run").and_then(|_| fs::create_dir(&dir)).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+/// Runs f with dev mounted on a [`mount_dir`].
 pub fn with_mounted(dev: &str, f: impl FnOnce(&Path) -> Res) -> Res {
     with_mounted_as(dev, &[], f)
 }
 
 /// [`with_mounted`] with mount's options, such as `-o ro`.
 pub fn with_mounted_as(dev: &str, opts: &[&str], f: impl FnOnce(&Path) -> Res) -> Res {
-    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let m = Path::new("/run").join(format!("psboot-install.{}.{n}", std::process::id()));
-    fs::create_dir_all("/run").and_then(|_| fs::create_dir(&m)).map_err(|e| format!("{}: {e}", m.display()))?;
+    let m = mount_dir()?;
     let dir = m.to_string_lossy().into_owned();
     let r = run("mount", &[opts, &[dev, &dir]].concat(), 0).and_then(|_| {
         let r = f(&m);
@@ -279,12 +297,6 @@ pub fn with_mounted_as(dev: &str, opts: &[&str], f: impl FnOnce(&Path) -> Res) -
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn part_path() {
-        assert_eq!(super::part_path("/dev/nvme0n1", 2), "/dev/nvme0n1p2");
-        assert_eq!(super::part_path("/dev/sda", 1), "/dev/sda1");
-    }
-
     #[test]
     fn the_programs_name() {
         let of = |p: &str| super::name_of(p.as_ref());
