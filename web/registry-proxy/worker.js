@@ -1,6 +1,6 @@
 // A Cloudflare Worker that lets the page read public container images:
 // registries send no CORS headers. GET and HEAD of /<registry>/v2/<name>/
-// (manifests|blobs|tags)/... only, for the registries below; it takes the
+// (manifests|blobs)/... only, for the registries below; it takes the
 // anonymous token itself and follows blob redirects. Nothing the client sends
 // but Accept and Range reaches the registry, and only PASSED of its headers
 // come back. ORIGINS only keeps other web pages out: any other client can
@@ -11,7 +11,7 @@
 // DOCKER_MANIFESTS: Docker Hub counts those per address, and through the
 // Worker the address is Cloudflare's. Past a limit (wrangler.toml), 429.
 const REGISTRIES = new Map([["ghcr.io", "ghcr.io"], ["quay.io", "quay.io"], ["docker.io", "registry-1.docker.io"]]);
-const PATH = /^\/v2\/[a-z0-9._\/-]+\/(manifests|blobs|tags)\/[A-Za-z0-9._:+-]+$/;
+const PATH = /^\/v2\/[a-z0-9._\/-]+\/(manifests|blobs)\/[A-Za-z0-9._:+-]+$/;
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 const PASSED = ["content-type", "content-length", "content-range", "docker-content-digest", "retry-after"];
 // Pull tokens by registry and repository, the newest last: at most TOKENS.
@@ -33,7 +33,7 @@ export default {
     const allowed = origin && ((env.LOCALHOST && LOCAL.test(origin)) || (env.ORIGINS ?? "").split(",").map((o) => o.trim()).includes(origin));
     const cors = allowed ? {
       "access-control-allow-origin": origin,
-      "access-control-expose-headers": "content-length, content-range, content-type, docker-content-digest, retry-after",
+      "access-control-expose-headers": PASSED.join(", "),
       vary: "origin",
     } : {};
     const key = client(req.headers.get("cf-connecting-ip") ?? "");
@@ -59,8 +59,7 @@ export default {
     if (name === "docker.io" && kind === "manifests" && (await over(env.DOCKER_MANIFESTS))) return tooMany();
     let res;
     try {
-      // Only a tag list takes parameters (n, last).
-      res = await registry(req, `https://${host}${path}${kind === "tags" ? url.search : ""}`);
+      res = await registry(req, `https://${host}${path}`);
     } catch (e) {
       return new Response(`${e.message}\n`, { status: 502, headers: cors });
     }
@@ -93,7 +92,7 @@ async function registry(req, target) {
   return res;
 }
 
-const repo = (target) => new URL(target).pathname.replace(/\/(?:manifests|blobs|tags)\/[^/]+$/, "");
+const repo = (target) => new URL(target).pathname.replace(/\/(?:manifests|blobs)\/[^/]+$/, "");
 const cached = (target) => {
   const t = tokens.get(new URL(target).host + repo(target));
   return t && t.until > Date.now() ? { authorization: `Bearer ${t.token}` } : {};

@@ -51,9 +51,10 @@ jobs:
         run: ./psboot.sh
       - name: psboot hands its entries to the host, which boots them
         run: |
-          sh psboot/.github/apt.sh install fdisk
+          sh ../.github/apt.sh install fdisk
           node test.mjs psboot-aarch64
           node container-test.mjs psboot-aarch64
+          node pulled-test.mjs
           node registry-proxy/test.mjs
       - name: The registry proxy as Cloudflare bundles it, not deployed
         working-directory: web/registry-proxy
@@ -62,7 +63,7 @@ jobs:
           npx wrangler deploy --dry-run
       - name: The page, with its sample disks
         run: |
-          sh psboot/.github/apt.sh install qemu-user-binfmt
+          sh ../.github/apt.sh install qemu-user-binfmt
           ./build.sh psboot-aarch64 site
       - name: The arm64 Alpine sample boots to a login prompt
         run: |
