@@ -1,6 +1,7 @@
 //! The old install: its default deployment, its /var, its image and the kernel arguments that were added to it.
 use super::err;
 use crate::bootc::{Backend, image_ref};
+use crate::shared::confs;
 use crate::sys::{Res, log, with_mounted_as};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -39,30 +40,30 @@ fn composefs_id(options: &str) -> Option<String> {
 }
 
 /// The composefs entries in `dir`, an ESP's loader/entries.
-fn composefs_entries(dir: &Path) -> Vec<Entry> {
+fn composefs_entries(dir: &Path) -> Res<Vec<Entry>> {
     let mut v = vec![];
-    let files = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
-    for f in files.filter(|f| f.extension().is_some_and(|x| x == "conf")) {
+    for f in confs(dir)? {
         let text = fs::read_to_string(f).unwrap_or_default();
         let field = |k: &str| text.lines().find_map(|l| l.strip_prefix(k).map(|v| v.trim().to_string()));
         if let Some(id) = field("options ").as_deref().and_then(composefs_id) {
             v.push((field("sort-key "), id));
         }
     }
-    v
+    Ok(v)
 }
 
 /// The composefs entries on `esp`, which say which deployment is started by default.
-pub(super) fn esp_entries(esp: &str) -> Vec<Entry> {
-    let mut v = vec![];
+pub(super) fn esp_entries(esp: &str) -> Res<Vec<Entry>> {
+    let mut v = Ok(vec![]);
     let read = with_mounted_as(esp, &["-o", "ro"], |m| {
         v = composefs_entries(&m.join("loader/entries"));
         Ok(())
     });
+    let v = v.map_err(|e| format!("{esp}: {e}"))?;
     if read.is_err() || v.is_empty() {
         log(&format!("{esp}: no composefs boot entry read there: the old install's newest deployment is taken"));
     }
-    v
+    Ok(v)
 }
 
 /// Picks the deployment that the loader starts by default from `deployments`, state/deploy's directories with the
@@ -81,7 +82,8 @@ fn default_deployment(mut deployments: Vec<(String, SystemTime)>, entries: &[Ent
 fn ostree_install(root: &Path) -> Res<Old> {
     let dir = root.join("boot/loader/entries");
     let mut best: Option<(u64, String)> = None;
-    for e in fs::read_dir(&dir).map_err(err(&dir))?.flatten() {
+    for e in fs::read_dir(&dir).map_err(err(&dir))? {
+        let e = e.map_err(err(&dir))?;
         let text = fs::read_to_string(e.path()).unwrap_or_default();
         let field = |k: &str| text.lines().find_map(|l| l.strip_prefix(k).map(|v| v.trim().to_string()));
         let (Some(v), Some(o)) = (field("version "), field("options ")) else { continue };
@@ -189,7 +191,11 @@ fn added_args(options: &str, image: &[String]) -> Res<Vec<String>> {
 fn composefs_install(root: &Path, entries: &[Entry]) -> Res<Old> {
     let dir = root.join("state/deploy");
     let mut all = vec![];
-    for e in fs::read_dir(&dir).map_err(err(&dir))?.flatten().filter(|e| e.path().is_dir()) {
+    for e in fs::read_dir(&dir).map_err(err(&dir))? {
+        let e = e.map_err(err(&dir))?;
+        if !e.path().is_dir() {
+            continue;
+        }
         let t = e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
         all.push((e.file_name().to_string_lossy().into_owned(), t));
     }
@@ -230,12 +236,14 @@ mod tests {
         assert_eq!(composefs_id("root=UUID=1 rw composefs=ab quiet").as_deref(), Some("ab"));
         assert_eq!(composefs_id("composefs.digest=v1-sha512-12:fed").as_deref(), Some("fed"));
         assert_eq!(composefs_id("root=UUID=1 ostree=/ostree/boot.1/default/a/0"), None);
-        let d = std::env::temp_dir().join(format!("psboot-method-entries-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("psboot-method-composefs-default-{}", std::process::id()));
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join("a.conf"), "title A\nsort-key bootc-fedora-0\noptions root=UUID=1 rw composefs=ab\n").unwrap();
         fs::write(d.join("other.conf"), "title Other\noptions root=UUID=2\n").unwrap();
         fs::write(d.join("b.conf.bak"), "options composefs=cd\n").unwrap();
-        assert_eq!(composefs_entries(&d), [e(Some("bootc-fedora-0"), "ab")]);
+        assert_eq!(composefs_entries(&d), Ok(vec![e(Some("bootc-fedora-0"), "ab")]));
+        assert_eq!(composefs_entries(&d.join("none")), Ok(vec![]));
+        assert!(composefs_entries(&d.join("a.conf")).is_err(), "no directory");
         fs::remove_dir_all(&d).unwrap();
     }
 

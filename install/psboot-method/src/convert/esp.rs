@@ -1,6 +1,7 @@
 //! The composefs boot files of one root on an ESP, which other systems may share.
 use super::moving::remove;
-use crate::sys::{Res, log, with_mounted};
+use crate::shared::confs;
+use crate::sys::{Res, listed, log, with_mounted};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -46,8 +47,7 @@ fn folded(p: &Path) -> String {
 pub(super) fn owned(m: &Path, uuid: &str) -> Res<Owned> {
     let (mut mine, mut theirs) = (Owned::default(), HashSet::new());
     for dir in ["loader/entries", "loader/entries.staged"] {
-        let files = fs::read_dir(m.join(dir)).into_iter().flatten().flatten().map(|e| e.path());
-        for e in files.filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("conf"))) {
+        for e in confs(&m.join(dir))? {
             let text = fs::read(&e).map_err(|x| format!("{}: {x}", e.display()))?;
             let text = String::from_utf8_lossy(&text);
             let ours = starts(&text, uuid);
@@ -61,11 +61,11 @@ pub(super) fn owned(m: &Path, uuid: &str) -> Res<Owned> {
             }
         }
     }
-    for d in fs::read_dir(m.join(KERNELS)).into_iter().flatten().flatten() {
-        let bootcs = d.file_name().to_string_lossy().to_lowercase().starts_with("bootc_composefs-");
-        let within = format!("{}/", folded(&d.path()));
-        if bootcs && d.path().is_dir() && !theirs.iter().any(|f| f.starts_with(&within)) {
-            mine.files.extend(fs::read_dir(d.path()).into_iter().flatten().flatten().map(|f| f.path()));
+    for d in listed(&m.join(KERNELS))? {
+        let bootcs = d.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with("bootc_composefs-"));
+        let within = format!("{}/", folded(&d));
+        if bootcs && d.is_dir() && !theirs.iter().any(|f| f.starts_with(&within)) {
+            mine.files.extend(listed(&d)?);
         }
     }
     let mut seen = HashSet::new();
@@ -123,6 +123,20 @@ mod tests {
         assert_eq!(esp_file(m, "./initrd"), Some(m.join("initrd")));
         assert_eq!(esp_file(m, "/../etc/shadow"), None);
         assert_eq!(esp_file(m, "EFI/../../etc/shadow"), None);
+    }
+
+    #[test]
+    fn a_directory_that_cannot_be_listed() {
+        let m = std::env::temp_dir().join(format!("psboot-method-unlisted-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&m);
+        assert_eq!(owned(&m, "A"), Ok(Owned::default()));
+        for file in ["loader/entries.staged", "EFI/Linux"] {
+            fs::create_dir_all(m.join(file).parent().unwrap()).unwrap();
+            fs::write(m.join(file), "").unwrap();
+            assert!(owned(&m, "A").unwrap_err().contains(file));
+            fs::remove_file(m.join(file)).unwrap();
+        }
+        fs::remove_dir_all(&m).unwrap();
     }
 
     #[test]
