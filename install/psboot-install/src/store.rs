@@ -366,8 +366,7 @@ fn disks_of(sys: &Path, dev: &str) -> Vec<String> {
 fn refused(dev: &str) -> Option<String> {
     let sys = &config().sys_block;
     let on = disks_of(sys, dev);
-    let disk = &on[0];
-    if let Some(what) = platform().installs_to(disk) {
+    if let Some(what) = on.iter().find_map(|d| platform().installs_to(d)) {
         return Some(format!("{dev} is on {what}, which {} installs to", names().words.command));
     }
     let running = mounts::table()
@@ -421,7 +420,7 @@ fn destination(to: &str) -> Res<(Mount, FileSystem)> {
 }
 
 /// `store IMAGE --to DRIVE [--live]`: IMAGE and the runtime, by their digests, into the image store on DRIVE; with
-/// `live`, the image's live files beside it (crate::live), for psboot to try it. Without the network, IMAGE as it is
+/// `live`, the image's live files beside it, for psboot to try it. Without the network, IMAGE as it is
 /// stored there: its live files are made. A loader's menu stops it as it stops `auto` (crate::CANCEL): before
 /// the next piece is read, what is half made not offered.
 pub fn command(image: &str, to: &str, live: bool) -> Res {
