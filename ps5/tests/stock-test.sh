@@ -103,6 +103,12 @@ restart() {
 echo ps5 > /run/systemd/reboot-param
 restart to_ps5
 rm /run/systemd/reboot-param
+# Rest mode turned on, as far as this machine has the suspend it is.
+sed 's/$/ S3_RESUME_ENABLED=1/' /proc/cmdline > /run/psboot-test.cmdline
+mount --bind /run/psboot-test.cmdline /proc/cmdline
+systemctl start ps5-rest-mode.service
+echo "PSBOOT-TEST rest $(systemctl show -P WantedBy ps5-rest-mode.service) $(grep -cF '[deep]' /sys/power/mem_sleep) $(grep ^AllowSuspend= /run/systemd/sleep.conf.d/50-ps5.conf)"
+umount /proc/cmdline
 # A live image: no bundle in /var, no root of its own, psboot on a FAT that is not mounted.
 mv /var/lib/psboot/kernel /var/lib/psboot/away
 sed 's/root=[^ ]*/root=live:CDLABEL=test/g' /proc/cmdline > /run/psboot-test.cmdline
@@ -164,6 +170,7 @@ check "selinux Enforcing" "SELinux is not enforcing"
 check "label .*:bin_t:.*" "the bundle's programs are not labeled as programs"
 check "gpt_auto systemd.gpt_auto=no" "the bundle's arguments are not on the command line"
 check 'suspend s "(no|na)"' "suspend is offered"
+check "rest multi-user.target (1 AllowSuspend=yes|0 AllowSuspend=no)" "rest mode turned on does not allow a suspend"
 check "m2_ro 1 1" "a live image can write to the M.2 SSD"
 check "kexec kexec-force" "a restart does not kexec"
 check "ertm_off N" "bluetooth.disable_ertm=1 stays"
