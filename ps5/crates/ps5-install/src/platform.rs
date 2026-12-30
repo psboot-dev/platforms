@@ -19,7 +19,7 @@ pub static PS5: Ps5 = Ps5;
 
 /// The platform kernel's bundle (README) for an image without a PS5 kernel: the one this repository's CI pushes from
 /// main; PSBOOT_INSTALL_KERNEL's (tests).
-pub fn kernel_bundle() -> String {
+fn kernel_bundle() -> String {
     test_hook("KERNEL").unwrap_or_else(|| bundle_of(env!("CARGO_PKG_REPOSITORY")))
 }
 
