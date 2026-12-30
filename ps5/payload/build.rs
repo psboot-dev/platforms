@@ -8,6 +8,8 @@ fn main() {
     let out = env::var("OUT_DIR").unwrap();
     let out = Path::new(&out);
     println!("cargo:rerun-if-env-changed=PSBOOT_LOADER");
+    let ps5 = env::var("CARGO_CFG_TARGET_VENDOR").as_deref() == Ok("sie");
+    assert!(!ps5 || env::var_os("PSBOOT_LOADER").is_some(), "no PSBOOT_LOADER");
     let zst = env::var_os("PSBOOT_LOADER").map_or_else(Vec::new, |p| {
         println!("cargo:rerun-if-changed={}", p.to_string_lossy());
         let elf = fs::read(&p).expect("PSBOOT_LOADER");
@@ -20,7 +22,6 @@ fn main() {
         println!("cargo:rerun-if-env-changed={v}");
     }
     let set = |v: &str| env::var(v).ok().filter(|v| !v.is_empty());
-    let ps5 = env::var("CARGO_CFG_TARGET_VENDOR").as_deref() == Ok("sie");
     match set("PSBOOT_BOOT_FILES") {
         Some(r) => {
             let digest = r.split_once("@sha256:").map_or("", |(_, d)| d);
