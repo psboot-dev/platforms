@@ -12,8 +12,6 @@ pub const MEDIATEK: &str = "0x14c3";
 pub const MT7961: &str = "0x7961";
 /// The PS5 Pro's GPU, Viola.
 pub const VIOLA: [&str; 2] = ["0x13da", "0x13dc"];
-/// The class of display controllers, as the start of a device's `class`.
-pub const DISPLAY: &str = "0x03";
 
 /// One of a device's sysfs attributes, trimmed; empty when it cannot be read.
 pub fn attr(dev: &Path, name: &str) -> String {

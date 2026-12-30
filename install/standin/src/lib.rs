@@ -23,7 +23,6 @@ pub struct State {
     pub digest: String,
     pub boot: Option<PathBuf>,
     pub cut: bool,
-    pub slow: bool,
     pub manifests: Vec<String>,
     /// OCI images by repository, tag and digest, before any other name's manifest; a tag names the first that has it.
     /// An index's manifests are served by their digests.
@@ -146,16 +145,8 @@ impl Registry {
     pub fn start(blob: Vec<u8>, boot: Option<PathBuf>) -> Registry {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", l.local_addr().unwrap());
-        let state = State {
-            digest: sha256(&blob),
-            blob,
-            boot,
-            cut: true,
-            slow: false,
-            manifests: vec![],
-            oci: vec![],
-            blobs_asked: vec![],
-        };
+        let state =
+            State { digest: sha256(&blob), blob, boot, cut: true, manifests: vec![], oci: vec![], blobs_asked: vec![] };
         let state = Arc::new(Mutex::new(state));
         let (s, u) = (state.clone(), url.clone());
         std::thread::spawn(move || {
@@ -282,20 +273,13 @@ fn serve(mut c: TcpStream, state: &Mutex<State>, url: &str) -> std::io::Result<(
     } else if path == "/storage/blob" {
         let body = s.blob[start..].to_vec();
         let extra = if start > 0 { range(start, s.blob.len()) } else { String::new() };
-        let (cut, slow) = (s.cut, s.slow);
-        s.cut = false;
+        let cut = std::mem::take(&mut s.cut);
         drop(s);
         let c = head(&mut c, if start > 0 { "206 Partial Content" } else { "200 OK" }, body.len(), &extra)?;
         if cut {
             return c.write_all(&body[..body.len() / 3]);
         }
-        for chunk in body.chunks(if slow { MIB } else { body.len().max(1) }) {
-            c.write_all(chunk)?;
-            if slow {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-        }
-        return Ok(());
+        return c.write_all(&body);
     } else {
         return head(&mut c, "404 Not Found", 0, "").map(drop);
     };
