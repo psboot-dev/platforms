@@ -640,6 +640,8 @@ fn cmdline_files() {
     assert!(p.json("status")["usb_root"].is_null());
     p.post("file?name=usb/cmdline.txt", &text("psboot.root=LABEL=other quiet"));
     assert_eq!(p.json("status")["usb_root"], "LABEL=other");
+    p.post("file?name=usb/cmdline.txt", &text("psboot.root=LABEL=ps5root quiet"));
+    assert!(p.json("status")["usb_root"].is_null(), "the USB drive's own");
 
     eprintln!("=== saving /data's cmdline.txt without a root adds the M.2's ===");
     p.post("file?name=data_dir/cmdline.txt", &text("quiet"));

@@ -3,7 +3,7 @@ use crate::config::{CONF, DATA_DIR};
 use crate::{log, sys};
 use ps5_platform::cmdline;
 use ps5_platform::root::M2_ROOT;
-use psboot_images::settings as conf;
+use psboot_images::settings::{self as conf, TARGET, USB_SIZE};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -77,7 +77,8 @@ pub fn install_conf() -> Result<(String, String), String> {
 
 /// Settings that stay in /data/psboot.conf: Linux gets the Wi-Fi and the time in memory ([`typed_wifi`],
 /// [`crate::handoff`]).
-const NOT_FOR_INSTALLER: [&str; 5] = ["time", "wifi_ssid", "wifi_psk", "lan_token", "boot_follow"];
+const NOT_FOR_INSTALLER: [&str; 7] =
+    [conf::TIME, conf::WIFI_SSID, conf::WIFI_PSK, "lan_token", "boot_follow", "boot", "data_dir"];
 
 /// The disk the installer installs on, always named in its settings: it does not guess.
 #[derive(Clone, Copy)]
@@ -90,11 +91,11 @@ pub enum InstallTarget {
 
 /// The installer's settings from the payload's, without the Wi-Fi, for `target`.
 pub fn installer(conf: &str, target: InstallTarget) -> String {
-    let mut text = conf::without(conf, &[&NOT_FOR_INSTALLER[..], &[conf::TARGET, conf::USB_SIZE]].concat());
+    let mut text = conf::without(conf, &[&NOT_FOR_INSTALLER[..], &[TARGET, USB_SIZE]].concat());
     text += &match target {
-        InstallTarget::M2 => "target=m2\n".into(),
-        InstallTarget::Usb(None) => "target=usb\n".into(),
-        InstallTarget::Usb(Some(size)) => format!("target=usb\nusb_size={size}\n"),
+        InstallTarget::M2 => format!("{TARGET}=m2\n"),
+        InstallTarget::Usb(None) => format!("{TARGET}=usb\n"),
+        InstallTarget::Usb(Some(size)) => format!("{TARGET}=usb\n{USB_SIZE}={size}\n"),
     };
     text
 }
@@ -223,7 +224,8 @@ mod tests {
     }
 
     #[test]
-    fn the_wifi_is_not_in_the_installers_settings() {
-        assert_eq!(installer("image=a\nwifi_psk=p\n", InstallTarget::M2), "image=a\ntarget=m2\n");
+    fn the_payloads_own_settings_are_not_the_installers() {
+        let own = "wifi_psk=p\nboot=pr-7\ndata_dir=/data/x\n";
+        assert_eq!(installer(&format!("image=a\n{own}"), InstallTarget::M2), "image=a\ntarget=m2\n");
     }
 }
