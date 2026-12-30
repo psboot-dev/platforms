@@ -113,7 +113,7 @@ fn mbr(disk: &File) -> io::Result<[u8; 512]> {
 /// Where the shim goes on a disk with sectors of `sector` bytes: the BIOS boot partition of a GPT disk (one partition
 /// of the MBR is GPT's, a hybrid MBR's too), else the gap between an MBR and its first partition. Its first LBA and
 /// sectors.
-pub fn place(disk: &File, sector: u64) -> io::Result<(u64, u64)> {
+fn place(disk: &File, sector: u64) -> io::Result<(u64, u64)> {
     if sector != SECTOR {
         return Err(bad(format!("sectors of {sector} bytes: the shim reads 512-byte ones")));
     }

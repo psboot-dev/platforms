@@ -246,7 +246,9 @@ impl Place {
             // What was removed for it is free once the journal has that: before, ext4 can zero a block of the new file
             // and say nothing (Linux 7.0 on, ea96cb5c4ae3).
             next.place.sync();
-            put(&next.new, data)?;
+            let at = |e: std::io::Error| format!("{}: {e}", next.new.display());
+            fs::create_dir_all(next.new.parent().unwrap()).map_err(at)?;
+            File::create(&next.new).and_then(|f| f.write_all_at(data, 0).and_then(|()| f.sync_all())).map_err(at)?;
         }
         (next.code, next.how) = next.place.code(shim, &next.new)?;
         Ok(next)
@@ -259,9 +261,7 @@ impl Place {
         if !own.exists() {
             let _ = fs::rename(own.with_file_name(BEFORE), &own);
         }
-        for new in ["psboot.efi.new", ".psboot.efi.new.new"] {
-            let _ = fs::remove_file(own.with_file_name(new));
-        }
+        let _ = fs::remove_file(own.with_extension("efi.new"));
     }
 
     /// psboot.efi.old removed where `short` bytes of room come of it, once the MBR names psboot.efi's blocks. The
@@ -404,7 +404,7 @@ fn windows(disk: &File) -> Vec<u32> {
 }
 
 /// `data` as the next psboot.efi at `p`, which its disk's MBR starts, with `shim`, or the one there without any.
-pub fn next(p: Place, shim: &[u8], data: &[u8]) -> Result<Next> {
+pub fn next(p: Place, data: &[u8], shim: &[u8]) -> Result<Next> {
     let have = p.installed().ok_or("the MBR changed meanwhile")?;
     let shim = p.newer_shim(shim, have)?;
     p.next(data, &shim).map_err(|e| format!("{e}: psboot and the boot code stay as they are"))
@@ -454,15 +454,15 @@ pub fn undo(dir: &Path, force: bool) -> Result {
 }
 
 /// What `status` says of the disk `dir` is on.
-pub fn status(dir: &Path) -> Option<String> {
-    let p = place(dir).ok()?;
-    let Some(have) = p.installed() else { return p.elsewhere() };
+pub fn status(dir: &Path) -> Result<Option<String>> {
+    let p = place(dir)?;
+    let Some(have) = p.installed() else { return Ok(p.elsewhere()) };
     let how = match p.code(&have, &p.file()) {
         Ok((code, how)) if same(&have, &code) => how,
         Ok(_) => "but not as it is there now: psboot-bios update".into(),
         Err(e) => e,
     };
-    Some(p.says(&how))
+    Ok(Some(p.says(&how)))
 }
 
 /// The devices of the btrfs on the partition `n` of `disk`.
@@ -641,7 +641,7 @@ mod tests {
         assert!(d.starts() == v1, "its blocks are psboot.efi.old's");
 
         // A shim with no room: the one there, for the new psboot.efi.
-        next(started(&d.at).unwrap(), &shim_of(2 << 20, 9), &v3).unwrap().put().unwrap();
+        next(started(&d.at).unwrap(), &v3, &shim_of(2 << 20, 9)).unwrap().put().unwrap();
         assert!(d.starts() == v3 && place(&d.at).unwrap().on_disk().unwrap()[4096..] == shim[4096..]);
 
         // The same one again, whose blocks cannot be read, here for a hole: psboot.efi.old stays.
@@ -663,7 +663,7 @@ mod tests {
         let sub = d.at.join("sub");
         fs::create_dir(&sub).unwrap();
         place(&sub).unwrap().next(&v1, &shim).unwrap().put().unwrap();
-        assert!(started(&d.at).is_none() && status(&d.at).unwrap().ends_with(":/sub/psboot"));
+        assert!(started(&d.at).is_none() && status(&d.at).unwrap().unwrap().ends_with(":/sub/psboot"));
         undo(&sub, false).unwrap();
         assert!(d.start() == before);
     }
