@@ -1,0 +1,27 @@
+[package]
+name = "uboot-shim"
+version = "0.1.1"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# rustdoc would link head.s.
+[lib]
+doctest = false
+
+[dependencies]
+psboot-logo = { git = "https://github.com/psboot-dev/psboot" }
+psboot-shim = { git = "https://github.com/psboot-dev/psboot" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+
+# The machines' own crates, with it one lock file: no_std, for x86_64-unknown-none.
+[workspace]
+members = ["../pc/shim", "../ps5/shim"]

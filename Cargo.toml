@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["asahi/crates/*", "bundle/boot", "bundle/format", "bundle/make", "install/pins", "install/psboot-install", "install/psboot-method", "ps5/crates/*"]
-# Their own workspaces: the payload has the PS5 target, a nightly toolchain and GPL-3.0; the shim is no_std.
-exclude = ["ps5/payload", "ps5/shim"]
+# Their own workspaces: the payload has the PS5 target, a nightly toolchain and GPL-3.0; the shims, uefi/'s, are no_std.
+exclude = ["pc/shim", "ps5/payload", "ps5/shim", "uefi"]
 
 [workspace.package]
 version = "0.1.1"
