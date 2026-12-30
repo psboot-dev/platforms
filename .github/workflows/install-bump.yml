@@ -102,4 +102,4 @@ jobs:
           path: install/pins/src
       - run: |
           bash .github/bump-pr.sh pr --hand-commits fail install-bump "The installers' runtime and partitioning tool" \
-            "The newest builds of install/runtime and install/partitioner on main. Checks here that wait for approval need none: the runs that count are started on this branch." install/pins/src -- install.yml tests.yml ps5.yml ps5-payload.yml asahi.yml web.yml
+            "The newest builds of install/runtime and install/partitioner on main." install/pins/src -- install.yml tests.yml ps5.yml ps5-payload.yml asahi.yml web.yml

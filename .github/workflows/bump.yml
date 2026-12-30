@@ -19,10 +19,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # Ends each pull request's text: its own runs, which GitHub holds back since a workflow opened it, are a second set.
-  WAITING: "Checks here that wait for approval need none: the runs that count are started on this branch."
-
 concurrency:
   group: bump-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -103,7 +99,7 @@ jobs:
           # A commit made by hand on the branch stays: the bump waits until the branch is deleted.
           bash .github/bump-pr.sh pr --hand-commits leave psboot-bump "psboot ${NEW::7}" \
             "Every platform at psboot $NEW: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/psboot/compare/${OLD::12}...${NEW::12}
-          Tests, the PS5's, its payload's and the Macs' builds, web, which boots the page's psboot, pc, which boots a BIOS PC's disks in QEMU, asahi-stock, stock images on the Macs' bundles in QEMU, bundle, distributions on a kernel bundle, install, the installers, and, when psboot's menu names other images, install-bump, each of them installed, run on this branch. pc, asahi-stock, bundle, install and install-bump are no required checks: look at them before merging. $WAITING Try it on a PS5 and a Mac before merging: a machine on a kernel bundle takes it with its next OS image, or by sudo systemctl start psboot-kernel-update.service, and no older psboot after it." \
+          Tests, the PS5's, its payload's and the Macs' builds, web, which boots the page's psboot, pc, which boots a BIOS PC's disks in QEMU, asahi-stock, stock images on the Macs' bundles in QEMU, bundle, distributions on a kernel bundle, install, the installers, and, when psboot's menu names other images, install-bump, each of them installed, run on this branch. pc, asahi-stock, bundle, install and install-bump are no required checks: look at them before merging. Try it on a PS5 and a Mac before merging: a machine on a kernel bundle takes it with its next OS image, or by sudo systemctl start psboot-kernel-update.service, and no older psboot after it." \
             psboot.rev Cargo.lock uefi/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- "${workflows[@]}"
 
   # The OGC kernel Bazzite's image has: 7.3.9-ogc1.1.fc45.x86_64 is OGC's v7.3.9-ogc1.
@@ -130,7 +126,7 @@ jobs:
           echo "$tag $commit" | tee ps5/kernel/ogc/ogc.rev
           if [ "$GITHUB_REF" != refs/heads/main ]; then git diff --stat; exit 0; fi
           bash .github/bump-pr.sh pr --hand-commits leave ps5-ogc-bump "OGC's kernel ${tag#v}" \
-            "Bazzite's kernel is $linux: the platform kernel on OGC's follows it. The ps5 run compiles it on this branch. $WAITING" \
+            "Bazzite's kernel is $linux: the platform kernel on OGC's follows it. The ps5 run compiles it on this branch." \
             ps5/kernel/ogc/ogc.rev -- tests.yml ps5.yml ps5-payload.yml asahi.yml web.yml
 
   # The patches ps5-linux-image builds, the Linux they are for, and the onboard Wi-Fi's driver with its patches, which
@@ -177,7 +173,7 @@ jobs:
           git diff --stat
           if [ "$GITHUB_REF" != refs/heads/main ]; then exit 0; fi
           bash ../../.github/bump-pr.sh pr --hand-commits leave ps5-patches-bump "ps5-linux-patches ${tag##*-}" \
-            "https://github.com/ps5-linux/ps5-linux-patches/compare/${old##*-}...${tag##*-}, for Linux ${linux#v}; the Wi-Fi's: https://github.com/ps5-linux/ps5-linux-mwifiex/compare/${oldmwifiex::12}...${mwifiex::12}, on NXP's $nxp. The ps5 run compiles the kernels on this branch. $WAITING" \
+            "https://github.com/ps5-linux/ps5-linux-patches/compare/${old##*-}...${tag##*-}, for Linux ${linux#v}; the Wi-Fi's: https://github.com/ps5-linux/ps5-linux-mwifiex/compare/${oldmwifiex::12}...${mwifiex::12}, on NXP's $nxp. The ps5 run compiles the kernels on this branch." \
             linux.rev ps5-linux-image.rev ps5-linux-patches.rev ps5-linux-mwifiex.rev nxp-mwifiex.rev -- tests.yml ps5.yml ps5-payload.yml asahi.yml web.yml
 
   # The newest of each pin in asahi/.
@@ -281,7 +277,6 @@ jobs:
                 workflows+=(asahi-stock.yml)
                 ;;
             esac
-            body+=$'\n\n'"$WAITING"
             bash .github/bump-pr.sh pr "asahi-$1-bump" "asahi: $3" "$body" "asahi/$1.rev" -- "${workflows[@]}"
           }
           # tag <pin>: the tag in <pin>.rev today.
