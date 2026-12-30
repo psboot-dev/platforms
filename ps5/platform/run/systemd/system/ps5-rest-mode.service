@@ -1,0 +1,17 @@
+# S3_RESUME_ENABLED=1 turns rest mode on in the kernel, which then has it as the default suspend, unless the PS5's
+# system software is one it does not know.
+[Unit]
+Description=Allow suspending to the PS5's rest mode
+DefaultDependencies=no
+ConditionKernelCommandLine=S3_RESUME_ENABLED=1
+Before=systemd-logind.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecCondition=grep -qF [deep] /sys/power/mem_sleep
+ExecStart=sed -i s/^AllowSuspend=no/AllowSuspend=yes/ /run/systemd/sleep.conf.d/50-ps5.conf
+
+[Install]
+WantedBy=multi-user.target

@@ -122,6 +122,14 @@ The reboot parameter does the same: `sudo systemctl reboot entry=ID` (`menu=N`, 
 `sudo systemctl reboot ps5`. Bluetooth goes off before the kexec, and the Slim's (MT7961)
 is reset too, as it does not come up after it otherwise.
 
+## Rest mode
+
+Off by default, and experimental upstream
+([Suspend and rest mode](https://github.com/ps5-linux/ps5-linux-patches#suspend-and-rest-mode)):
+`S3_RESUME_ENABLED=1` in the kernel's arguments turns it on, and the bundle then lets the OS suspend
+(`ps5-rest-mode.service`). Without it, or on system software the kernel does not know, a suspend is refused.
+Hibernation always is.
+
 ## The platform kernel
 
 An image without a PS5 kernel (fedora-bootc, Bazzite… as they come) boots on the platform kernel: psboot's kernel
