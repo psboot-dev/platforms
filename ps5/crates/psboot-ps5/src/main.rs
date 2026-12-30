@@ -15,21 +15,13 @@ use std::time::{Duration, Instant};
 
 mod boot_logs;
 mod count;
-#[cfg(feature = "display-debug")]
-mod display_debug;
 mod fat;
 mod firmware;
 mod installer;
-#[cfg(feature = "display-debug")]
-mod modeset;
 mod next;
 mod opt;
 mod pairings;
 mod reboot;
-#[cfg(feature = "display-debug")]
-mod regdump;
-#[cfg(feature = "display-debug")]
-mod regtrace;
 mod shutdown;
 mod trampoline;
 
@@ -134,11 +126,6 @@ fn main() {
     }
     psboot::set_kernel_cmdline(&line);
     match std::env::args().nth(1).as_deref() {
-        #[cfg(feature = "display-debug")]
-        Some("dump-display") => {
-            let Some(to) = std::env::args().nth(2) else { fail("usage: psboot-ps5 dump-display <file>") };
-            return regdump::dump(Path::new(&to)).unwrap_or_else(|e| fail(format!("dump-display: {e}")));
-        }
         Some("load") => return reboot::load().unwrap_or_else(|e| fail(format!("{e}; the reboot will not use kexec"))),
         Some("blessed") => {
             match count::bless() {
@@ -155,13 +142,9 @@ fn main() {
     }
     psboot::screen();
     ui::pad::add(PAD);
-    // In this order: the display debug hooks run before the menu's drivers load and before files are kept; PS5 waits
-    // for the GPU before the logs are kept; Handed unmounts what they kept files on, and is after the kernel bundle's,
-    // as it goes by the kernel that boots.
-    let mut plugins: Vec<&'static dyn Plugin> = vec![];
-    #[cfg(feature = "display-debug")]
-    plugins.push(&display_debug::DisplayDebug);
-    plugins.extend([&PS5 as &dyn Plugin, &boot_logs::BootLogs, &installer::Installer]);
+    // In this order: PS5 waits for the GPU before the logs are kept; Handed unmounts what they are kept on, and is after
+    // the kernel bundle's, as it goes by the kernel that boots.
+    let mut plugins: Vec<&'static dyn Plugin> = vec![&PS5, &boot_logs::BootLogs, &installer::Installer];
     plugins.extend(bundle_boot::builtin());
     plugins.push(&firmware::Handed);
     let _ = PLUGINS.set(plugins.clone());

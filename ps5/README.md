@@ -91,9 +91,6 @@ Three options on psboot's command line are the shim's: `psboot.ps5.shim_display=
 kernel lights it, `psboot.ps5.shim_mode=<mode>` (`2160p60`, `1440p60`, `1080p120`, `1080p60`) takes that mode in place
 of the one the TV asks for, and `psboot.ps5.shim_quiet=0` shows the kernel's messages over the logo.
 
-The psboot-ps5 command's `display-debug` feature, off by default, adds the display register dump and traces:
-`psboot.ps5.dump_display=1`, `psboot.ps5.trace_display=1`, `psboot.ps5.trace_modes=1` and `psboot-ps5 dump-display <file>`.
-
 With `psboot.ps5.boot_logs=1` (the kernel's command line, or `set` in psboot's), stage-1 keeps the shim's log and
 psboot's kernel log (its last 256 KiB) at each boot in psboot's directory on the FAT with the boot files,
 `psboot/shim.log` and `psboot/dmesg.txt` beside them, each written only when it changed; by default none are kept.

@@ -15,12 +15,6 @@ pub const KEEP_DISPLAY: &str = "ps5.keep_display";
 pub const KEEP_DISPLAY_PARAM: &str = "/sys/module/amdgpu/parameters/keep_display";
 pub const ROLLBACK: &str = "ps5.rollback";
 pub const STARTED_FROM: &str = "ps5.started_from";
-#[cfg(feature = "display-debug")]
-pub const DUMP_DISPLAY: &str = "ps5.dump_display";
-#[cfg(feature = "display-debug")]
-pub const TRACE_DISPLAY: &str = "ps5.trace_display";
-#[cfg(feature = "display-debug")]
-pub const TRACE_MODES: &str = "ps5.trace_modes";
 
 /// `psboot.<key>`, as a command line has it.
 pub fn arg(key: &str) -> String {
