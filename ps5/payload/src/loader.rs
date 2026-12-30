@@ -2,7 +2,7 @@
 use crate::config::{ELF_LOADER, LOADER_WAIT, RETRY_WAIT, TRIES};
 use crate::settings::data_dir;
 use crate::{data_dir_boot, disk, handoff, log, ps5os, registry};
-use ps5_platform::{BZIMAGE, CMDLINE_TXT, DEFAULT_CMDLINE, DEFAULT_VRAM, INITRD, SHIM, UKI, VRAM_TXT};
+use ps5_platform::{CMDLINE_TXT, DEFAULT_CMDLINE, DEFAULT_VRAM, SHIM, UKI, VRAM_TXT};
 use psboot_registry::CANCEL;
 use serde::Deserialize;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
@@ -31,14 +31,10 @@ const CMDLINE_MAX: usize = 2048;
 const KERNEL_MAX: usize = 64 << 20;
 const INITRD_MAX: usize = 512 << 20;
 
-/// The kernel and initrd the loader starts from `dir`: psboot's shim and the UKI, else bzImage with the UKI or
-/// initrd.img beside it.
+/// The kernel and initrd the loader starts from `dir`: psboot's shim and the UKI.
 fn boot_files(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     let file = |f: &str| Some(dir.join(f)).filter(|p| p.is_file());
-    if let (Some(shim), Some(uki)) = (file(SHIM), file(UKI)) {
-        return Some((shim, uki));
-    }
-    Some((file(BZIMAGE)?, file(UKI).or_else(|| file(INITRD))?))
+    Some((file(SHIM)?, file(UKI)?))
 }
 
 /// VRAM the patched loader accepts: whole 16 MiB, as the GPU's frame buffer registers count it, up to VRAM_MAX.

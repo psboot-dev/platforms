@@ -124,9 +124,6 @@ fn m2() {
     let dev = Loop::partitioned(&w, "part.img");
     let part = dev.part(1);
     fs::create_dir_all(p("efi")).unwrap();
-    // A FAT from before UEFI: the kernel and stage-1.
-    fs::write(p("efi/bzImage"), "old-kernel\n").unwrap();
-    fs::write(p("efi/initrd.img"), "old-stage1\n").unwrap();
     fs::write(p("efi/cmdline.txt"), "root=LABEL=ps5root rw psboot.root=LABEL=other console=tty0\r\n").unwrap();
     let image = "ghcr.io/test/ps5-test:latest";
     let r = reg.url.as_str();
@@ -147,9 +144,7 @@ fn m2() {
     assert_eq!(blkid(&w, "LABEL", &part), "ps5root-m2");
     assert!(pipe(&w.0, "debugfs", &["-R", "cat /data", &part], b"") == data);
     assert_eq!(fs::read_to_string(p("efi/psboot/uboot-shim")).unwrap(), "new-shim\n");
-    assert_eq!(fs::read_to_string(p("efi/bzImage")).unwrap(), "old-kernel\n", "left as it was");
     assert_eq!(fs::read_to_string(p("efi").join(UKI)).unwrap(), "new-psboot\n");
-    assert_eq!(fs::read_to_string(p("efi/initrd.img")).unwrap(), "old-stage1\n", "left as it was");
     assert_eq!(
         fs::read_to_string(p("efi/cmdline.txt")).unwrap(),
         "root=LABEL=ps5root rw console=tty0 psboot.root=LABEL=ps5root-m2\n"

@@ -27,8 +27,7 @@ Settings: `image=`, `boot=`, `dryrun=1`, `wifi_ssid=` (the passphrase stays in m
 `label=`, `data_dir=` (under `/data/`), `usb_data_gib=` (a data partition, exFAT, at the end of a USB drive the
 installer erases whole; none by default), `boot_follow=1`, `lan_token=0`.
 
-Starting Linux: the payload finds the boot files (`psboot/uboot-shim` and `EFI/BOOT/BOOTX64.EFI`, else `bzImage` with
-`initrd.img`; on a USB drive, else in `data_dir`, or as the page's From picks), reads them with `cmdline.txt` and
+Starting Linux: the payload finds the boot files (`psboot/uboot-shim` and `EFI/BOOT/BOOTX64.EFI`; on a USB drive, else in `data_dir`, or as the page's From picks), reads them with `cmdline.txt` and
 `vram.txt` (both optional; VRAM in hex, a multiple of 16 MiB up to 8 GiB) and sends them after the built-in
 ps5-linux-loader on the ELF loader's connection, the loader's stdin (`loader/handoff.patch`). The job lasts until the
 loader ends that connection, and fails when the loader reads or prints nothing for five minutes. The installer for a
