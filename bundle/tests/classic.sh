@@ -26,7 +26,8 @@ ubuntu-24.04) url=https://cloud-images.ubuntu.com/releases/noble/release/ubuntu-
 arch) url=https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2 ;;
 opensuse) url=https://download.opensuse.org/tumbleweed/appliances/openSUSE-Tumbleweed-Minimal-VM.x86_64-Cloud.qcow2 ;;
 almalinux) url=https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2 ;;
-alpine) url="$(newest https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/cloud 'nocloud_alpine-[0-9.]*-x86_64-uefi-tiny-r[0-9]*\.qcow2')" ;;
+# latest-stable's directory lists no image of this name.
+alpine) url="$(newest https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud 'nocloud_alpine-[0-9.]*-x86_64-uefi-tiny-r[0-9]*\.qcow2')" ;;
 *) echo "$NAME: not a distribution known here" >&2; exit 2 ;;
 esac
 echo "$NAME: $url"
