@@ -169,11 +169,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: write
-      # The bundle's signature: cosign's, by this workflow, with no key.
-      id-token: write
-    outputs:
-      tags: ${{ steps.push.outputs.tags }}
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -217,16 +213,6 @@ jobs:
           bundle "$OGC" platform-ogc latest-ogc
           ls out/platform*
           grep -H . out/platform*/release
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        if: github.ref == 'refs/heads/main'
-      - name: The bundles' signatures
-        if: github.ref == 'refs/heads/main'
-        run: |
-          # out/platform is latest, out/platform-<kind> latest-<kind>.
-          for d in out/platform*; do
-            ../.github/sign.sh "$d/SHA256SUMS" out/ps5-install \
-              "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest${d#out/platform}"
-          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stock
@@ -239,12 +225,45 @@ jobs:
             ps5/out/bundle-make
             ps5/out/LICENSES
           retention-days: 1
-      # Before the tests: a pull request's payload takes pr-<n>. main's are pushed once every test has passed.
+      - name: The files, readable for the upload
+        run: sudo chmod -R a+rX out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: out
+          path: ps5/out
+          compression-level: 0
+          retention-days: 1
+
+  # Apart from the build, whose programs get no token that can push. Before the tests: a pull request's payload takes
+  # pr-<n>. main's are pushed once every test has passed (publish).
+  push:
+    needs: boot
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tags: ${{ steps.push.outputs.tags }}
+      bundle: ${{ steps.push.outputs.bundle }}
+    env:
+      # Not main's, and not a fork's, which has no token to push with.
+      PUSH: >-
+        ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+        (github.event_name != 'pull_request' && github.ref != 'refs/heads/main') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: env.PUSH == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.PUSH == 'true'
+        with:
+          name: out
+          path: ps5/out
       - name: The artifacts, unless they are main's
         id: push
-        if: >-
-          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
-          (github.event_name != 'pull_request' && github.ref != 'refs/heads/main')
+        if: env.PUSH == 'true'
         env:
           PR: ${{ github.event.number }}
           # A pull request's run is of its merge, tagged with the commit a lock file pins: its head.
@@ -263,25 +282,27 @@ jobs:
           [ -n "$tags" ] || exit 0
           sudo ../.github/push-boot.sh out "$image" "$tags"
           echo "bundle=$image-platform:${tags##* }" >> "$GITHUB_OUTPUT"
+
+  # What the two initramfs images carry runs, in containers.
+  initramfs:
+    needs: push
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: out
+          path: ps5/out
       - name: Stage-1 with a stub kexec
         run: sudo bash tests/stage1-test.sh out/initrd.img out/test/psboot-ps5
       - name: What the installer carries runs
         env:
           # main's own bundle is pushed after this.
-          BUNDLE: ${{ steps.push.outputs.bundle }}
+          BUNDLE: ${{ needs.push.outputs.bundle }}
         run: |
           sudo bash tests/installer-test.sh out/install.img out/test/ps5-install "$(cat tests/image)" \
             "${BUNDLE:-ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest}"
-      - name: main's files, readable for the upload
-        if: github.ref == 'refs/heads/main'
-        run: sudo chmod -R a+rX out
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.ref == 'refs/heads/main'
-        with:
-          name: main
-          path: ps5/out
-          compression-level: 0
-          retention-days: 1
 
   # The bundle on a distribution's own build of the platform kernel (kernel/packages), as the Open Build Service has it
   # now: modules built with that distribution's headers package fit it. Not in boot-ok: that service may be away. On main
@@ -289,9 +310,9 @@ jobs:
   distribution:
     name: distribution (${{ matrix.tag }})
     continue-on-error: ${{ github.ref == 'refs/heads/main' }}
-    needs: [platform, boot, stock]
+    needs: [platform, push, initramfs, stock]
     # Not a fork's.
-    if: needs.boot.outputs.tags || github.ref == 'refs/heads/main'
+    if: needs.push.outputs.tags || github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
@@ -349,7 +370,7 @@ jobs:
             "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest-$TAG"
       - name: Push
         env:
-          TAGS: ${{ needs.boot.outputs.tags }}
+          TAGS: ${{ needs.push.outputs.tags }}
         run: |
           read -ra tags <<<"${TAGS:-"${GITHUB_SHA::12} latest"}"
           cd bundle
@@ -373,21 +394,33 @@ jobs:
           sudo bash tests/stock-test.sh \
             "quay.io/fedora/fedora-bootc:$FEDORA" "quay.io/fedora/fedora-bootc:$((FEDORA - 1))" out
 
-  # main's artifacts, signed and tested above: consoles take latest by themselves.
+  # main's artifacts, tested above and signed here: consoles take latest by themselves.
   publish:
-    needs: [boot, stock]
+    needs: [stock, initramfs]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
       packages: write
+      # The bundles' signatures: cosign's, by this workflow, with no key.
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: main
+          name: out
           path: ps5/out
+      - name: The bundles' signatures
+        run: |
+          # An artifact's files keep no mode.
+          chmod 0755 out/ps5-install
+          # out/platform is latest, out/platform-<kind> latest-<kind>.
+          for d in out/platform*; do
+            ../.github/sign.sh "$d/SHA256SUMS" out/ps5-install \
+              "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest${d#out/platform}"
+          done
       - name: Push main's artifacts
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -397,7 +430,6 @@ jobs:
       - name: latest as a PS5 takes it, by the signer in ps5-install
         run: |
           mkdir psboot
-          chmod 0755 out/ps5-install
           sudo out/ps5-install kernel --to "$PWD/psboot"
 
   # A commit of main in a channel: main's own in pre, once published, or the one a run by hand names.
@@ -431,7 +463,7 @@ jobs:
 
   boot-ok:
     if: always()
-    needs: [changes, kernel, platform, boot, stock, publish, channel]
+    needs: [changes, kernel, platform, boot, push, initramfs, stock, publish, channel]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
