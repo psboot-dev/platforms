@@ -48,57 +48,84 @@ jobs:
       # As on.push.paths, with the tests and the scripts no artifact is made of.
       paths: ps5/*|uefi/*|bundle/*|install/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|psboot.rev|.github/apt.sh|.github/changes.sh|.github/workflows/changes.yml|.github/kernel-ref.sh|.github/push-artifact.sh|.github/push-boot.sh|.github/channel.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/ps5.yml
 
-  # Tagged by what it is compiled from (kernel/key.sh): a change elsewhere reuses the kernel built for it.
-  kernel:
+  # The kernels' images, tagged by what they are compiled from (kernel/key.sh): a change elsewhere reuses the ones built
+  # for it. missing: those the registry lacks, which kernel and platform build. Apart from them, so that no build has a
+  # say in what push-kernels writes.
+  key:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 10
     permissions:
       contents: read
-      packages: write
+      packages: read
     outputs:
-      ref: ${{ steps.key.outputs.ref }}
+      psboot: ${{ steps.key.outputs.psboot }}
+      plain: ${{ steps.key.outputs.plain }}
+      ogc: ${{ steps.key.outputs.ogc }}
+      missing: ${{ steps.key.outputs.missing }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Key
-        id: key
+      - id: key
         env:
           PR: ${{ github.event.number }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: ../.github/kernel-ref.sh kernel/psboot.config psboot-ps5-kernel >> "$GITHUB_OUTPUT"
+        run: |
+          missing=
+          key() { # <name> <config> <package>
+            local out
+            out="$(../.github/kernel-ref.sh "$2" "$3")"
+            echo "$1=$(sed -n 's/^ref=//p' <<<"$out")" >> "$GITHUB_OUTPUT"
+            grep -qx have=true <<<"$out" || missing+=" $1"
+          }
+          key psboot kernel/psboot.config psboot-ps5-kernel
+          key plain kernel/os.config psboot-ps5-os-kernel
+          OGC=1 key ogc kernel/os.config psboot-ps5-os-kernel
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
+
+  kernel:
+    needs: key
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    env:
+      BUILD: ${{ contains(needs.key.outputs.missing, 'psboot') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: env.BUILD == 'true'
+        with:
+          persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: steps.key.outputs.have != 'true'
+        if: env.BUILD == 'true'
         with:
           path: ps5/work/kernel/ccache
           key: ps5-ccache-${{ hashFiles('ps5/kernel/**') }}
           restore-keys: ps5-ccache-
       - name: Build
-        if: steps.key.outputs.have != 'true'
+        if: env.BUILD == 'true'
         env:
-          REF: ${{ steps.key.outputs.ref }}
+          REF: ${{ needs.key.outputs.psboot }}
         run: |
           sudo bash kernel/build.sh work/kmod
           printf 'FROM scratch\nCOPY lib /lib\n' |
             sudo podman build -q -t "$REF" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -f - work/kmod
-      - name: Push
-        if: steps.key.outputs.have != 'true'
-        env:
-          REF: ${{ steps.key.outputs.ref }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          sudo podman push "$REF"
+          sudo podman save -q --format oci-archive -o work/psboot.tar "$REF"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.BUILD == 'true'
+        with:
+          name: kernel-psboot
+          path: ps5/work/psboot.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
   # The platform kernel (README), an OS's, and the one on OGC's, with the PS5's Cyan Skillfish firmware from Fedora:
   # psboot-ps5-os-kernel, tagged by what it is compiled from. The boot job makes their bundles.
   platform:
     name: platform (${{ matrix.kernel }})
-    needs: changes
-    if: needs.changes.outputs.run == 'true'
+    needs: key
     strategy:
       fail-fast: false
       matrix:
@@ -108,32 +135,17 @@ jobs:
             ogc: 1
     runs-on: ubuntu-26.04
     timeout-minutes: 90
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      # Each job of the matrix sets its own.
-      plain: ${{ steps.key.outputs.plain }}
-      ogc: ${{ steps.key.outputs.ogc }}
     env:
+      BUILD: ${{ contains(needs.key.outputs.missing, matrix.kernel) }}
       KERNEL: ${{ matrix.kernel }}
       OGC: ${{ matrix.ogc }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: env.BUILD == 'true'
         with:
           persist-credentials: false
-      - name: Key
-        id: key
-        env:
-          PR: ${{ github.event.number }}
-          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          out="$(../.github/kernel-ref.sh kernel/os.config psboot-ps5-os-kernel)"
-          echo "$out" >> "$GITHUB_OUTPUT"
-          sed -n "s/^ref=/$KERNEL=/p" <<<"$out" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: steps.key.outputs.have != 'true'
+        if: env.BUILD == 'true'
         with:
           path: ps5/work/os-kernel/ccache
           key: ps5-os-ccache-${{ matrix.kernel }}-${{ hashFiles('ps5/kernel/**') }}
@@ -141,9 +153,9 @@ jobs:
             ps5-os-ccache-${{ matrix.kernel }}-
             ps5-os-ccache-
       - name: Build
-        if: steps.key.outputs.have != 'true'
+        if: env.BUILD == 'true'
         env:
-          REF: ${{ steps.key.outputs.ref }}
+          REF: ${{ needs.key.outputs[matrix.kernel] }}
         run: |
           sudo env OGC="$OGC" KERNEL_CONFIG=kernel/os.config KERNEL_WORK="$PWD/work/os-kernel" bash kernel/build.sh work/os
           grep -qx CONFIG_X86_PS5=y work/os/lib/modules/*/config
@@ -154,17 +166,53 @@ jobs:
           ls work/os/lib/firmware/amdgpu
           printf 'FROM scratch\nCOPY lib /lib\n' |
             sudo podman build -q -t "$REF" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -f - work/os
+          sudo podman save -q --format oci-archive -o "work/$KERNEL.tar" "$REF"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.BUILD == 'true'
+        with:
+          name: kernel-${{ matrix.kernel }}
+          path: ps5/work/${{ matrix.kernel }}.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # Apart from the builds, whose programs get no token that can push. One kernel's failed build keeps no other from the
+  # registry.
+  push-kernels:
+    needs: [key, kernel, platform]
+    if: ${{ !cancelled() && needs.key.result == 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    env:
+      MISSING: ${{ needs.key.outputs.missing }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.MISSING
+        with:
+          pattern: kernel-*
+          merge-multiple: true
       - name: Push
-        if: steps.key.outputs.have != 'true'
+        if: env.MISSING
         env:
-          REF: ${{ steps.key.outputs.ref }}
+          psboot: ${{ needs.key.outputs.psboot }}
+          plain: ${{ needs.key.outputs.plain }}
+          ogc: ${{ needs.key.outputs.ogc }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          sudo podman push "$REF"
+          for k in $MISSING; do
+            [ -e "$k.tar" ] || { echo "no $k: its build failed"; continue; }
+            sudo podman load -q -i "$k.tar"
+            sudo podman push "${!k}"
+          done
 
   boot:
-    needs: [kernel, platform]
+    needs: [key, kernel, platform, push-kernels]
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     permissions:
@@ -181,7 +229,7 @@ jobs:
           restore-keys: ps5-stage1-
       - name: Build
         env:
-          KERNEL: ${{ needs.kernel.outputs.ref }}
+          KERNEL: ${{ needs.key.outputs.psboot }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
@@ -197,8 +245,8 @@ jobs:
           ls -l out
       - name: The platform kernels' bundles
         env:
-          PLAIN: ${{ needs.platform.outputs.plain }}
-          OGC: ${{ needs.platform.outputs.ogc }}
+          PLAIN: ${{ needs.key.outputs.plain }}
+          OGC: ${{ needs.key.outputs.ogc }}
         run: |
           bundle() { # <kernel image> <name> <tag>
             sudo podman pull -q "$1"
@@ -246,6 +294,8 @@ jobs:
     outputs:
       tags: ${{ steps.push.outputs.tags }}
       bundle: ${{ steps.push.outputs.bundle }}
+      # distribution's and push-distribution's. A pull request gets one.
+      distributions: ${{ github.event_name == 'pull_request' && '["debian-13"]' || '["debian-13", "ubuntu-26.04", "arch", "fedora-45", "fedora-45-ogc", "el10"]' }}
     env:
       # Not main's, and not a fork's, which has no token to push with.
       PUSH: >-
@@ -310,14 +360,13 @@ jobs:
   distribution:
     name: distribution (${{ matrix.tag }})
     continue-on-error: ${{ github.ref == 'refs/heads/main' }}
-    needs: [platform, push, initramfs, stock]
+    needs: [key, push, initramfs, stock]
     # Not a fork's.
     if: needs.push.outputs.tags || github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
-        # A pull request gets one.
-        tag: ${{ fromJSON(github.event_name == 'pull_request' && '["debian-13"]' || '["debian-13", "ubuntu-26.04", "arch", "fedora-45", "fedora-45-ogc", "el10"]') }}
+        tag: ${{ fromJSON(needs.push.outputs.distributions) }}
     env:
       TAG: ${{ matrix.tag }}
       # The distribution's container, its repository at the service and the package.
@@ -334,17 +383,18 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: write
-      id-token: write
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: stock
           path: ps5/out
       - name: The bundle
         env:
-          PLATFORM: ${{ needs.platform.outputs.plain }}
+          PLATFORM: ${{ needs.key.outputs.plain }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           read -r image repository package <<<"$FROM"
@@ -361,17 +411,62 @@ jobs:
           ls -l bundle
           grep -H . bundle/release
           head -n4 bundle/LICENSES
+      - name: Its files, readable for the upload
+        run: sudo chmod -R a+rX bundle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-${{ matrix.tag }}
+          path: ps5/bundle
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # As push is, apart from the build. A bundle that was not made fails here too, as its artifact is not there.
+  push-distribution:
+    name: push-distribution (${{ matrix.tag }})
+    continue-on-error: ${{ github.ref == 'refs/heads/main' }}
+    needs: [push, distribution]
+    if: ${{ !cancelled() && needs.distribution.result != 'skipped' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: ${{ fromJSON(needs.push.outputs.distributions) }}
+    env:
+      TAG: ${{ matrix.tag }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle-${{ matrix.tag }}
+          path: ps5/bundle
+      # ps5-install, which checks the signature.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: stock
+          path: ps5/out
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: github.ref == 'refs/heads/main'
       - name: Its signature
         if: github.ref == 'refs/heads/main'
         run: |
+          chmod 0755 out/ps5-install
           ../.github/sign.sh bundle/SHA256SUMS out/ps5-install \
             "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform:latest-$TAG"
       - name: Push
         env:
           TAGS: ${{ needs.push.outputs.tags }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           read -ra tags <<<"${TAGS:-"${GITHUB_SHA::12} latest"}"
           cd bundle
           ../../.github/push-artifact.sh "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-ps5-platform" "${tags[*]/%/-$TAG}" *
@@ -434,7 +529,7 @@ jobs:
 
   # A commit of main in a channel: main's own in pre, once published, or the one a run by hand names.
   channel:
-    needs: [publish, distribution]
+    needs: [publish, push-distribution]
     if: ${{ !cancelled() && (inputs.commit || needs.publish.result == 'success') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -463,7 +558,7 @@ jobs:
 
   boot-ok:
     if: always()
-    needs: [changes, kernel, platform, boot, push, initramfs, stock, publish, channel]
+    needs: [changes, key, kernel, platform, push-kernels, boot, push, initramfs, stock, publish, channel]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

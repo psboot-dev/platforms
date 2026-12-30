@@ -39,7 +39,7 @@ jobs:
       pull-requests: read
     with:
       # As on.push.paths, with the tests and the scripts no artifact is made of.
-      paths: asahi/*|uefi/build.sh|bundle/*|install/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|psboot.rev|.github/apt.sh|.github/changes.sh|.github/workflows/changes.yml|.github/channel.sh|.github/push-artifact.sh|.github/push-site.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/asahi.yml
+      paths: asahi/*|uefi/build.sh|bundle/*|install/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|psboot.rev|.github/apt.sh|.github/rust.sh|.github/changes.sh|.github/workflows/changes.yml|.github/channel.sh|.github/push-artifact.sh|.github/push-site.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/asahi.yml
 
   # The *.rev pins, as build.sh, bundle.sh and install read them.
   pins:
