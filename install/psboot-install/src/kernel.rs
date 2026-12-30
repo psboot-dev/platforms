@@ -149,10 +149,15 @@ fn mark_in(top: &Path) -> Res<bool> {
         return Ok(false);
     }
     fs::create_dir_all(&dir).map_err(|e| at(&dir, e))?;
-    let top = File::open(top).map_err(|e| at(top, e))?;
-    match unsafe { libc::syncfs(top.as_raw_fd()) } {
-        0 => Ok(true),
-        _ => Err(at(&dir, std::io::Error::last_os_error())),
+    sync_all(top).map(|()| true)
+}
+
+/// The file system `dir` is on, synced.
+fn sync_all(dir: &Path) -> Res {
+    let d = File::open(dir).map_err(|e| at(dir, e))?;
+    match unsafe { libc::syncfs(d.as_raw_fd()) } {
+        0 => Ok(()),
+        _ => Err(at(dir, std::io::Error::last_os_error())),
     }
 }
 
@@ -686,6 +691,9 @@ fn write(source: &Source, held: &Held, files: &[(String, Vec<u8>)], to: &To) -> 
     let To { dir, new, .. } = to;
     let _ = fs::remove_dir_all(new);
     made(new)?;
+    // Into room a file deleted just before leaves, ext4 can write zeros and say nothing (Linux 7.0 on, ea96cb5c4ae3):
+    // an image staged before this deletes many.
+    sync_all(new)?;
     let (digests, named) = (format!("{}\n", held.digests), format!("{}\n", source.image));
     let time = held.time.map(|t| format!("{t}\n"));
     let signer = source.signer.filter(|_| !to.psboot).map(|s| format!("{s}\n"));
