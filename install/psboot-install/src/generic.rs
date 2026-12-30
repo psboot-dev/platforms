@@ -229,19 +229,6 @@ impl Program for Commands {
         &[("--name", true), ("--config", true), ("--esp", true)]
     }
 
-    /// The config's, where there is one: the bundle names its artifact.
-    fn kernel_bundle(&self, a: &Args) -> Option<String> {
-        std::fs::read_to_string(conf(a)).ok().and_then(|c| settings::get(&c, KERNEL).map(String::from))
-    }
-
-    fn kernel_signer(&self, a: &Args) -> Option<String> {
-        std::fs::read_to_string(conf(a)).ok().and_then(|c| settings::get(&c, SIGNER).map(String::from))
-    }
-
-    fn kernel_variants(&self, a: &Args) -> Res<Vec<(String, String)>> {
-        std::fs::read_to_string(conf(a)).map_or_else(|_| Ok(vec![]), |c| variants_from(&c))
-    }
-
     fn setup(&self, a: &Args) -> Res {
         load(Path::new(&conf(a)))
     }
@@ -282,15 +269,6 @@ mod tests {
             Ok(vec![pair("CONFIG_A", "ghcr.io/a/b-a:latest"), pair("CONFIG_B,arch", "ghcr.io/a/b-b:latest")])
         );
         assert!(variants_from("variants=ghcr.io/a/b:latest\n").is_err());
-        let conf = std::env::temp_dir().join(format!("psboot-install-conf-{}", std::process::id()));
-        let text =
-            "kernel=ghcr.io/a/b:latest\nsigner=https://github.com/a/b/w@main\nvariants=CONFIG_A ghcr.io/a/b-a:latest\n";
-        std::fs::write(&conf, text).unwrap();
-        let a = Args::parse(["--config".into(), conf.to_string_lossy().into_owned()], COMMANDS.options()).unwrap();
-        assert_eq!(COMMANDS.kernel_bundle(&a).as_deref(), Some("ghcr.io/a/b:latest"));
-        assert_eq!(COMMANDS.kernel_signer(&a).as_deref(), Some("https://github.com/a/b/w@main"));
-        assert_eq!(COMMANDS.kernel_variants(&a), Ok(vec![pair("CONFIG_A", "ghcr.io/a/b-a:latest")]));
-        std::fs::remove_file(&conf).unwrap();
         crate::platform::set(&GENERIC);
         let target = |conf: &str| GENERIC.target(conf).map(|t| t.name());
         assert!(target("target=free\ndrive=psboot-none\ndrive_size=1\n").is_ok());

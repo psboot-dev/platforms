@@ -94,8 +94,9 @@ fn the_running_bundles_variants() {
         fs::write(w.p("root/etc/os-release"), format!("ID=debian\nVERSION_ID={v}\n")).unwrap();
         let run = w.p("run");
         let env = [("PSBOOT_REGISTRY", reg.url.as_str()), ("PSBOOT_INSTALL_RUN", run.to_str().unwrap())];
-        output(BIN, &w, &env, &["kernel", "root", "--config", "/nonexistent"])
+        output(BIN, &w, &env, &["kernel", "root", "--config", "none.conf"])
     };
+    fs::write(w.p("none.conf"), "").unwrap();
     for v in ["13", "14"] {
         let (ok, out) = run(v);
         assert!(ok, "{out}");
@@ -104,6 +105,17 @@ fn the_running_bundles_variants() {
     fs::write(w.p("run/signer"), format!("ghcr.io/{REPO}:latest a-workflow\n")).unwrap();
     let (ok, out) = run("13");
     assert!(!ok && out.contains("debian-13 is not signed"), "{out}");
+}
+
+/// A config that cannot be read names no signer: nothing is fetched by it.
+#[test]
+fn a_config_that_is_not_there() {
+    let w = Work::new("psboot-install-kernel-no-config");
+    let env = [("PSBOOT_KERNEL_BUNDLE", "ghcr.io/test/platform-kernel:latest")];
+    for command in ["kernel", "setup"] {
+        let (ok, out) = output(BIN, &w, &env, &[command, "root", "--config", "/nonexistent"]);
+        assert!(!ok && out.contains("/nonexistent: "), "{out}");
+    }
 }
 
 #[test]
@@ -119,11 +131,13 @@ fn kernel() {
     let root = w.p("root");
     let var = root.join("ostree/deploy/default/var");
     fs::create_dir_all(&var).unwrap();
+    let conf = w.p("none.conf");
+    fs::write(&conf, "").unwrap();
     let reg = Registry::start(vec![], None);
     reg.with(|s| s.oci = vec![bundle("7.3.3")]);
     let run = || {
         let o = Command::new(BIN)
-            .args(["kernel", root.to_str().unwrap(), "--config", "/nonexistent"])
+            .args(["kernel", root.to_str().unwrap(), "--config", conf.to_str().unwrap()])
             .envs([
                 ("PSBOOT_REGISTRY", reg.url.as_str()),
                 ("PSBOOT_KERNEL_BUNDLE", "ghcr.io/test/platform-kernel:latest"),

@@ -1,7 +1,7 @@
 //! A platform's installer program ([`main_with`]): its command line, the commands every installer has, the words the
 //! installer runs its own program with, and the copy in the runtime that does the platform's steps for the method.
 use crate::config::{self, Config};
-use crate::platform::{Platform, platform, set};
+use crate::platform::{Platform, set};
 use crate::runtime::PLATFORM;
 use crate::{Res, auto, kernel, log, me, method, setup, store};
 use std::path::Path;
@@ -27,23 +27,7 @@ pub trait Program: Sync {
     fn step_failed(&self, e: &str) {
         eprintln!("{}: {e}", self.command());
     }
-    /// The kernel bundle `kernel` fetches when the environment names none ([`crate::kernel`]).
-    /// The platform's by default.
-    fn kernel_bundle(&self, a: &Args) -> Option<String> {
-        let _ = a;
-        platform().kernel_bundle().map(|b| b.image)
-    }
-    /// Who signs it. The platform's by default; None: whoever the running bundle names, if any.
-    fn kernel_signer(&self, a: &Args) -> Option<String> {
-        let _ = a;
-        platform().kernel_signer()
-    }
-    /// The bundles in place of it, which its signer signs too ([`Platform::kernel_variants`]). The platform's by default.
-    fn kernel_variants(&self, a: &Args) -> Res<Vec<(String, String)>> {
-        let _ = a;
-        Ok(platform().kernel_variants())
-    }
-    /// Before every command but `kernel` and `setup`: the platform's own config read. A failure ends the program.
+    /// Before every command: the platform's own config read. A failure ends the program.
     fn setup(&self, a: &Args) -> Res {
         let _ = a;
         Ok(())
@@ -168,14 +152,19 @@ pub fn main_with(platform: &'static dyn Platform, program: &'static dyn Program)
         exit(0);
     }
     let words: Vec<&str> = a.words.iter().map(String::as_str).collect();
+    if let Err(e) = program.setup(&a) {
+        eprintln!("{}: {e}", program.command());
+        exit(1);
+    }
     // In an OS too, which has no installer config. Writes where its user may; its downloads say no progress.
     if let [command @ ("kernel" | "setup"), ref root @ ..] = words[..]
         && root.len() < 2
         && (command == "setup" || !a.force)
     {
         psboot_registry::set_hooks(psboot_registry::Hooks { log, progress: |_, _, _| {}, tick: || {} });
-        let (bundle, signer) = (program.kernel_bundle(&a), program.kernel_signer(&a));
-        end(program.kernel_variants(&a).and_then(|variants| match &a.to {
+        let (bundle, signer) = (platform.kernel_bundle().map(|b| b.image), platform.kernel_signer());
+        let variants = platform.kernel_variants();
+        end(match &a.to {
             Some(_) if command == "setup" => Err("setup: no --to".into()),
             None if command == "setup" => setup::command(root.first().copied(), a.force, || {
                 kernel::command(root.first().copied(), a.channel.as_deref(), bundle, &variants, signer)
@@ -184,7 +173,7 @@ pub fn main_with(platform: &'static dyn Platform, program: &'static dyn Program)
             Some(_) if a.channel.is_some() => Err("kernel: --channel or --to, not both".into()),
             Some(dir) => kernel::for_psboot(Path::new(dir), bundle, &variants, signer),
             None => kernel::command(root.first().copied(), a.channel.as_deref(), bundle, &variants, signer),
-        }));
+        });
     }
     if a.channel.is_some() {
         usage_error("--channel is for kernel and setup");
@@ -196,10 +185,6 @@ pub fn main_with(platform: &'static dyn Platform, program: &'static dyn Program)
         end(kernel::signed(Path::new(dir), image, identity));
     }
     psboot_registry::set_hooks(crate::registry_hooks());
-    if let Err(e) = program.setup(&a) {
-        eprintln!("{}: {e}", program.command());
-        exit(1);
-    }
     let mut c = Config::from_env();
     c.settings = a.settings.clone().map_or(c.settings, Into::into);
     c.net = a.net.clone().or(c.net);
