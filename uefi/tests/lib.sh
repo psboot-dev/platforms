@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # For uefi/tests/shim.sh and pc/tests/bios.sh: psboot.efi's parts, a system to boot from them, and QEMU.
-# Sets W, removed at the end. EFI=<psboot.efi> and OUT=<directory for the logs> are the script's; CPU=<QEMU's>.
+# Sets W, removed at the end. EFI=<psboot.efi>, LINUX_EFI=<its Linux, when that is another file> and
+# OUT=<directory for the logs> are the script's; CPU=<QEMU's>.
 W="$(mktemp -d)"
 trap 'jobs -p | xargs -r kill 2> /dev/null || :; rm -rf "$W"' EXIT
 mkdir -p "$OUT"
@@ -12,7 +13,7 @@ if [ "$arch" = aarch64 ]; then
     CON=ttyAMA0 QEMU=(qemu-system-aarch64 -M virt -cpu cortex-a72)
     [ "$(uname -m)" = aarch64 ] || OBJCOPY=aarch64-linux-gnu-objcopy
 fi
-for s in linux initrd; do "$OBJCOPY" -O binary --only-section=".$s" "$EFI" "$W/$s"; done
+for s in linux initrd; do "$OBJCOPY" -O binary --only-section=".$s" "${LINUX_EFI:-$EFI}" "$W/$s"; done
 truncate -s %4 "$W/initrd"
 
 # A compressed archive of the directory <dir>: its files win over those of an initrd before it.
