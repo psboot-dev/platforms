@@ -13,10 +13,6 @@ use std::sync::Mutex;
 const BIN: &str = env!("CARGO_BIN_EXE_ps5-install");
 const IMAGE: &str = "ghcr.io/test/ps5-test:latest";
 
-fn layer(n: usize) -> Vec<u8> {
-    random(n)
-}
-
 /// The stand-in serves the image and the runtime; the environment of a `store` whose runtime that is.
 fn serve(reg: &Registry, image: &Oci, runtime: &Oci) -> [(&'static str, String); 2] {
     reg.with(|s| s.oci = vec![image.clone(), runtime.clone()]);
@@ -64,7 +60,7 @@ fn install_from_a_store() {
     let _one = INSTALLING.lock().unwrap_or_else(|e| e.into_inner());
     let w = Work::new("ps5-install-store-root");
     let reg = Registry::start(vec![], None);
-    let image = Oci::new("test/ps5-test", "latest", &[layer(2 * MIB)]);
+    let image = Oci::new("test/ps5-test", "latest", &[random(2 * MIB)]);
     let rt = Oci::new(RUNTIME_REPO, "1", &[runtime(&w)]);
     let env = serve(&reg, &image, &rt);
     sized(&w.p("store.img"), 256 << 20);
@@ -148,7 +144,7 @@ fn install_from_a_store() {
     assert_eq!(blkid(&w, "TYPE", &usb.0), "ext4");
 
     eprintln!("=== a stored runtime of another method contract: store the image again, it says ===");
-    let image2 = Oci::new("test/ps5-test", "latest", &[layer(MIB)]);
+    let image2 = Oci::new("test/ps5-test", "latest", &[random(MIB)]);
     let old = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 1; exit 0; }\nexit 1\n";
     let rt1 = Oci::new(RUNTIME_REPO, "old", &[psboot_test::standin::runtime(&w, "rt1", old, &[], &[], None)]);
     let env = serve(&reg, &image2, &rt1);
@@ -169,7 +165,7 @@ fn install_with_the_runtime_by_its_index() {
     let _one = INSTALLING.lock().unwrap_or_else(|e| e.into_inner());
     let w = Work::new("ps5-install-store-index-root");
     let reg = Registry::start(vec![], None);
-    let image = Oci::new("test/ps5-test", "latest", &[layer(MIB)]);
+    let image = Oci::new("test/ps5-test", "latest", &[random(MIB)]);
     let rt = Oci::runtime_index("1", runtime(&w));
     let env = serve(&reg, &image, &rt);
     sized(&w.p("store.img"), 128 << 20);
@@ -220,7 +216,7 @@ fn nothing_written_before_the_image_is_found() {
     sized(&w.p("m2.img"), 8 << 30);
     for (f, at) in [("usb.img", 0), ("usb.img", 500 << 20), ("usb.img", size - 4096), ("m2.img", 1 << 20)] {
         let file = fs::OpenOptions::new().write(true).open(w.p(f)).unwrap();
-        std::os::unix::fs::FileExt::write_all_at(&file, &layer(4096), at).unwrap();
+        std::os::unix::fs::FileExt::write_all_at(&file, &random(4096), at).unwrap();
     }
     for f in ["usb.img", "m2.img"] {
         cmd(&w.0, "cp", &["--sparse=always", f, &format!("{f}.was")]);
@@ -283,7 +279,7 @@ fn the_menus_settings_for_a_usb_drive() {
     let size: u64 = (5 << 30) + (3 << 20);
     sized(&w.p("usb.img"), size);
     let file = fs::OpenOptions::new().write(true).open(w.p("usb.img")).unwrap();
-    std::os::unix::fs::FileExt::write_all_at(&file, &layer(4096), 500 << 20).unwrap();
+    std::os::unix::fs::FileExt::write_all_at(&file, &random(4096), 500 << 20).unwrap();
     cmd(&w.0, "cp", &["--sparse=always", "usb.img", "usb.img.was"]);
     let usb = Loop::new(&w, "usb.img");
     let name = usb.0.trim_start_matches("/dev/").to_string();

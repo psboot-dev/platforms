@@ -2,9 +2,9 @@
 //! ([`platform::PS5`]), its targets and its boot files.
 mod hand;
 pub mod m2;
-pub mod method;
+mod method;
 pub mod platform;
-pub mod usb;
+mod usb;
 
 pub use hand::command as partition;
 use ps5_platform::{CMDLINE_TXT, DEFAULT_CMDLINE, UBOOT_SHIM, cmdline, write_boot_files};
