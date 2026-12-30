@@ -1,5 +1,6 @@
 # Pull requests for the actions' pinned commits, the crates and web/'s npm packages. bump.yml moves psboot's crates,
-# and the payload's all. unkernel moves by hand, together with web/build.sh's DISTROS_SHA256.
+# and the payload's all. unkernel moves by hand, together with web/build.sh's DISTROS_SHA256, and so does
+# Fedora's release in the workflows.
 version: 2
 updates:
   - package-ecosystem: github-actions

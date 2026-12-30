@@ -77,7 +77,7 @@ jobs:
           path: out
       - name: QEMU, and the Fedora before's kernel
         run: |
-          (cd psboot && sh .github/apt.sh install qemu-system-x86 qemu-utils ovmf kmod zstd cpio btrfs-progs xfsprogs)
+          sh .github/apt.sh install qemu-system-x86 qemu-utils ovmf kmod zstd cpio btrfs-progs xfsprogs
           [ -w /dev/kvm ] || sudo chmod 666 /dev/kvm
           chmod +x out/psboot out/bundle-make out/psboot-install out/psboot-build-x86_64 out/psbootctl-x86_64
           image="quay.io/fedora/fedora-bootc:$((FEDORA - 1))"
@@ -94,7 +94,7 @@ jobs:
       - name: bundle/tests/namios.sh
         if: matrix.name == 'namios'
         run: |
-          (cd psboot && sh .github/apt.sh install busybox-static mtools squashfs-tools xorriso)
+          sh .github/apt.sh install busybox-static mtools squashfs-tools xorriso
           image="quay.io/fedora/fedora-bootc:$FEDORA"
           sudo bash psboot/tests/pull.sh "$image"
           BUNDLE_MAKE=$PWD/out/bundle-make OVMF=/usr/share/OVMF/OVMF_CODE_4M.fd \

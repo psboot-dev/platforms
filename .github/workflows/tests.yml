@@ -3,7 +3,7 @@ name: tests
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "asahi/**"]
+    paths: ["ps5/**", "pc/**", "uefi/**", "asahi/crates/**", "bundle/**", "install/**", Cargo.toml, Cargo.lock, rust-toolchain.toml, rustfmt.toml, psboot.rev, .github/apt.sh, .github/rust.sh, .github/changes.sh, .github/workflows/changes.yml, .github/workflows/tests.yml, "!**.md"]
   pull_request:
   workflow_dispatch:
 
@@ -26,7 +26,8 @@ jobs:
       contents: read
       pull-requests: read
     with:
-      paths: ps5/*|pc/*|uefi/*|asahi/crates/*|bundle/*|install/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|rustfmt.toml|psboot.rev|.github/apt.sh|.github/changes.sh|.github/workflows/changes.yml|.github/workflows/tests.yml
+      # As on.push.paths.
+      paths: ps5/*|pc/*|uefi/*|asahi/crates/*|bundle/*|install/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|rustfmt.toml|psboot.rev|.github/apt.sh|.github/rust.sh|.github/changes.sh|.github/workflows/changes.yml|.github/workflows/tests.yml
 
   crates:
     needs: changes
@@ -48,7 +49,7 @@ jobs:
       - name: The crates; the M.2 and USB drive installer on files and loop devices
         run: |
           sh ../.github/apt.sh install e2fsprogs fdisk gdisk zstd dosfstools mtools
-          rustup toolchain install
+          (cd .. && sh .github/rust.sh)
           cargo test --workspace --locked --features test-hooks -- --include-ignored
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo
@@ -67,7 +68,7 @@ jobs:
       - name: Toolchain
         run: |
           sh ../../.github/apt.sh install zstd cpio dosfstools mtools fdisk e2fsprogs
-          rustup toolchain install
+          sh ../../.github/rust.sh
         working-directory: ps5/payload
       - name: The payload on the host, against a stand-in registry, then this repository's psboot-ps5 on ghcr.io
         working-directory: ps5/payload
@@ -101,7 +102,7 @@ jobs:
         run: |
           sh ../.github/apt.sh install --no-install-recommends qemu-system-x86 busybox-static cpio flex bison bc \
             libelf-dev libssl-dev
-          rustup toolchain install
+          (cd .. && sh .github/rust.sh)
           cargo build --locked -p ps5-install
           sudo bash tests/m2-test.sh ../target/debug/ps5-install work/m2-kernel/bzImage
 

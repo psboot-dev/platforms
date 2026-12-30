@@ -49,6 +49,6 @@ jobs:
           if [ "$HOW" = pull ]; then
             node login.mjs psboot-aarch64 "$IMAGE" 50 shell
           else
-            command -v podman || sh psboot/.github/apt.sh install podman
+            command -v podman || sh ../.github/apt.sh install podman
             sudo env "PATH=$PATH" ./bootc.sh "$IMAGE" "$HOW" psboot-aarch64 20
           fi

@@ -85,7 +85,7 @@ jobs:
 
   # One commit, without the tarballs, which the service takes from kernel.org.
   obs:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     needs: source
     runs-on: ubuntu-26.04
     timeout-minutes: 5

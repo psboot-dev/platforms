@@ -128,7 +128,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sh self/.github/apt.sh install xxd libclang-dev
-          (cd self/ps5/payload && rustup toolchain install)
+          (cd self/ps5/payload && sh ../../.github/rust.sh)
           gh release download "$SDK" -R "$SDK_REPO" \
             -p ps5-payload-sdk.zip -D "$RUNNER_TEMP"
           sum="$(sha256sum "$RUNNER_TEMP/ps5-payload-sdk.zip" | cut -d' ' -f1)"
@@ -232,7 +232,7 @@ jobs:
   # Apart from the build, whose programs get no token that can push or sign.
   push-site:
     needs: build
-    if: needs.build.outputs.skip != 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: needs.build.outputs.skip != 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
