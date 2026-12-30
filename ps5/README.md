@@ -16,7 +16,7 @@ platform kernel below.
 | `stage1/` | stage-1: `build.sh`, and the kernel modules it loads (`modules`, `modules.bt`, `modules.net`, `modules.partition`, `modules.installer`) |
 | `kernel/packages/` | the platform kernels as packages of Debian, Ubuntu, Arch, Fedora and EL (Packages, below) |
 | `platform/` | what the platform kernel's bundle gives an OS: kernel arguments (`cmdline`) and files for `/run` (`run/`: units, udev rules) |
-| `tests/` | CI's tests of the built images: stage-1 with a stub kexec, what the installer carries, and a stock image on the platform kernel's bundle |
+| `tests/` | CI's tests: stage-1 with a stub kexec, what the installer carries, a stock image on the platform kernel's bundle, the kernel's M.2 patch in QEMU, and the kernel packages built in their distributions |
 
 ## Build
 
@@ -86,6 +86,10 @@ come from psboot's CI, `ghcr.io/<owner>/psboot:<commit>` for the commit the lock
 `PSBOOT_BUILD=`, `PSBOOT_STUB=`, `PSBOOTCTL=`, `PSBOOT_HTTPS=`, `PSBOOT_LIVE=`, `PSBOOT_FILES_PSB=`
 and `PSBOOT_LICENSES=<file>` take others, such as a local psboot's. `uboot-shim` is
 [`uefi/`](../uefi/README.md)'s with `shim/`.
+
+Three options on psboot's command line are the shim's: `psboot.ps5.shim_display=0` leaves the TV dark until psboot's
+kernel lights it, `psboot.ps5.shim_mode=<mode>` (`2160p60`, `1440p60`, `1080p120`, `1080p60`) takes that mode in place
+of the one the TV asks for, and `psboot.ps5.shim_quiet=0` shows the kernel's messages over the logo.
 
 The psboot-ps5 command's `display-debug` feature, off by default, adds the display register dump and traces:
 `psboot.ps5.dump_display=1`, `psboot.ps5.trace_display=1`, `psboot.ps5.trace_modes=1` and `psboot-ps5 dump-display <file>`.
@@ -158,8 +162,8 @@ user on the console, which takes a USB keyboard.
 A system with a PS5 kernel of its own goes onto an image without one by `sudo ps5-install kernel`, then
 `sudo bootc switch IMAGE`: /etc, /var and the users stay, and the system from before is the rollback. An install takes
 the bundle on OGC's kernel for an image with that kernel, by its configuration; `PSBOOT_KERNEL_BUNDLE=REF` names
-another, for `ps5-install kernel` too. Only `latest` and `latest-ogc` have their signature checked: one you name
-yourself, such as `pr-N`, is taken as it is.
+another, for `ps5-install kernel` too. The channels' tags (`latest`, `beta`, `pre`, with a variant too) have their
+signature checked: another, such as `pr-N`, is taken as it is.
 
 CI compiles the platform kernel (the PS5 kernel source with `kernel/os.config`) as `psboot-ps5-os-kernel`, with
 Fedora's Cyan Skillfish firmware, and pushes its bundle (`kernel/bundle.sh`: `platform/cmdline`, the firmware
@@ -181,16 +185,6 @@ The bundles come in psboot's channels too
 tagged or not, as `latest` does until 0.2.0 is out, and `beta` what is ready for testers. `ps5.yml` run by hand on main
 with a commit puts that one's bundles and boot files, as they were built, into `beta` or `latest`, signed as that.
 
-A system whose bundle is 0.2.0-pre.0's gets no more updates by itself: its updater takes only what the workflow of the
-former repository psboot-ps5 signed. Once, with podman 5.5 or newer, then restart (not yet tried on a PS5):
-
-```sh
-sudo podman artifact pull ghcr.io/psboot-dev/psboot-ps5:latest
-sudo podman artifact extract --title ps5-install ghcr.io/psboot-dev/psboot-ps5:latest /run/ps5-install
-sudo chmod 0755 /run/ps5-install
-sudo /run/ps5-install kernel
-```
-
 ## Packages
 
 `kernel/packages/source.sh <out>` (`OGC=1` for Bazzite's kernel) makes source packages of the platform kernel for
@@ -209,8 +203,8 @@ distribution's repository is for. No system gets one by itself yet: `sudo PSBOOT
 ## The installer
 
 Every root (ext4, btrfs or xfs, on bootc's ostree or composefs backend) comes from psboot's installer runtime, an OCI
-artifact that `ps5-install` unpacks into RAM and chroots into to run its method. psboot pins it by its digest
-(`crates/lib/psboot-images/src/pins`), so a psboot bump brings a new one; `runtime=` in the settings names another.
+artifact that `ps5-install` unpacks into RAM and chroots into to run its method. It is pinned by its digest
+(`../install/pins/src/runtime.pin`); `runtime=` in the settings names another.
 
 On a USB drive the root is the partition named `ps5root`, the FAT the one named `ps5boot`. With `usb_size=BYTES` in
 its settings, which the payload writes for a drive without Linux, `ps5-install` takes the one USB drive of exactly
@@ -311,7 +305,7 @@ Four ways to fill one, each storing the image as its tag is then, with the runti
 
 ## psboot's version
 
-`../Cargo.lock`, `shim/Cargo.lock` and `payload/Cargo.lock` pin the psboot commit in `../psboot.rev`, and the tests refuse
+`../Cargo.lock`, `../uefi/Cargo.lock` and `payload/Cargo.lock` pin the psboot commit in `../psboot.rev`, and the tests refuse
 another. The `bump` workflow moves them all to psboot's `main` in a `psboot-bump` pull request, daily and when started
 by hand, once psboot's CI has published that commit's `ghcr.io/<owner>/psboot`, which stage-1's build takes by the
 digest there, and with them the image the installer's test looks up (`tests/image`).
