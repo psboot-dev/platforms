@@ -17,6 +17,8 @@ permissions: {}
 jobs:
   # Apart from the job with the tokens, which compiles nothing.
   installer:
+    # Not a fork's, whose job scripts would have no token to push or sign with.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -38,8 +40,6 @@ jobs:
 
   scripts:
     needs: installer
-    # A fork's has no token to push or sign with.
-    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:

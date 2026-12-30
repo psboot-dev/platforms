@@ -36,76 +36,102 @@ jobs:
     outputs:
       runtime: ${{ steps.key.outputs.runtime }}
       partitioner: ${{ steps.key.outputs.partitioner }}
+      # The builds to do, each <what>-<arch>=<its image>.
+      missing: ${{ steps.key.outputs.missing }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: key
         run: |
-          for what in runtime partitioner; do
+          missing=
+          for p in runtime:install-runtime partitioner:partitioner; do
+            what="${p%:*}"
             key="$(bash install/runtime.sh key "$what")"
             echo "$what $key"
             echo "$what=$key" >> "$GITHUB_OUTPUT"
+            for arch in amd64 arm64; do
+              image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${p#*:}:${key#* }-$arch"
+              # ghcr.io forbids or denies a package it does not have yet; any other failure stops the job.
+              if said="$(skopeo inspect --raw "docker://$image" 2>&1 > /dev/null)"; then
+                continue
+              elif ! grep -qE 'manifest unknown|name unknown|denied|403 Forbidden' <<<"$said"; then
+                echo "::error::$image: $said"
+                exit 1
+              fi
+              missing+=" $what-$arch=$image"
+            done
           done
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
 
   build:
     needs: key
     name: ${{ matrix.what }} (${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
     strategy:
       fail-fast: false
       matrix:
         what: [runtime, partitioner]
         arch: [amd64, arm64]
     env:
+      BUILD: ${{ contains(needs.key.outputs.missing, format('{0}-{1}=', matrix.what, matrix.arch)) }}
       WHAT: ${{ matrix.what }}
-      IMAGE: ${{ matrix.what == 'runtime' && 'install-runtime' || 'partitioner' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Whether this build is there already
-        id: have
+      - name: Build
+        if: env.BUILD == 'true'
         env:
           KEY: ${{ needs.key.outputs[matrix.what] }}
         run: |
-          command -v skopeo >/dev/null || sh .github/apt.sh install skopeo
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$IMAGE:${KEY#* }-${{ matrix.arch }}"
-          { echo "base=${KEY% *}"; echo "image=$image"; } >> "$GITHUB_OUTPUT"
-          # ghcr.io forbids or denies a package it does not have yet; any other failure stops the job.
-          if said="$(skopeo inspect --raw "docker://$image" 2>&1 > /dev/null)"; then
-            echo "there=true" >> "$GITHUB_OUTPUT"
-          elif ! grep -qE 'manifest unknown|name unknown|denied|403 Forbidden' <<<"$said"; then
-            echo "::error::$image: $said"
-            exit 1
-          fi
-      - name: Build
-        if: steps.have.outputs.there != 'true'
-        env:
-          BASE: ${{ steps.have.outputs.base }}
-        run: |
           sh .github/apt.sh install podman zstd
           [ "$WHAT" = partitioner ] || sh .github/rust.sh
-          PODMAN="sudo podman" bash install/runtime.sh build "$WHAT" "$BASE" "$WHAT.tar.zst"
+          PODMAN="sudo podman" bash install/runtime.sh build "$WHAT" "${KEY% *}" "$WHAT.tar.zst"
       - name: blivet-gui sees the disks it may change and no other, and leaves none in use
-        if: steps.have.outputs.there != 'true' && matrix.what == 'partitioner'
+        if: env.BUILD == 'true' && matrix.what == 'partitioner'
         run: |
           sh .github/apt.sh install qemu-utils gdisk cryptsetup-bin
           sudo bash install/tests/partitioner.sh localhost/psboot-partitioner
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.BUILD == 'true'
+        with:
+          name: ${{ matrix.what }}-${{ matrix.arch }}
+          path: ${{ matrix.what }}.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # Apart from the builds, whose programs get no token that can push.
+  push:
+    needs: [key, build]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    env:
+      MISSING: ${{ needs.key.outputs.missing }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.MISSING
+        with:
+          path: built
       - name: Push
-        if: steps.have.outputs.there != 'true'
+        if: env.MISSING
         env:
           TOKEN: ${{ github.token }}
-          TAGGED: ${{ steps.have.outputs.image }}
         run: |
           echo "$TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          sudo podman artifact add "$TAGGED" "$WHAT.tar.zst"
-          sudo podman artifact push "$TAGGED"
+          for m in $MISSING; do
+            what="${m%%-*}" image="${m#*=}"
+            tar="built/${m%%=*}/$what.tar.zst"
+            # An artifact that is the run's only one may be unpacked without its directory.
+            [ -f "$tar" ] || tar="built/$what.tar.zst"
+            sudo podman artifact add "$image" "$tar"
+            sudo podman artifact push "$image"
+          done
 
   index:
-    needs: [key, build]
+    needs: [key, push]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:

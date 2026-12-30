@@ -5,7 +5,7 @@ name: web
 on:
   push:
     branches: [main]
-    paths: ["web/**", psboot.rev, .github/get-site.sh, .github/push-site.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/site.yml, .github/workflows/web.yml, "!**.md"]
+    paths: ["web/**", psboot.rev, .github/apt.sh, .github/get-site.sh, .github/push-site.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/site.yml, .github/workflows/web.yml, "!**.md"]
   pull_request:
   workflow_dispatch:
 
