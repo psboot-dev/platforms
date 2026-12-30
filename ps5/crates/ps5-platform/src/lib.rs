@@ -88,11 +88,17 @@ pub fn loader_info(b: &[u8]) -> Option<&str> {
     std::str::from_utf8(&b[at..at + len]).ok()
 }
 
-/// The start of an EFI binary, where its own sections are: a UKI's kernel and initrd come after the stub's.
-pub fn efi_head(file: &Path) -> io::Result<Vec<u8>> {
-    let mut h = vec![];
-    File::open(file)?.take(1 << 20).read_to_end(&mut h)?;
-    Ok(h)
+/// [`loader_info`] of an EFI binary: read as far as its marker, which can be megabytes in.
+fn loader_info_of(file: &Path) -> Option<String> {
+    let (mut f, mut b) = (File::open(file).ok()?, vec![]);
+    while (&mut f).take(1 << 20).read_to_end(&mut b).ok()? > 0 {
+        if let Some(i) = loader_info(&b) {
+            return Some(i.into());
+        }
+        // It may be cut here.
+        b.drain(..b.len().saturating_sub(512));
+    }
+    None
 }
 
 /// The shim and UKI the loader starts from `dir`, as it picks them: [`SHIM`], else bzImage, with [`UKI`]. None
@@ -100,8 +106,7 @@ pub fn efi_head(file: &Path) -> io::Result<Vec<u8>> {
 pub fn boot_files(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     let uki = dir.join(UKI);
     let shim = [SHIM, BZIMAGE].into_iter().map(|f| dir.join(f)).find(|f| f.is_file())?;
-    let psboot = efi_head(&uki).is_ok_and(|h| loader_info(&h).is_some_and(|i| i.starts_with("psboot-stub ")));
-    psboot.then_some((shim, uki))
+    loader_info_of(&uki)?.starts_with("psboot-stub ").then_some((shim, uki))
 }
 
 /// Where Linux mounts the FAT with the boot files: /boot/efi (ostree), else /boot (composefs) when that has them.
@@ -172,6 +177,9 @@ mod tests {
         assert_eq!(boot_files(&d), Some((d.join("bzImage"), d.join(UKI))));
         put(SHIM, b"new");
         assert_eq!(boot_files(&d), Some((d.join(SHIM), d.join(UKI))));
+        let far = [vec![0; (2 << 20) - 20], b"#### LoaderInfo: psboot-stub 0.2.0 ####".into(), vec![0; 9]].concat();
+        put(UKI, &far);
+        assert!(boot_files(&d).is_some(), "the marker across two reads");
         std::fs::remove_dir_all(&d).unwrap();
     }
 
