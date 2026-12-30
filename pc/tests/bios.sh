@@ -64,6 +64,9 @@ booted bios-installs installed
 # The first of psboot.efi's blocks in the boot code after the MBR (setup.S, extents); 1 MiB into them.
 at=$(od -An -tu8 -j $((512 + 4 * 512)) -N8 "$W/ext4.img")
 head -c 4096 /dev/urandom | dd of="$W/ext4.img" bs=512 seek=$((at + 2048)) conv=notrunc status=none
+[ "$(od -An -tu1 -j 446 -N1 "$W/ext4.img")" -eq 128 ] || fail bios-installs "ext4: no partition marked active"
+# What some BIOSes do to the MBR they read, where a FAT's parameters would be.
+head -c 87 /dev/urandom | dd of="$W/esp.img" bs=1 seek=3 conv=notrunc status=none
 for n in esp xfs btrfs ext4; do
     case $n in
         esp) dev=(-M q35 -device "ide-hd,drive=d") ;;

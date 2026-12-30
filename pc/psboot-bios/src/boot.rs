@@ -132,6 +132,30 @@ pub fn place(disk: &File, sector: u64) -> io::Result<(u64, u64)> {
     Ok((1, first.saturating_sub(1)))
 }
 
+/// The partition to mark active on an MBR disk that has none marked, which some BIOSes do not start: its first, if it
+/// can be, a primary one.
+fn inactive(mbr: &[u8]) -> Option<usize> {
+    let p = |i: usize| &mbr[0x1be + 16 * i..0x1ce + 16 * i];
+    if (0..4).any(|i| p(i)[0] & 0x80 != 0 || p(i)[4] == 0xee) {
+        return None;
+    }
+    (0..4).find(|&i| !matches!(p(i)[4], 0 | 5 | 0xf | 0x85)).or_else(|| (0..4).find(|&i| p(i)[4] != 0))
+}
+
+/// [`inactive`]'s marked active; its number, from 1.
+pub fn activate(disk: &File) -> io::Result<Option<usize>> {
+    let Some(i) = inactive(&mbr(disk)?) else { return Ok(None) };
+    mark(disk, i, 0x80)?;
+    Ok(Some(i + 1))
+}
+
+fn mark(disk: &File, i: usize, active: u8) -> io::Result<()> {
+    let mut b = mbr(disk)?;
+    b[0x1be + 16 * i] = active;
+    disk.write_all_at(&b, 0)?;
+    disk.sync_all()
+}
+
 /// Whether `len` bytes of boot code have room on the disk.
 pub fn fits(disk: &File, sector: u64, len: usize) -> io::Result<()> {
     match place(disk, sector)?.1 * SECTOR {
@@ -218,7 +242,7 @@ pub fn cut_short(now: &[u8], before: &[u8]) -> bool {
     now.get(512..1024).is_some_and(says) && before.get(..CODE) == now.get(..CODE)
 }
 
-/// The boot code [`saved`] kept back on the disk.
+/// The boot code [`saved`] kept back on the disk, and the partition [`activate`] marked as it was.
 pub fn restore(disk: &File, sector: u64, saved: &[u8]) -> io::Result<()> {
     if saved.len() <= 512 {
         return Err(bad("no boot code to put back".into()));
@@ -226,7 +250,12 @@ pub fn restore(disk: &File, sector: u64, saved: &[u8]) -> io::Result<()> {
     fits(disk, sector, saved.len() - 512)?;
     disk.write_all_at(&saved[512..], place(disk, sector)?.0 * SECTOR)?;
     disk.sync_all()?;
-    start(disk, saved)
+    start(disk, saved)?;
+    let now = mbr(disk)?;
+    match inactive(saved) {
+        Some(i) if (0..4).all(|n| now[0x1be + 16 * n] == if n == i { 0x80 } else { 0 }) => mark(disk, i, 0),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]
@@ -328,6 +357,7 @@ mod tests {
         let c = code(&shim(600 * 1024), "quiet", None).unwrap();
         let old = saved(&f, SECTOR, c.len()).unwrap();
         write(&f, SECTOR, &c).unwrap();
+        assert_eq!((activate(&f).unwrap(), activate(&f).unwrap()), (Some(1), None));
         assert_eq!(line(&c), "quiet");
         assert_eq!(installed(&f).unwrap(), Some(c));
         restore(&f, SECTOR, &old).unwrap();
@@ -339,6 +369,19 @@ mod tests {
         f.write_all_at(&[0xcc; CODE], 0).unwrap();
         assert!(!cut_short(&saved(&f, SECTOR, 600 * 1024).unwrap(), &old));
         std::fs::remove_file(img).unwrap();
+    }
+
+    #[test]
+    fn one_active_partition() {
+        let mbr = |p: [(u8, u8); 4]| {
+            let mut b = [0; 512];
+            p.iter().enumerate().for_each(|(i, p)| (b[0x1be + 16 * i], b[0x1c2 + 16 * i]) = *p);
+            inactive(&b)
+        };
+        assert_eq!(mbr([(0, 0), (0, 5), (0, 0x83), (0, 0x82)]), Some(2));
+        assert_eq!(mbr([(0, 0), (0, 5), (0, 0), (0, 0)]), Some(1));
+        assert_eq!(mbr([(0, 7), (0x80, 0x83), (0, 0), (0, 0)]), None);
+        assert_eq!(mbr([(0, 0xee), (0, 0), (0, 0), (0, 0)]), None);
     }
 
     #[test]

@@ -272,6 +272,7 @@ fn in_image(image: &str, line: &str) -> Result {
         return Err(format!("{image}: no image: psboot-bios install, for a disk"));
     }
     let lba = boot::code(SHIM, line, None).and_then(|c| boot::write(&d, boot::SECTOR, &c)).map_err(at)?;
+    boot::activate(&d).map_err(at)?;
     println!("{image}: the shim at LBA {lba}, the MBR starts it");
     Ok(())
 }

@@ -287,6 +287,10 @@ impl Place {
         let disk = self.open(true)?;
         self.keep(&disk, code.len())?;
         boot::write(&disk, self.sector, code).map_err(|e| self.at(e))?;
+        if let Some(n) = boot::activate(&disk).map_err(|e| self.at(e))? {
+            let part = root::part_path(&self.disk.to_string_lossy(), n as u32);
+            println!("{part}: marked active, as no partition was: some BIOSes start no such disk");
+        }
         pin(&self.file(), true);
         println!("{}", self.says(how));
         Ok(())
