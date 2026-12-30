@@ -39,7 +39,7 @@ const USAGE: &str = "usage: psboot-bios [status]              the disks whose MB
 beside it or from the release's unpacked zip it is in: both are one file on the disk.";
 
 #[derive(Default)]
-pub struct Opts {
+struct Opts {
     esp: Option<PathBuf>,
     force: bool,
     graceful: bool,
@@ -73,8 +73,9 @@ fn main() -> ExitCode {
                 _ => Err(USAGE.into()),
             }
         }
-        ["update"] => update(&o, None, SHIM),
-        ["update", f] => update(&o, Some(f), SHIM),
+        ["update"] => update(&o, None, SHIM).map(drop),
+        // Without a file the rest is psboot-update.service's.
+        ["update", f] => update(&o, Some(f), SHIM).map(|dir| dir.iter().for_each(|d| the_rest(Some(f), d))),
         ["remove"] => remove(&o),
         ["image", image] => in_image(image, ""),
         ["image", image, line] => in_image(image, line),
@@ -203,22 +204,19 @@ fn space(p: &Path) -> Result<(u64, u64)> {
     Ok((s.f_bavail as u64 * block, block))
 }
 
-/// The psboot an MBR starts made the one of `given` when that is newer, with `shim`.
-fn update(o: &Opts, given: Option<&str>, shim: &[u8]) -> Result {
+/// The psboot an MBR starts made the one of `given` when that is newer, with `shim`. Its directory; none with --graceful
+/// where no MBR starts one.
+fn update(o: &Opts, given: Option<&str>, shim: &[u8]) -> Result<Option<PathBuf>> {
     let Some(p) = places(o).iter().find_map(|d| place::started(d)) else {
         let why = "no disk's MBR starts psboot";
         if !o.graceful {
             return Err(format!("{why}: psboot-bios install"));
         }
         println!("{why}: nothing updated");
-        return Ok(());
+        return Ok(None);
     };
     p.mend();
     let (dir, own) = (p.dir.clone(), p.dir.join(OWN));
-    // An install from before psboot-bios has none.
-    if !dir.join(KEPT_BY).exists() {
-        put(&dir.join(KEPT_BY), b"psboot-bios\n")?;
-    }
     let source = if given.is_none() && !Path::new(SYSTEM_EFI).exists() { None } else { Some(source(given)?) };
     let have = read(&own).unwrap_or_default();
     let (had, new) = (version_of(&have), source.as_ref().map(|s| version_of(&s.1)).unwrap_or_default());
@@ -232,7 +230,7 @@ fn update(o: &Opts, given: Option<&str>, shim: &[u8]) -> Result {
                 let (need, free) = (kib(need), kib(free));
                 return Err(format!("{}: {need} KiB needed, {free} KiB free: nothing written", dir.display()));
             }
-            place::next(p, shim, &data)?.put()?;
+            place::next(p, &data, shim)?.put()?;
             println!("{}: psboot {new} from {} (was {had})", own.display(), src.display());
         }
         source => {
@@ -244,11 +242,7 @@ fn update(o: &Opts, given: Option<&str>, shim: &[u8]) -> Result {
             place::refresh(&dir, shim)?;
         }
     }
-    // The system's are psboot-update.service's.
-    if given.is_some() {
-        the_rest(given, &dir);
-    }
-    Ok(())
+    Ok(Some(dir))
 }
 
 fn remove(o: &Opts) -> Result {
@@ -271,8 +265,17 @@ fn remove(o: &Opts) -> Result {
 }
 
 fn status(o: &Opts) -> Result {
-    let all: Vec<String> = places(o).iter().filter_map(|d| place::status(d)).collect();
+    let (mut all, mut why) = (vec![], vec![]);
+    for d in places(o) {
+        match place::status(&d) {
+            Ok(l) => all.extend(l),
+            Err(e) => why.push(e),
+        }
+    }
     if all.is_empty() {
+        if !why.is_empty() {
+            return Err(why.join(", "));
+        }
         println!("no disk's MBR starts psboot");
     }
     all.iter().for_each(|l| println!("{l}"));
