@@ -15,7 +15,7 @@
 
 use crate::edid::{self, dtd, takes};
 use crate::modes::{Mode, TRACE, Video, hex8, hex32, pick, steps, surface, table};
-use crate::ps5::{TSC_KHZ, bar, led, ms, pci32, send, take};
+use crate::ps5::{TSC_KHZ, bar, find, led, ms, pci32, send, take};
 use core::arch::x86_64::{__cpuid, _mm_sfence, _mm_stream_si32, _rdtsc};
 use core::arch::{asm, global_asm};
 use core::ptr;
@@ -23,7 +23,7 @@ use uboot_shim::logo::{self, Place};
 use uboot_shim::{bgrt, bp, rd, si, slots, wr};
 
 /// In uboot-shim's RESV, which it keeps out of the OS's RAM, below U-Boot's first stack.
-const LOG: u64 = uboot_shim::SCRATCH;
+pub const LOG: u64 = uboot_shim::SCRATCH;
 const LOG_SIZE: u64 = uboot_shim::SCRATCH_SIZE;
 /// BAR5's size, in dwords.
 const REGS: usize = 0x2_0000;
@@ -47,8 +47,6 @@ unsafe fn cmdline(bp: u64) -> &'static [u8] {
 
 /// Not psboot.ps5.shim_display=0 on the loader's command line.
 pub unsafe fn wanted(bp: u64) -> bool {
-    // A log from before a rest-mode resume is not this boot's.
-    wr(LOG, 0u64);
     crate::args::display_on(cmdline(bp))
 }
 
@@ -163,11 +161,6 @@ unsafe fn us(n: u64) {
 unsafe fn pci_write(bdf: u32, reg: u32, v: u32) {
     asm!("out dx, eax", in("dx") 0xcf8u16, in("eax") 0x8000_0000 | bdf << 8 | reg, options(nomem, nostack));
     asm!("out dx, eax", in("dx") 0xcfcu16, in("eax") v, options(nomem, nostack));
-}
-
-/// The GPU display-replay.txt comes from: the PS5 Slim's (1002:13db).
-unsafe fn gpu() -> Option<u32> {
-    (0..0x10000u32).step_by(8).flat_map(|d| d..d + 8).find(|&bdf| pci32(bdf, 0) == 0x13db_1002)
 }
 
 /// Uncached from now on in the page tables in use (head.s's: 1 GiB pages).
@@ -629,7 +622,8 @@ impl Icc {
 
 /// The GPU's registers (BAR5), mapped.
 unsafe fn registers(log: &mut Log) -> Option<u64> {
-    let Some(bdf) = gpu() else {
+    // The GPU display-replay.txt comes from: the PS5 Slim's (1002:13db).
+    let Some(bdf) = find(0x13db_1002) else {
         log.at().s("no GPU");
         return None;
     };

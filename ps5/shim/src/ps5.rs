@@ -23,6 +23,8 @@ unsafe fn platform(bp: u64) -> Platform {
     if rd::<u32>(bp + bp::HARDWARE_SUBARCH) != crate::X86_SUBARCH_PS5 {
         return Platform::default();
     }
+    // A log from before a rest-mode resume is not this boot's.
+    wr(display::LOG, 0u64);
     let salina = salina();
     let mut acpi = [0, 0];
     if let Some([db, mb]) = salina
@@ -57,29 +59,31 @@ pub unsafe fn bar(bdf: u32, reg: u32) -> u64 {
     (lo & !0xf) as u64 | if lo & 6 == 4 { (pci32(bdf, reg + 4) as u64) << 32 } else { 0 }
 }
 
+/// The first PCI function whose device and vendor are `id`; a device without function 0 has no other.
+pub unsafe fn find(id: u32) -> Option<u32> {
+    let mut bdf = 0;
+    while bdf < 0x10000 {
+        let got = pci32(bdf, 0);
+        if got == id {
+            return Some(bdf);
+        }
+        bdf += if got as u16 == 0xffff && bdf & 7 == 0 { 8 } else { 1 };
+    }
+    None
+}
+
 /// The Salina's doorbell and mailbox, left at DB and MB for icc_led.
 unsafe fn salina() -> Option<[u64; 2]> {
     wr(DB, 0u64);
     wr(MB, 0u64);
-    let mut bdf = 0;
-    while bdf < 0x10000 {
-        let id = pci32(bdf, 0);
-        if id as u16 == 0xffff && bdf & 7 == 0 {
-            bdf += 8;
-            continue;
-        }
-        if id == 0x9107_104d {
-            let (db, mb) = (bar(bdf, 0x18), bar(bdf, 0x20));
-            if db == 0 || mb == 0 {
-                return None;
-            }
-            wr(DB, db + 0x10_8000);
-            wr(MB, mb);
-            return Some([db + 0x10_8000, mb]);
-        }
-        bdf += 1;
+    let bdf = find(0x9107_104d)?;
+    let (db, mb) = (bar(bdf, 0x18), bar(bdf, 0x20));
+    if db == 0 || mb == 0 {
+        return None;
     }
-    None
+    wr(DB, db + 0x10_8000);
+    wr(MB, mb);
+    Some([db + 0x10_8000, mb])
 }
 
 // What follows runs where hook() copied it, after U-Boot took over the shim's
