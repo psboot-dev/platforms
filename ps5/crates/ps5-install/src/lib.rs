@@ -7,9 +7,8 @@ pub mod platform;
 mod usb;
 
 pub use hand::command as partition;
-use ps5_platform::{CMDLINE_TXT, DEFAULT_CMDLINE, UBOOT_SHIM, cmdline, write_boot_files};
-use psboot_install::replace;
-use psboot_install::{Res, log, run, warn};
+use ps5_platform::{CMDLINE_TXT, DEFAULT_CMDLINE, UBOOT_SHIM, boot_files, cmdline, write_boot_files};
+use psboot_install::{Res, image_psboot, log, replace, run, warn};
 use std::fs::{self, File};
 use std::path::Path;
 
@@ -27,6 +26,22 @@ pub fn shipped_boot_files(dir: &Path, efi: &Path) -> Res {
         log(&format!("{}: boot files from {}", dir.display(), efi.display()));
     }
     Ok(())
+}
+
+/// The psboot of the image's `tree` into the FAT dir. An image without one (it boots the platform kernel) keeps the
+/// FAT's; an error where that has none either.
+fn fat_psboot(dir: &Path, tree: &Path) -> Res {
+    match image_psboot(tree) {
+        Ok(efi) => {
+            log("FAT partition: the image's psboot");
+            shipped_boot_files(dir, &efi)
+        }
+        Err(e) if boot_files(dir).is_some() => {
+            log(&format!("FAT partition: its own psboot stays ({e})"));
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// The platform kernel's bundle in psboot's directory on the FAT dir: what psboot boots a distribution's installer image
@@ -73,6 +88,30 @@ pub fn set_root_arg(dir: &Path, label: &str) -> Res<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_fats_psboot() {
+        use ps5_platform::{SHIM, UKI};
+        let d = std::env::temp_dir().join(format!("ps5-install-fat-psboot-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let (fat, tree) = (d.join("fat"), d.join("tree"));
+        let put = |p: &Path, b: &[u8]| {
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, b).unwrap();
+        };
+        assert!(fat_psboot(&fat, &tree).unwrap_err().contains("the image has no psboot"), "nor has the FAT");
+        put(&fat.join(SHIM), b"shim");
+        put(&fat.join(UKI), b"#### LoaderInfo: psboot-stub 0.1.0 ####");
+        fat_psboot(&fat, &tree).unwrap();
+        assert_eq!(fs::read(fat.join(SHIM)).unwrap(), b"shim", "its own stays");
+        let efi = tree.join(psboot_install::PSBOOT_EFI);
+        put(&efi, b"the image's");
+        put(&efi.with_file_name(UBOOT_SHIM), b"the image's shim");
+        fat_psboot(&fat, &tree).unwrap();
+        assert_eq!(fs::read(fat.join(UKI)).unwrap(), b"the image's");
+        assert_eq!(fs::read(fat.join(SHIM)).unwrap(), b"the image's shim");
+        fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn root_arg() {

@@ -4,10 +4,10 @@ use crate::{DEVICE_WAIT, ROOT_MIN, set_root_arg};
 use ps5_platform::gpt::{self, Entry, Layout};
 use ps5_platform::probe::probe;
 use ps5_platform::root::{PENDING, USB_FAT, USB_ROOT, is_m2};
+use psboot_install::Root;
 use psboot_install::cancel_point;
 use psboot_install::config;
 use psboot_install::{BLKRRPART, Dev, Res, guid, log, open, part_path, run, sysfs, wait_for, with_mounted};
-use psboot_install::{Root, image_psboot};
 use psboot_install::{Target, fs_on, unfinished};
 use std::fs::{self, File};
 use std::io::Read;
@@ -438,23 +438,12 @@ impl Target for Usb {
         Ok((s.part.clone(), open(&s.part, "", true)?, None))
     }
 
-    /// The image's psboot replaces the installer on the FAT; an image without psboot (one that boots the platform
-    /// kernel) keeps the FAT's. Stage-1 finds a root labelled ps5root itself; cmdline.txt names any other, and is
-    /// there either way.
+    /// The image's psboot replaces the installer on the FAT. Stage-1 finds a root labelled ps5root itself; cmdline.txt
+    /// names any other, and is there either way.
     fn boot_files(&mut self, dir: &Path, root: &Root) -> Res {
         let fat = &self.drive()?.fat;
-        let efi = image_psboot(dir);
         with_mounted(fat, |m| {
-            match &efi {
-                Ok(efi) => {
-                    log("FAT partition: the image's psboot");
-                    crate::shipped_boot_files(m, efi)?;
-                }
-                Err(e) if ps5_platform::boot_files(m).is_some() => {
-                    log(&format!("FAT partition: its own psboot stays ({e})"));
-                }
-                Err(e) => return Err(e.clone()),
-            }
+            crate::fat_psboot(m, dir)?;
             if root.label != USB_ROOT {
                 log(&format!("cmdline.txt: {}", set_root_arg(m, &root.label)?));
             }

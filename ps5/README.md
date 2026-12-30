@@ -245,8 +245,8 @@ The method contract, version 5, is stated in [`docs/installer.md`](../docs/insta
   `METHOD_COMMAND` (`sudo ps5-install method WORD [--target T]`, for its hints). `--target m2|usb` in ARGS
   becomes the drive's devices: `--root DEV --esp DEV --label LABEL` (the label when the root has none), on the
   M.2 SSD with `--format-esp` (the ESP holds nothing to keep). A method that leaves `/run/psboot-install/tree` tells
-  `ps5-install` to put the image's psboot from that tree on the drive's FAT or ESP: back on the USB drive's FAT, which
-  bootctl wrote, or on the M.2 SSD's ESP, with the root's label in its `cmdline.txt`.
+  `ps5-install` to put the image's psboot from that tree on the drive's FAT or ESP: over the one on the USB drive's FAT,
+  or on the M.2 SSD's ESP, with the root's label in its `cmdline.txt`.
 - `$METHOD_PLATFORM env` prints nothing, and `$METHOD_PLATFORM devices DEV` does nothing: the PS5's drives need neither.
   With an ESP after DEV (composefs on partitions divided by hand) it writes a udev database for bootc, in which that ESP
   is the drive's only one.
