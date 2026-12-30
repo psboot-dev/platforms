@@ -349,9 +349,9 @@ unsafe fn pat1_write_combining() {
     asm!("wrmsr", in("ecx") IA32_PAT, in("eax") lo & !0xff00 | 0x100, in("edx") hi, options(nomem, nostack));
 }
 
-/// The loader's command line (cmdline.txt, then the payload's one-shot part) for U-Boot: kernel bootargs (as
-/// "bootargs=..." for env import); the last psboot.uefi.entry= also becomes LoaderEntryOneShot. Returns the CRC-32
-/// the initrd must have, where the line says one.
+/// The loader's command line for U-Boot: kernel bootargs (as "bootargs=..." for env import); the last
+/// psboot.uefi.entry= also becomes LoaderEntryOneShot. Returns the CRC-32 the initrd must have, where the
+/// line says one.
 unsafe fn cmdline(bp: u64) -> Option<u32> {
     let cl =
         (rd::<u32>(bp + bp::CMD_LINE_PTR) as u64 | (rd::<u32>(bp + bp::EXT_CMD_LINE_PTR) as u64) << 32) as *const u8;

@@ -90,8 +90,8 @@ is on:** try it only on a Mac whose data is backed up.
    16 GiB more than psboot's 3.5 GB, and more for the system's updates and your data.
 2. In psboot's Advanced menu, "Install from bootc", with Wi-Fi or a cable, offers a few well-known images
    (Fedora Silverblue and Kinoite, AlmaLinux and more), any other arm64 bootc image by its reference,
-   such as `quay.io/fedora-ostree-desktops/silverblue:45`, and a size: all of the free space, half of it, or
-   less. Before anything is written it says what changes: one new partition in the free space, between psboot's ESP
+   such as `quay.io/fedora-ostree-desktops/silverblue:45`, and a size: all of the free space, or less. Before
+   anything is written it says what changes: one new partition in the free space, between psboot's ESP
    and the recovery partition at the end of the disk. The recovery partition's number, and that of any
    other partition after the free space, goes up by one (5 becomes 6, for example); nothing is moved or resized,
    and macOS and its data are not touched. The system is installed on ostree, its kernel in its own `/boot`, or on
@@ -122,14 +122,6 @@ is a network. The bundle's rpm-sysext then follows the bundle: `psboot-kernel-ho
 place once the system has come up on that bundle. A server image (fedora-bootc, almalinux-bootc, centos-bootc) comes without
 Wi-Fi and needs a wired adapter for that. AlmaLinux 10.3 has no LLVM for that Mesa and stays without the GPU; CentOS
 Stream 10 and AlmaLinux Kitten have it.
-
-A system whose bundle is 0.2.0-pre.0's gets no more updates by itself: it takes only what the workflow of the former
-repository psboot-asahi signed. Once, then restart (not yet tried on a Mac):
-
-```sh
-sudo sed -i 's,psboot-asahi/.github/workflows/pages.yml,platforms/.github/workflows/asahi.yml,' /run/psboot-kernel/signer
-sudo systemctl start psboot-kernel-update.service
-```
 
 ## Displays on USB-C
 
@@ -169,6 +161,7 @@ no channels: its `install.sh`, `latest.zip` and `update-m1n1/` are main's newest
 ## License
 
 Apache-2.0. `install.sh` is based on asahi-installer's bootstrap script (MIT). m1n1 (GPL-2.0 or later since 2.0.0, MIT
-before), the device trees (GPL-2.0 or MIT) and U-Boot (GPL-2.0) are built from their sources at the pinned revisions,
-which the release's `LICENSES` names; `update-m1n1/` has m1n1's and U-Boot's. A kernel bundle has its own `LICENSES`.
+before), the device trees (GPL-2.0 or later, or MIT) and U-Boot (GPL-2.0 or later) are built from their sources at the
+pinned revisions, which the release's `LICENSES` names; `update-m1n1/` has m1n1's and U-Boot's. A kernel bundle has its
+own `LICENSES`.
 `fairydust/` is Linux's `drivers/usb/typec/tipd` with that branch's changes, at 31f16a7e4059 (GPL-2.0).
