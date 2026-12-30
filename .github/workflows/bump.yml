@@ -57,7 +57,7 @@ jobs:
           # The payload's manifest names its PS5 crates by path.
           payload/deps.sh
           cargo update -p psboot-core --precise "$new"
-          cargo update --manifest-path shim/Cargo.toml -p uboot-shim --precise "$new"
+          cargo update --manifest-path ../uefi/Cargo.toml -p psboot-shim --precise "$new"
           # Its other crates move here: Dependabot needs every path in the manifest in the repository.
           [ "$new" = "$old" ] || cargo update --manifest-path payload/Cargo.toml
           cargo update --manifest-path payload/Cargo.toml -p psboot-blk --precise "$new"
@@ -69,7 +69,7 @@ jobs:
           git diff --stat
           echo "old=$old" >> "$GITHUB_OUTPUT"
           echo "new=$new" >> "$GITHUB_OUTPUT"
-          echo "patch=$(git diff -- ../psboot.rev ../Cargo.lock shim/Cargo.lock payload/Cargo.lock tests/image | base64 -w0)" >> "$GITHUB_OUTPUT"
+          echo "patch=$(git diff -- ../psboot.rev ../Cargo.lock ../uefi/Cargo.lock payload/Cargo.lock tests/image | base64 -w0)" >> "$GITHUB_OUTPUT"
 
   psboot-bump:
     needs: psboot
@@ -91,7 +91,7 @@ jobs:
         run: |
           if [ -z "$PATCH" ]; then echo "psboot.rev is at psboot's main"; exit 0; fi
           base64 -d <<<"$PATCH" | git apply
-          workflows=(tests.yml ps5.yml ps5-payload.yml asahi.yml asahi-stock.yml web.yml bundle.yml install.yml)
+          workflows=(tests.yml ps5.yml ps5-payload.yml asahi.yml asahi-stock.yml web.yml pc.yml bundle.yml install.yml)
           # known <commit>: the images psboot's menu names there, by their directory's hash.
           known() {
             gh api "repos/$GITHUB_REPOSITORY_OWNER/psboot/contents/crates/lib/psboot-images/src?ref=$1" \
@@ -103,8 +103,8 @@ jobs:
           # A commit made by hand on the branch stays: the bump waits until the branch is deleted.
           bash .github/bump-pr.sh pr --hand-commits leave psboot-bump "psboot ${NEW::7}" \
             "Every platform at psboot $NEW: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/psboot/compare/${OLD::12}...${NEW::12}
-          Tests, the PS5's, its payload's and the Macs' builds, web, which boots the page's psboot, asahi-stock, stock images on the Macs' bundles in QEMU, bundle, distributions on a kernel bundle, install, the installers, and, when psboot's menu names other images, install-bump, each of them installed, run on this branch. asahi-stock, bundle, install and install-bump are no required checks: look at them before merging. $WAITING Try it on a PS5 and a Mac before merging: a machine on a kernel bundle takes it with its next OS image, or by sudo systemctl start psboot-kernel-update.service, and no older psboot after it." \
-            psboot.rev Cargo.lock ps5/shim/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- "${workflows[@]}"
+          Tests, the PS5's, its payload's and the Macs' builds, web, which boots the page's psboot, pc, which boots a BIOS PC's disks in QEMU, asahi-stock, stock images on the Macs' bundles in QEMU, bundle, distributions on a kernel bundle, install, the installers, and, when psboot's menu names other images, install-bump, each of them installed, run on this branch. pc, asahi-stock, bundle, install and install-bump are no required checks: look at them before merging. $WAITING Try it on a PS5 and a Mac before merging: a machine on a kernel bundle takes it with its next OS image, or by sudo systemctl start psboot-kernel-update.service, and no older psboot after it." \
+            psboot.rev Cargo.lock uefi/Cargo.lock ps5/payload/Cargo.lock ps5/tests/image -- "${workflows[@]}"
 
   # The OGC kernel Bazzite's image has: 7.3.9-ogc1.1.fc45.x86_64 is OGC's v7.3.9-ogc1.
   ogc:
