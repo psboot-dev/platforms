@@ -43,7 +43,8 @@ fn composefs_id(options: &str) -> Option<String> {
 fn composefs_entries(dir: &Path) -> Res<Vec<Entry>> {
     let mut v = vec![];
     for f in confs(dir)? {
-        let text = fs::read_to_string(f).unwrap_or_default();
+        let text = fs::read(&f).map_err(err(&f))?;
+        let text = String::from_utf8_lossy(&text);
         let field = |k: &str| text.lines().find_map(|l| l.strip_prefix(k).map(|v| v.trim().to_string()));
         if let Some(id) = field("options ").as_deref().and_then(composefs_id) {
             v.push((field("sort-key "), id));
@@ -82,9 +83,9 @@ fn default_deployment(mut deployments: Vec<(String, SystemTime)>, entries: &[Ent
 fn ostree_install(root: &Path) -> Res<Old> {
     let dir = root.join("boot/loader/entries");
     let mut best: Option<(u64, String)> = None;
-    for e in fs::read_dir(&dir).map_err(err(&dir))? {
-        let e = e.map_err(err(&dir))?;
-        let text = fs::read_to_string(e.path()).unwrap_or_default();
+    for f in confs(&dir)? {
+        let text = fs::read(&f).map_err(err(&f))?;
+        let text = String::from_utf8_lossy(&text);
         let field = |k: &str| text.lines().find_map(|l| l.strip_prefix(k).map(|v| v.trim().to_string()));
         let (Some(v), Some(o)) = (field("version "), field("options ")) else { continue };
         let v = v.parse().unwrap_or(0);
@@ -238,12 +239,25 @@ mod tests {
         assert_eq!(composefs_id("root=UUID=1 ostree=/ostree/boot.1/default/a/0"), None);
         let d = std::env::temp_dir().join(format!("psboot-method-composefs-default-{}", std::process::id()));
         fs::create_dir_all(&d).unwrap();
-        fs::write(d.join("a.conf"), "title A\nsort-key bootc-fedora-0\noptions root=UUID=1 rw composefs=ab\n").unwrap();
+        fs::write(d.join("a.conf"), b"title \xff\nsort-key bootc-fedora-0\noptions root=UUID=1 rw composefs=ab\n")
+            .unwrap();
         fs::write(d.join("other.conf"), "title Other\noptions root=UUID=2\n").unwrap();
         fs::write(d.join("b.conf.bak"), "options composefs=cd\n").unwrap();
         assert_eq!(composefs_entries(&d), Ok(vec![e(Some("bootc-fedora-0"), "ab")]));
         assert_eq!(composefs_entries(&d.join("none")), Ok(vec![]));
         assert!(composefs_entries(&d.join("a.conf")).is_err(), "no directory");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// Not passed over for another deployment's.
+    #[test]
+    fn an_entry_that_cannot_be_read() {
+        let d = std::env::temp_dir().join(format!("psboot-method-unread-entry-{}", std::process::id()));
+        let entries = d.join("boot/loader/entries");
+        fs::create_dir_all(entries.join("b.conf")).unwrap();
+        fs::write(entries.join("a.conf"), "version 1\noptions composefs=ab ostree=/ostree/boot.0/0\n").unwrap();
+        assert!(ostree_install(&d).err().unwrap().contains("b.conf: "));
+        assert!(composefs_entries(&entries).unwrap_err().contains("b.conf: "));
         fs::remove_dir_all(&d).unwrap();
     }
 

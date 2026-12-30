@@ -164,13 +164,12 @@ fn own_run<T: Send>(f: impl FnOnce() -> Res<T> + Send) -> Res<T> {
 
 /// This thread's mounts its own, with an empty /run.
 fn empty_run() -> Res {
-    let null = std::ptr::null();
-    let done = unsafe {
-        libc::unshare(libc::CLONE_NEWNS) == 0
-            && libc::mount(null, c"/".as_ptr(), null, libc::MS_REC | libc::MS_SLAVE, null.cast()) == 0
-            && libc::mount(c"tmpfs".as_ptr(), c"/run".as_ptr(), c"tmpfs".as_ptr(), 0, null.cast()) == 0
+    let own = match unsafe { libc::unshare(libc::CLONE_NEWNS) } {
+        0 => psboot_rt::sys_mount(None, c"/", None, libc::MS_REC | libc::MS_SLAVE, None)
+            .and_then(|()| psboot_rt::sys_mount(Some(c"tmpfs"), c"/run", Some(c"tmpfs"), 0, None)),
+        _ => Err(std::io::Error::last_os_error()),
     };
-    done.then_some(()).ok_or_else(|| format!("no mounts of its own: {}", std::io::Error::last_os_error()))
+    own.map_err(|e| format!("no mounts of its own: {e}"))
 }
 
 /// The platform's variants, as the running bundle has them in `run` ([`VARIANTS`]).

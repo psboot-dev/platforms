@@ -91,7 +91,7 @@ impl Chosen {
         let (_, was) = self.on.read(&f, sector)?;
         let e = chosen(&was, &self.root)?;
         let part = part_path(&disk, e.n);
-        let unmounted = |p: &str| match mounts::of(p).first() {
+        let unmounted = |p: &str| match mounts::of(p)?.first() {
             Some(m) => Err(format!("{p} is mounted on {}", m.display())),
             None => Ok(()),
         };

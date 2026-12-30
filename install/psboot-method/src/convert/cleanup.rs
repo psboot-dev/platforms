@@ -1,7 +1,7 @@
 //! `--rollback` and `--finish`: the new install or the old one deleted, and the composefs boot files with it.
 use super::esp::{drop_composefs_boot, no_loader};
 use super::moving::{
-    Aside, At, FINISH_STOPPED, ROLLBACK_STOPPED, deployment, drop_old, installed, put_back, resume_says, waiting,
+    Aside, At, FINISH_STOPPED, ROLLBACK_STOPPED, cut_short, deployment, drop_old, put_back, resume_says, waiting,
 };
 use super::old::old_install;
 use super::{Drive, SAVED, other};
@@ -31,13 +31,13 @@ pub fn rollback(d: &Drive, yes: bool) -> Res {
         };
         let (from, to) = (aside.backend, other(aside.backend));
         let what = format!("deletes the {} install and puts the old {} one back", to.name(), from.name());
-        let mut cut_short = false;
+        let mut unfinished = false;
         let what = match at {
             At::Moving => format!("{}, then {what}", resume_says(aside)),
             At::Aside => {
                 // Refused before the question where it cannot be read.
                 let old_root = m.join(aside.dir);
-                cut_short = !installed(&old_root, &old_install(&old_root, from, &[])?.var);
+                unfinished = cut_short(&old_root, &old_install(&old_root, from, &[])?.var);
                 what
             }
             At::Gone => return Err(FINISH_STOPPED.into()),
@@ -47,7 +47,7 @@ pub fn rollback(d: &Drive, yes: bool) -> Res {
         };
         ask(yes, &format!("This {what}."), "ROLLBACK")?;
         // A whole install has removed the image's: one there now is the user's.
-        if cut_short && to == Backend::Composefs && !d.format_esp {
+        if unfinished && to == Backend::Composefs && !d.format_esp {
             drop_loader_conf(&d.esp)?;
         }
         put_back(

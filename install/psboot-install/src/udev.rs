@@ -104,7 +104,7 @@ pub fn write_db_one_esp(
 
 /// Waits until a udev that runs has handled the events so far: of partitions just added, say, whose entries it would
 /// otherwise write over ours, without a type where it cannot read the table.
-fn settle() {
+pub(crate) fn settle() {
     crate::ok("udevadm", &["settle", "--timeout=10"]);
 }
 

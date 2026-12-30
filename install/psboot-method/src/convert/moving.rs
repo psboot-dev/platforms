@@ -108,6 +108,12 @@ pub(super) fn installed(old_root: &Path, old_var: &Path) -> bool {
     old_root.join(INSTALLED).exists() || !old_root.join(old_var).is_dir()
 }
 
+/// Whether bootc's install beside the old one was cut short: it is not whole, and it is not a whole one that
+/// [`put_back`] began to delete.
+pub(super) fn cut_short(old_root: &Path, old_var: &Path) -> bool {
+    !installed(old_root, old_var) && !old_root.join(ETC_CARRIED).exists()
+}
+
 /// Runs `install`, which installs `to` at the top of `t`, unless an earlier run did ([`installed`]). What a run that
 /// stopped in it left is deleted first. Returns the new deployment.
 pub(super) fn install_once(
@@ -203,10 +209,9 @@ pub(super) fn put_back(m: &Path, (aside, at): (Aside, At), boot: impl FnOnce() -
         if let Some(new_var) = new_var(m, to)?.filter(|_| !old_var.exists()) {
             rename(&new_var, &old_var)?;
         }
-        // From here on the new install is not whole: a convert after a cut installs it again.
-        for f in [ETC_CARRIED, INSTALLED] {
-            let _ = fs::remove_file(old_root.join(f));
-        }
+        // From here on the new install is not whole: a convert after a cut installs it again. ETC_CARRIED alone tells
+        // the next rollback that it was ([`cut_short`]).
+        let _ = fs::rename(old_root.join(INSTALLED), old_root.join(ETC_CARRIED));
         syncfs(m)?;
         unlock_ostree(m)?;
         for e in new_entries(m)? {
@@ -214,6 +219,7 @@ pub(super) fn put_back(m: &Path, (aside, at): (Aside, At), boot: impl FnOnce() -
         }
         rename(&old_root, &back)?;
     }
+    let _ = fs::remove_file(back.join(ETC_CARRIED));
     for e in fs::read_dir(&back).map_err(err(&back))? {
         let e = e.map_err(err(&back))?;
         rename(&e.path(), &m.join(e.file_name()))?;
@@ -527,7 +533,7 @@ mod tests {
                 an_install(&old, aside.backend, true);
                 // What an earlier run left: an /etc with nothing in it.
                 let _ = once(1);
-                assert!(!installed(&old, old_var(aside.backend)));
+                assert!(cut_short(&old, old_var(aside.backend)));
                 let first = once(cuts);
                 if first.is_ok() {
                     break;
@@ -596,7 +602,8 @@ mod tests {
         fs::remove_dir_all(&m).unwrap();
     }
 
-    /// A rollback cut short after it brought /var back leaves an install that convert makes again.
+    /// A rollback cut short after it brought /var back leaves an install that convert makes again, and that the next
+    /// rollback does not take for one that bootc did not finish.
     #[test]
     fn a_convert_after_a_rollback_cut_short() {
         let m = std::env::temp_dir().join(format!("psboot-method-back-convert-{}", std::process::id()));
@@ -607,7 +614,7 @@ mod tests {
             fs::write(old.join(INSTALLED), "").unwrap();
             an_install(&m, to, true);
             assert_eq!(put_back_for(&m, 2), Err("cut".into()));
-            assert!(!installed(&old, old_var(aside.backend)));
+            assert!(!installed(&old, old_var(aside.backend)) && !cut_short(&old, old_var(aside.backend)));
             install_once(&m, &old, old_var(aside.backend), to, || bootc(&m, to)).unwrap();
             assert!(old.join(old_var(aside.backend)).join("kept").is_file());
         }

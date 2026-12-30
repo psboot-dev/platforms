@@ -275,7 +275,7 @@ pub fn remove(drive: &str, n: u32, name: Option<&str>, esp: Option<&str>, yes: b
     };
     let moved = free::moved(&was, n, false, free::Slots::of(&was));
     for p in [n].into_iter().chain(moved.iter().map(|x| x.n)).map(|k| part_path(&disk, k)) {
-        if let Some(m) = mounts::of(&p).first() {
+        if let Some(m) = mounts::of(&p)?.first() {
             return Err(format!("{p} is mounted on {}; not changing {disk}", m.display()));
         }
     }
@@ -335,10 +335,10 @@ fn take_out(disk: &str, sector: u64, was: &[Entry], n: u32) -> Res {
 /// mounts, where the method mounts it, are undone.
 pub fn take_back(disk: &str, sector: u64, was: &[Entry], e: &Entry) -> Res {
     let part = part_path(disk, e.n);
-    if mounts::of(&part).iter().any(|m| m.starts_with(runtime::DIR)) {
+    if mounts::of(&part)?.iter().any(|m| m.starts_with(runtime::DIR)) {
         runtime::unmount(Path::new(runtime::DIR))?;
     }
-    if let Some(m) = mounts::of(&part).first() {
+    if let Some(m) = mounts::of(&part)?.first() {
         return Err(format!("{part} is mounted on {}; not changing {disk}", m.display()));
     }
     let f = File::open(disk).map_err(|x| format!("{disk}: {x}"))?;
@@ -378,7 +378,7 @@ pub fn devices(dev: &str, esp: &str) -> Res {
 /// What the method put on `esp` for the root on `part` deleted ([`esp::clean`]), after a failed install: nothing
 /// where `part` has no root's file system yet. `before`: bootc's directories of kernels that were there.
 pub fn clean_after(esp: &str, part: &str, before: &[String]) -> Res {
-    if mounts::of(esp).iter().any(|m| m.starts_with(runtime::DIR)) {
+    if mounts::of(esp)?.iter().any(|m| m.starts_with(runtime::DIR)) {
         runtime::unmount(Path::new(runtime::DIR))?;
     }
     match esp::root_uuid(part) {

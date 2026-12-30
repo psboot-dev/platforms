@@ -5,7 +5,6 @@
 use crate::{Res, ok, wait_for};
 use psboot_blk::gpt::{self, Entry};
 use psboot_blk::view::{View, linux};
-use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::ops::Range;
@@ -55,8 +54,7 @@ impl Shown {
         let stays = |e: &Entry| entries.iter().any(|x| x.uuid == e.uuid && stay.contains(&x.n));
         let shown = view.entries(entries);
         let others = shown.iter().filter(|e| !linux(&e.kind)).map(|e| (e.clone(), stays(e))).collect();
-        let name = CString::new("psboot-view").expect("no NUL");
-        let fd = unsafe { libc::memfd_create(name.as_ptr(), libc::MFD_CLOEXEC) };
+        let fd = unsafe { libc::memfd_create(c"psboot-view".as_ptr(), libc::MFD_CLOEXEC) };
         if fd < 0 {
             return Err(format!("memfd: {}", io::Error::last_os_error()));
         }
@@ -229,7 +227,7 @@ impl Nbd {
         }
         // Its partitions' nodes.
         unsafe { libc::ioctl(nbd.f.as_raw_fd(), crate::BLKRRPART) };
-        ok("udevadm", &["settle", "--timeout=10"]);
+        crate::udev::settle();
         Ok(nbd)
     }
 
