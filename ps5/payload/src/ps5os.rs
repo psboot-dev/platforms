@@ -18,6 +18,15 @@ pub fn toast(msg: &str) {
 }
 
 unsafe extern "C" {
+    fn thr_set_name(id: std::ffi::c_long, name: *const std::ffi::c_char) -> i32;
+}
+
+/// The process's name in a list of them; the ELF loader calls what it is sent payload.elf.
+pub fn name_process() {
+    unsafe { thr_set_name(-1, c"psboot.elf".as_ptr()) };
+}
+
+unsafe extern "C" {
     fn arc4random_buf(buf: *mut u8, n: usize);
 }
 
