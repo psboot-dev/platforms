@@ -12,9 +12,10 @@ use crate::target::{Target, named_disk};
 use crate::{Dev, Res, ask, blkpg, dev_name, esp, log, mounts, open, part_path, runtime, sysfs};
 use psboot_blk::free::{self, ALIGN, MARK};
 use psboot_blk::gpt::{self, Damaged, Entry};
+use psboot_blk::root::is_block;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom};
-use std::os::unix::fs::{FileExt, FileTypeExt};
+use std::os::unix::fs::FileExt;
 use std::path::Path;
 
 /// The root's label when the settings name none.
@@ -23,10 +24,6 @@ pub const LABEL: &str = "linux";
 /// A disk's logical sector size.
 pub fn sector_of(disk: &str) -> u64 {
     sysfs(disk, "queue/logical_block_size").and_then(|s| s.parse().ok()).unwrap_or(512)
-}
-
-fn is_block(path: &str) -> bool {
-    fs::metadata(path).is_ok_and(|m| m.file_type().is_block_device())
 }
 
 /// A new random GUID (version 4).
@@ -157,7 +154,7 @@ fn kernel_kept(
     now: &[Entry],
     write: impl FnOnce() -> Res,
 ) -> Res {
-    if !is_block(disk) {
+    if !is_block(Path::new(disk)) {
         return write();
     }
     blkpg::kernel_take(disk, sector, &lbas(out))?;
@@ -247,7 +244,7 @@ pub fn repair(drive: &str, yes: bool) -> Res {
     let f = open_rw(&disk)?;
     gpt::repair(&f, sector, d).map_err(|e| format!("{disk}: {e}"))?;
     log(&format!("{disk}: its partition table is repaired: both copies are whole and agree"));
-    if is_block(&disk) {
+    if is_block(Path::new(&disk)) {
         let table = gpt::read(&f, sector).unwrap_or_default();
         blkpg::kernel_parts(&disk, sector, &lbas(&table)).map_err(|e| format!("{disk}: {e}; a restart reads it"))?;
     }
@@ -298,7 +295,7 @@ pub fn remove(drive: &str, n: u32, name: Option<&str>, esp: Option<&str>, yes: b
 /// Refused while one of `parts` of `disk` is in use, by swap or device-mapper too: the kernel lets go of them and is
 /// given them again. The ESP may be one, so this ends before anything is mounted.
 fn not_in_use(disk: &str, sector: u64, parts: &[Entry]) -> Res {
-    if !is_block(disk) {
+    if !is_block(Path::new(disk)) {
         return Ok(());
     }
     let _lock = blkpg::lock(disk)?;

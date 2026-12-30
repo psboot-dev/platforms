@@ -1,15 +1,13 @@
 //! `setup [ROOT]`, which `psbootctl setup` hands on to the installer in the platform's psboot.efi: a root installed from
 //! a distribution's packages made one that boots on this machine's kernel bundle (docs/bundle.md).
 use crate::Res;
-use bundle_format::other_init;
+use bundle_format::{DIR, HOOK, other_init};
 use psboot_rt::efivar;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The platform's own program for a system on its bundle (docs/bundle.md).
-const HOOK: &str = "/var/lib/psboot/kernel/hook";
 /// What starts the bundle's scripts under OpenRC, which takes no units from /run: each service's runlevel, none for one
 /// that is off until somebody adds it, and script.
 const OPENRC: [(&str, Option<&str>, &str); 3] = [
@@ -49,7 +47,7 @@ pub fn command(root: Option<&str>, force: bool, kernel: impl FnOnce() -> Res) ->
         println!("psboot starts that system without the bundle's kernel until `sudo psbootctl setup` ran in it once");
     }
     // In a root not booted yet it runs once that system is up.
-    if root.is_some() { Ok(()) } else { hook(Path::new(HOOK)) }
+    if root.is_some() { Ok(()) } else { hook(&Path::new("/var").join(DIR).join(HOOK)) }
 }
 
 /// What turns the bundle's daily update on in the system in `root`, where that is off and nothing else starts one: an

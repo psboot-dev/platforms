@@ -316,18 +316,19 @@ fn page(path: &str, query: &str, token: &str) -> (&'static str, Vec<u8>) {
             let from =
                 fs::read_to_string(FROM).map_or(String::new(), |f| format!("<p>Installing {}.</p>", tail(&f, 1)));
             let running = !installers().is_empty();
+            let step = running.then(|| fs::read_to_string(STEP).ok()).flatten();
             let cancel_asked = Path::new(CANCEL).exists();
             let cancel = match (running, cancel_asked) {
                 (true, false) => format!("<button formaction=\"cancel?token={token}\">Cancel the install</button> "),
                 _ => String::new(),
             };
             let (asking, restart) =
-                restart_button(token, names().restart_into, writing().as_deref(), asked(query), cancel_asked);
+                restart_button(token, names().restart_into, step.as_deref(), asked(query), cancel_asked);
             let buttons = format!("<form method=\"post\">{cancel}{restart}</form>");
-            let cancelling = match (running && cancel_asked, fs::read_to_string(STEP)) {
+            let cancelling = match (running && cancel_asked, &step) {
                 (false, _) => String::new(),
-                (true, Ok(step)) => format!("<p>Cancelling: the install stops after {}.</p>", tail(&step, 1)),
-                (true, Err(_)) => "<p>Cancelling: the install stops before its next step.</p>".to_string(),
+                (true, Some(step)) => format!("<p>Cancelling: the install stops after {}.</p>", tail(step, 1)),
+                (true, None) => "<p>Cancelling: the install stops before its next step.</p>".to_string(),
             };
             let title = names().title;
             let html = format!(

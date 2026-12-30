@@ -1,8 +1,8 @@
 //! Installs a bootc image on a platform's drive: the runtime that makes the root with its method, image stores, the network, and `auto`, the install a loader starts with
 //! settings. A platform ([`Platform`]) brings its targets, its boot files and its names; its installer program
 //! (the PS5's ps5-install) is [`main_with`] it. psboot-install, this crate's own, has the generic platform
-//! ([`GENERIC`]), whose one target adds a partition in a drive's free space. A platform names what it uses at this
-//! root; the modules are the crate's own.
+//! ([`GENERIC`]), whose targets are a new partition in a drive's free space and one a person chose. A platform names
+//! what it uses at this root; the modules are the crate's own.
 mod auto;
 mod backends;
 mod blkpg;
@@ -42,9 +42,9 @@ pub use generic::{COMMANDS as GENERIC_COMMANDS, GENERIC};
 pub use kmod::{DIR as MODULES_DIR, load as load_modules};
 pub use partition::{Divided, command as partition};
 pub use platform::{Bundle, Drive, Names, Platform, names, set as set_platform};
-pub use program::{Args, Program, as_root, main_with, usage_error};
+pub use program::{Args, Program, as_root, main_with};
 pub use psboot_core::config::replace;
-pub use psboot_images::installer::{CANCEL, Words};
+pub use psboot_images::installer::CANCEL;
 pub use root::{PSBOOT_EFI, Root, find_runtime, image_psboot};
 pub use runtime::{PLATFORM as METHOD_PLATFORM, get_partitioner};
 pub use store::{on_disk as store_on_disk, pick as pick_stored};
@@ -68,9 +68,9 @@ pub const BLKRRPART: libc::Ioctl = 0x125f;
 
 pub type Res<T = ()> = Result<T, String>;
 
-pub static LOG_FILE: OnceLock<File> = OnceLock::new();
+pub(crate) static LOG_FILE: OnceLock<File> = OnceLock::new();
 
-pub fn out(line: &str) {
+pub(crate) fn out(line: &str) {
     println!("{line}");
     if let Some(mut f) = LOG_FILE.get() {
         let _ = writeln!(f, "{line}");
@@ -95,7 +95,7 @@ pub fn log(msg: &str) {
 
 /// What it does now, in a few words, for a screen that shows that rather than the log
 /// ([`psboot_images::installer::Said`]); a line of the log too.
-pub fn step(text: &str) {
+pub(crate) fn step(text: &str) {
     SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
     log(&psboot_images::installer::step(text));
 }
@@ -113,7 +113,7 @@ const PACE: Duration = Duration::from_secs(3);
 
 /// How far the step is, `done` bytes of `total`, and how fast over the last seconds: a line for a program that reads
 /// the output, not a terminal, and not in the log file; at most five a second.
-pub fn progress(done: u64, total: Option<u64>) {
+pub(crate) fn progress(done: u64, total: Option<u64>) {
     static TERMINAL: OnceLock<bool> = OnceLock::new();
     if *TERMINAL.get_or_init(|| unsafe { libc::isatty(1) } == 1) {
         return;
@@ -137,7 +137,7 @@ pub fn progress(done: u64, total: Option<u64>) {
 }
 
 /// psboot-registry's: its lines in the log, its downloads' progress as [`progress`].
-pub fn registry_hooks() -> psboot_registry::Hooks {
+pub(crate) fn registry_hooks() -> psboot_registry::Hooks {
     psboot_registry::Hooks { log, progress: |done, total, _| progress(done, Some(total)), tick: || {} }
 }
 
@@ -158,7 +158,7 @@ pub fn confirm(yes: bool, what: &str) -> Res {
     ask(yes, what, "ERASE")
 }
 
-pub fn ask(yes: bool, what: &str, word: &str) -> Res {
+pub(crate) fn ask(yes: bool, what: &str, word: &str) -> Res {
     if yes {
         return Ok(());
     }
@@ -230,7 +230,7 @@ pub fn run(cmd: &str, args: &[&str], ok_up_to: i32) -> Res {
     }
 }
 
-pub fn ok(cmd: &str, args: &[&str]) -> bool {
+pub(crate) fn ok(cmd: &str, args: &[&str]) -> bool {
     Command::new(cmd).args(args).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
@@ -249,7 +249,7 @@ pub fn wait_for(secs: u32, mut there: impl FnMut() -> bool) -> bool {
     }
 }
 
-pub fn me() -> PathBuf {
+pub(crate) fn me() -> PathBuf {
     std::env::current_exe().unwrap_or_else(|_| Path::new("/").join(names().installer))
 }
 
@@ -285,7 +285,7 @@ pub fn with_mounted(dev: &str, f: impl FnOnce(&Path) -> Res) -> Res {
 }
 
 /// [`with_mounted`] with mount's options, such as `-o ro`.
-pub fn with_mounted_as(dev: &str, opts: &[&str], f: impl FnOnce(&Path) -> Res) -> Res {
+pub(crate) fn with_mounted_as(dev: &str, opts: &[&str], f: impl FnOnce(&Path) -> Res) -> Res {
     let m = mount_dir()?;
     let dir = m.to_string_lossy().into_owned();
     let r = run("mount", &[opts, &[dev, &dir]].concat(), 0).and_then(|_| {

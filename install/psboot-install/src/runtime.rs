@@ -8,7 +8,7 @@ use crate::store::{Layout, SOURCE, registry_of};
 use crate::{Res, log, me, out, progress, run, step};
 use psboot_registry::{checked, find_layer};
 use std::ffi::CString;
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io::{self, BufRead, BufReader, Read};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
@@ -409,10 +409,7 @@ pub fn set_label(dir: &Path, label: &str) -> Res {
 fn make_private(dir: &Path) -> Res {
     let path = CString::new(dir.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
     let flags = libc::MS_REC | libc::MS_PRIVATE;
-    match unsafe { libc::mount(std::ptr::null(), path.as_ptr(), std::ptr::null(), flags, std::ptr::null()) } {
-        0 => Ok(()),
-        _ => Err(format!("{}: {}", dir.display(), io::Error::last_os_error())),
-    }
+    psboot_rt::sys_mount(None, &path, None, flags, None).map_err(|e| format!("{}: {e}", dir.display()))
 }
 
 /// from, a directory, read-only at `to`.
@@ -420,11 +417,9 @@ fn bind_ro(from: &Path, to: &Path) -> Res {
     fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
     let c = |p: &Path| CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string());
     let (src, dst) = (c(from)?, c(to)?);
-    let null = std::ptr::null();
     for flags in [libc::MS_BIND, libc::MS_BIND | libc::MS_REMOUNT | libc::MS_RDONLY] {
-        if unsafe { libc::mount(src.as_ptr(), dst.as_ptr(), null, flags, std::ptr::null()) } != 0 {
-            return Err(format!("{} on {}: {}", from.display(), to.display(), io::Error::last_os_error()));
-        }
+        psboot_rt::sys_mount(Some(&src), &dst, None, flags, None)
+            .map_err(|e| format!("{} on {}: {e}", from.display(), to.display()))?;
     }
     make_private(to)
 }
@@ -446,14 +441,11 @@ pub fn bind_source(root: &Path, l: &Layout) -> Res<String> {
 /// `path` locked (flock) until the returned file is dropped: another lock of it is refused meanwhile, by `what`.
 fn lock(path: &Path, what: &str) -> Res<File> {
     let f = File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        let e = io::Error::last_os_error();
-        return Err(match e.raw_os_error() {
-            Some(libc::EWOULDBLOCK) => format!("{what} ({} is locked)", path.display()),
-            _ => format!("{}: {e}", path.display()),
-        });
+    match f.try_lock() {
+        Ok(()) => Ok(f),
+        Err(TryLockError::WouldBlock) => Err(format!("{what} ({} is locked)", path.display())),
+        Err(TryLockError::Error(e)) => Err(format!("{}: {e}", path.display())),
     }
-    Ok(f)
 }
 
 /// Runs f with the runtime unpacked at DIR, ready to chroot into; removes it after. From the store's layout when

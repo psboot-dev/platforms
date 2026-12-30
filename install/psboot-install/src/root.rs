@@ -184,8 +184,8 @@ mod tests {
     use std::fs;
 
     /// The kernel bundle before anything is written: for an image from a store, looked up only when its layers say
-    /// it needs it and no store has it, and refused then when the lookup fails; for one from the registry, looked up
-    /// as before.
+    /// it needs it and no store has it, and refused then when the lookup fails; for one from the registry, always
+    /// looked up.
     #[test]
     fn the_bundle_looked_up() {
         const B: &str = "ghcr.io/a/platform:latest";
