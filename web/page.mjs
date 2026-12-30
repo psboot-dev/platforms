@@ -1,8 +1,8 @@
 // The page: unkernel's display and console for psboot and what it boots.
 import { bundledBoot, checkSupport, dataDiskInfo, domCodeToLinux, fetchRoutes, openDataDisk, openDistroDisk, openHttpDisk, resetDataDisk } from "unkernel";
-import { hex } from "./bytes.mjs";
 import { DISK_BYTES, normalRef, pull, relabel } from "./container.mjs";
 import { boot, within } from "./host.mjs";
+import { KEY, nextLabel, pulledImages } from "./pulled.mjs";
 
 const $ = (id) => document.getElementById(id);
 const status = (s) => ($("status").textContent = s);
@@ -156,30 +156,15 @@ const asked = URL.parse(new URLSearchParams(location.search).get("proxy") ?? "")
 const local = asked?.protocol === "http:" && ["localhost", "127.0.0.1"].includes(asked.hostname);
 const PROXY = local ? asked.href : config.proxy;
 $("proxy").textContent = new URL(PROXY).host;
-// The pulled images, `{ ref, label, title, at }` (`at`: when), the newest last; `pending` while the pull runs, and
-// while the disk is deleted.
-const KEY = "psboot.images";
-const saved = () => {
-  try {
-    const list = JSON.parse(localStorage.getItem(KEY));
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-};
-const save = (list) => {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(list));
-  } catch {}
-};
-const finished = () => saved().filter((i) => !i.pending);
-const without = (label) => saved().filter((i) => i.label !== label);
+// localStorage itself throws where the browser keeps none.
+const storage = { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) };
+const kept = pulledImages({ storage, locks: navigator.locks, reset: (name) => resetDataDisk({ name }) });
 const size = (n) => (n < 2 ** 30 ? `${Math.ceil(n / 2 ** 20)} MB` : `${(n / 2 ** 30).toFixed(1)} GB`);
 // Whether a boot, a pull or a forget runs: the buttons wait for its end.
 let working = false;
 // The list of the pulled images.
 function shown() {
-  const list = finished();
+  const list = kept.finished();
   $("pulled").hidden = !list.length;
   $("forget").hidden = list.length < 2;
   $("images").replaceChildren(...list.map((i) => {
@@ -212,7 +197,7 @@ async function work(does) {
     status(String(err.message ?? err));
   } finally {
     vm = null;
-    release();
+    kept.release();
     working = false;
     shown();
   }
@@ -220,34 +205,7 @@ async function work(does) {
 shown();
 // Another tab's pulls and forgets.
 addEventListener("storage", (e) => [KEY, null].includes(e.key) && shown());
-// A pull the tab closed on left its disk: freed, unless a pull in another tab holds it.
-const lock = (label) => `psboot.pull ${label}`;
-for (const { label } of saved().filter((i) => i.pending)) {
-  navigator.locks?.request(lock(label), { ifAvailable: true }, async (held) => {
-    if (!held) return;
-    await resetDataDisk({ name: label }).catch(() => {});
-    save(without(label));
-    shown();
-  });
-}
-// The images this tab pulls or boots are held until its boot ends: their disks are written to, so another tab
-// neither boots nor forgets them.
-const useLock = (label) => `psboot.use ${label}`;
-const inUse = new Map();
-// Whether this tab holds `label`: not when another one does.
-const hold = (label) =>
-  new Promise((ok, no) => {
-    if (!navigator.locks || inUse.has(label)) return ok(true);
-    navigator.locks.request(useLock(label), { ifAvailable: true }, (held) => held ? new Promise((end) => (inUse.set(label, end), ok(true))) : ok(false)).catch(no);
-  });
-const release = () => {
-  for (const end of inUse.values()) end();
-  inUse.clear();
-};
-async function forget(label) {
-  await resetDataDisk({ name: label }).catch(() => {});
-  save(without(label));
-}
+kept.clean().then(shown);
 function bootPulled(ref) {
   $("image").value = ref;
   $("form").requestSubmit();
@@ -255,28 +213,23 @@ function bootPulled(ref) {
 function forgetOne(ref) {
   if (!confirm(`Forget ${ref}? Its disk is deleted, with all that was done in that system.`)) return;
   work(async () => {
-    const label = finished().find((i) => i.ref === ref)?.label;
-    if (label && !(await hold(label))) throw new Error(`${ref} is in use in another tab`);
-    if (label) await forget(label);
+    const label = kept.finished().find((i) => i.ref === ref)?.label;
+    if (label && !(await kept.hold(label))) throw new Error(`${ref} is in use in another tab`);
+    if (label) await kept.forget(label);
     status(`${ref} forgotten.`);
   });
 }
 $("forget").addEventListener("click", () => {
   if (!confirm("Forget all pulled images? Their disks are deleted, with all that was done in those systems.")) return;
   work(async () => {
-    let kept = 0;
-    for (const { label } of saved()) {
-      if (await hold(label)) await forget(label);
-      else kept++;
+    let busy = 0;
+    for (const { label } of kept.saved()) {
+      if (await kept.hold(label)) await kept.forget(label);
+      else busy++;
     }
-    status(kept ? `Pulled images forgotten, but for ${kept} in use in another tab.` : "Pulled images forgotten.");
+    status(busy ? `Pulled images forgotten, but for ${busy} in use in another tab.` : "Pulled images forgotten.");
   });
 });
-
-const labelOf = async (ref) => {
-  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ref)));
-  return `psb-${hex(sum.slice(0, 6))}`;
-};
 
 async function loadKernel() {
   const support = await checkSupport();
@@ -285,13 +238,10 @@ async function loadKernel() {
   return WebAssembly.compileStreaming(get("unkernel/unkernel.wasm"));
 }
 
-// Pulls `ref` onto a new disk, `label`, which this tab holds. `old`, the label of an earlier pull of it, is forgotten
-// once that is done, and stays when it fails.
+// Pulls `ref` onto a new disk, `label`, which this tab holds, in place of the one pulled before, `old`.
 async function pullTo(kernel, { ref, label, title, old }) {
   const stage = new Uint8Array(await (await get("pull.cpio")).arrayBuffer());
-  const pullNew = async () => {
-    await resetDataDisk({ name: label }).catch(() => {});
-    save([...without(label), { ref, label, pending: true }]);
+  const disk = await kept.pull({ ref, label, title, old }, async () => {
     const disk = await openDataDisk({ name: label, template: bundledBoot(kernel).datadisk, size: DISK_BYTES });
     await relabel(disk, label);
     // Kept storage has more room in some browsers (Firefox), and is not evicted.
@@ -309,15 +259,11 @@ async function pullTo(kernel, { ref, label, title, old }) {
       // The disk is in the browser's storage, IndexedDB or OPFS alike: its quota is the limit.
       const q = await navigator.storage?.estimate?.().catch(() => null);
       const gb = (n) => (n / 2 ** 30).toFixed(1);
-      await forget(label);
       throw q?.quota ? new Error(`${e.message} (this site may keep ${gb(q.quota)} GB here, ${gb(q.usage)} GB used)`) : e;
     });
     return disk;
-  };
-  const disk = await (navigator.locks ? navigator.locks.request(lock(label), pullNew) : pullNew());
+  });
   vm = null;
-  save([...without(label).map((i) => (i.label === old ? { ...i, pending: true } : i)), { ref, label, title, at: Date.now() }]);
-  if (old) await forget(old);
   shown();
   return disk;
 }
@@ -325,11 +271,10 @@ async function pullTo(kernel, { ref, label, title, old }) {
 function pullAgain(ref) {
   if (!confirm(`Pull ${ref} again? Its disk is replaced, and all that was done in that system is lost.`)) return;
   work(async () => {
-    const { label: old, title = ref } = finished().find((i) => i.ref === ref) ?? {};
+    const { label: old, title = ref } = kept.finished().find((i) => i.ref === ref) ?? {};
     // The old disk stays until the new one is done: the new one takes the other of an image's two labels.
-    const first = await labelOf(ref);
-    const label = old === first ? await labelOf(`${ref} again`) : first;
-    if ((old && !(await hold(old))) || !(await hold(label))) throw new Error(`${ref} is in use in another tab`);
+    const label = await nextLabel(ref, old);
+    if ((old && !(await kept.hold(old))) || !(await kept.hold(label))) throw new Error(`${ref} is in use in another tab`);
     const kernel = await loadKernel();
     await pullTo(kernel, { ref, label, title, old }).catch((e) => {
       throw old ? new Error(`${e.message ?? e}. The one pulled before is kept.`) : e;
@@ -346,17 +291,17 @@ async function images(kernel) {
   const open = new Map();
   const typed = $("image").value.trim();
   const ref = typed && normalRef(typed);
-  let chosen = ref && finished().find((i) => typeof i.ref === "string" && normalRef(i.ref) === ref)?.label;
-  const label = chosen ?? (ref && await labelOf(ref));
-  if (ref && !(await hold(label))) throw new Error(`${ref} is in use in another tab`);
+  let chosen = ref && kept.finished().find((i) => typeof i.ref === "string" && normalRef(i.ref) === ref)?.label;
+  const label = chosen ?? (ref && await nextLabel(ref));
+  if (ref && !(await kept.hold(label))) throw new Error(`${ref} is in use in another tab`);
   if (ref && !chosen) {
     open.set(label, await pullTo(kernel, { ref, label, title: typed }));
     chosen = label;
   }
   let busy = 0;
-  for (const i of finished()) if (!(await hold(i.label))) busy++;
+  for (const i of kept.finished()) if (!(await kept.hold(i.label))) busy++;
   // Read again: another tab may have forgotten one before it was held.
-  const attached = await Promise.all(finished().filter((i) => !navigator.locks || inUse.has(i.label)).map((i) => open.get(i.label) ?? openDataDisk({ name: i.label, template })));
+  const attached = await Promise.all(kept.finished().filter((i) => kept.held(i.label)).map((i) => open.get(i.label) ?? openDataDisk({ name: i.label, template })));
   return { attached, chosen, busy };
 }
 

@@ -4,12 +4,12 @@ import { decompress as unzstd } from "fzstd";
 import { bundledBoot, createKernel } from "unkernel";
 import { concat, latin1, pad4 } from "./bytes.mjs";
 
-export const PORT = 4910;
+const PORT = 4910;
 // The exit code of a kernel that restarted.
 const RESTARTED = 2;
 
 /** `take(entry, host)`: a function of createKernel's options that boots the entry, or nothing. */
-export const runtimes = [
+const runtimes = [
   {
     name: "unkernel",
     async take({ kernel, initrd, cmdline }) {

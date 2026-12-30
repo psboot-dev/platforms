@@ -37,16 +37,14 @@ check(statuses.every((s) => s === 404) && (await ask("/ghcr.io/v2/a/manifests/1"
 const ok = await ask("/docker.io/v2/library/alpine/manifests/latest?x=1", { headers: { accept: "a/b", range: "bytes=1-", cookie: "c", authorization: "x" } });
 check(ok.status === 200 && sent.length === 1 && sent[0].url === "https://registry-1.docker.io/v2/library/alpine/manifests/latest" &&
   JSON.stringify(sent[0].headers) === JSON.stringify({ accept: "a/b", range: "bytes=1-" }),
-  "only Accept and Range reach the registry, and a query only with a tag list");
-await ask("/quay.io/v2/a/tags/list?n=10&last=x");
-check(sent[0].url === "https://quay.io/v2/a/tags/list?n=10&last=x", "a tag list's query is forwarded");
+  "only Accept and Range reach the registry, and no query");
 
 answer = () => new Response("x", { headers: { "content-type": "t", "content-length": "1", "set-cookie": "s", etag: "e", "docker-content-digest": "d", "retry-after": "7" } });
 const h = (await ask("/ghcr.io/v2/a/blobs/sha256:1")).headers;
 check([...h.keys()].filter((k) => !k.startsWith("access-control-") && k !== "vary").sort().join() === "content-length,content-type,docker-content-digest,retry-after",
   "only PASSED of the registry's headers come back");
 answer = () => new Response("x", { headers: { "content-encoding": "gzip", "content-length": "99", "content-type": "t" } });
-check(!(await ask("/ghcr.io/v2/a/tags/list")).headers.has("content-length"), "no Content-Length for a body the fetch decoded");
+check(!(await ask("/ghcr.io/v2/a/manifests/1")).headers.has("content-length"), "no Content-Length for a body the fetch decoded");
 
 // Rate limits: by client address, docker.io manifests by both bindings, 429 with the CORS headers and nothing sent.
 counted = [];

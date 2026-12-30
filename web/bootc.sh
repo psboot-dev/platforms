@@ -6,6 +6,7 @@
 set -euo pipefail
 PSBOOT=$(realpath "$3")
 W=$(mktemp -d)
+trap 'rm -rf "$W"' EXIT
 cd "$(dirname "$0")"
 bash psboot/tests/bootc-install.sh "$1" "$2" "$W/disk.img" console=hvc0
 du -h --apparent-size "$W/disk.img"; du -h "$W/disk.img"

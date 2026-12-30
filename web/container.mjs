@@ -45,7 +45,7 @@ async function patient(url, options, log) {
 }
 
 /** registry/name[:tag][@digest], Docker Hub's way: alpine is docker.io/library/alpine:latest. */
-export function parseRef(ref) {
+function parseRef(ref) {
   const [name, digest] = ref.trim().split("@");
   const parts = name.split("/");
   const registry = parts.length > 1 && /[.:]|^localhost$/.test(parts[0]) ? parts.shift() : "docker.io";
@@ -67,7 +67,7 @@ export function normalRef(ref) {
 const LAYER = /(gzip|zstd|tar)$/;
 
 /** The linux/arm64 image of `ref`: its digest and layers, and where its blobs are. `log` hears of a wait. */
-export async function manifest(proxy, ref, log = () => {}) {
+async function manifest(proxy, ref, log = () => {}) {
   const r = parseRef(ref);
   const base = `${proxy.replace(/\/$/, "")}/${r.registry}/v2/${r.repo}`;
   const get = async (what) => {
@@ -335,7 +335,7 @@ const AT_ONCE = 4;
 const ROOM = 512 * 2 ** 20;
 
 /** All that pull can change in an image, which it does unless told otherwise. */
-export const SETUP = ["nopassword", "autologin", "gnome"];
+const SETUP = ["nopassword", "autologin", "gnome"];
 /** The size of the disk an image is pulled onto. */
 export const DISK_BYTES = 32 * 2 ** 30;
 

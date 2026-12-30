@@ -8,7 +8,7 @@
 //   (login or shell: the prompt the boot must reach; default login for a disk, and shell for an image, where
 //   pull logs root in on the console. The proxy: REGISTRY_PROXY, else registry-proxy/url; REGISTRY_ORIGIN:
 //   a page the proxy answers, default https://platforms.psboot.dev)
-import { existsSync, mkdtempSync, readFileSync, truncateSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bundledBoot, createImageFromKwsparse, openDisk } from "unkernel/node";
@@ -39,14 +39,15 @@ const timer = setTimeout(() => {
   vm?.stop();
 }, minutes * 60000);
 
-let disk;
+let disk, made;
 if (existsSync(what)) disk = await openDisk(what, { readOnly: false });
 else {
   // The proxy answers pages: a browser would send the Origin.
   const origin = process.env.REGISTRY_ORIGIN || "https://platforms.psboot.dev";
   const fetch0 = globalThis.fetch;
   globalThis.fetch = (u, o = {}) => fetch0(u, { ...o, headers: { ...o.headers, origin } });
-  const path = join(mkdtempSync(join(tmpdir(), "psboot-image-")), "disk.img");
+  made = mkdtempSync(join(tmpdir(), "psboot-image-"));
+  const path = join(made, "disk.img");
   await createImageFromKwsparse(path, bundledBoot(kernel).datadisk);
   truncateSync(path, DISK_BYTES);
   disk = await openDisk(path);
@@ -107,5 +108,6 @@ const end = await boot({
 });
 clearTimeout(timer);
 timers.forEach(clearTimeout);
+if (made) rmSync(made, { recursive: true });
 console.error(`[login] ${JSON.stringify(end)} at ${s()} s`);
 process.exitCode = ok ? 0 : 1;

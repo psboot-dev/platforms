@@ -1,8 +1,7 @@
 #!/bin/bash
 # Alpine for arm64 with its own kernel (linux-virt) and initramfs and a BLS
-# entry, as <out>/root.ext4 (and its version in <out>/release): in psboot's
-# page, unkernel's kernel boots in its kernel's place. Root has no password;
-# the console is hvc0. Needs podman and arm64 emulation (qemu-user-binfmt).
+# entry, as <out>/root.ext4: in psboot's page, unkernel's kernel boots in its
+# kernel's place. Root has no password; the console is hvc0. Needs podman and arm64 emulation (qemu-user-binfmt).
 # Usage: web/alpine-arm64.sh <out>
 set -euo pipefail
 OUT="$(realpath "$1")"
@@ -25,7 +24,5 @@ mkdir -p $R/boot/loader/entries
 printf "title Alpine Linux\nversion %s\nlinux /boot/vmlinuz-virt\ninitrd /boot/initramfs-virt\noptions root=LABEL=alpine-arm64 rootfstype=ext4 modules=ext4 console=hvc0 quiet\n" "$kver" > $R/boot/loader/entries/alpine.conf
 # unkernel loads no modules; the initramfs keeps those it needs.
 rm -rf $R/lib/modules $R/lib/firmware $R/var/cache/apk/*
-file -b $R/boot/vmlinuz-virt 2>/dev/null || od -An -c -N4 $R/boot/vmlinuz-virt
 mkfs.ext4 -q -L alpine-arm64 -d $R /out/root.ext4 "$(( $(du -sm $R | cut -f1) * 5 / 4 + 16 ))M"
-cat $R/etc/alpine-release > /out/release
 '
