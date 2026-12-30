@@ -6,13 +6,31 @@
 	.text
 	.globl _start
 _start:
-	/* The MBR: the shim's first 16 sectors to 0x9000:0, then disk. */
-	ljmp	$0x07c0, $1f
+	/* The MBR. Some BIOSes write into the first sector where a FAT's parameters would
+	 * be, or look at them: no code there, and the values of FreeBSD's boot1. */
+	jmp	1f
+	.org	0x0b
+	.word	512			/* bytes in a sector */
+	.org	0x18
+	.word	18, 2			/* sectors in a track, heads */
+	.org	0x5a
+	/* The shim's first 16 sectors to 0x9000:0, then disk. */
+1:	ljmp	$0x07c0, $1f
 1:	xor	%ax, %ax
 	mov	%ax, %ss
 	mov	$0x7c00, %sp
 	mov	%cs, %ax
 	mov	%ax, %ds
+	cld
+	mov	$0x41, %ah		/* int 13h 42h, which read takes, is there */
+	mov	$0x55aa, %bx
+	push	%dx
+	int	$0x13
+	pop	%dx
+	mov	$nolba, %si
+	jc	2f
+	cmp	$0xaa55, %bx
+	jne	2f
 	mov	$dap, %si
 	mov	$16, %cx
 	call	read
@@ -49,6 +67,7 @@ read:	mov	$3, %bx
 	stc
 2:	ret
 msg:	.asciz	"psboot: cannot read the shim\r\n"
+nolba:	.asciz	"psboot: the BIOS has no LBA reads\r\n"
 	.org	0x1a8
 dap:	.byte	16, 0
 	.word	16, 0, 0x9000

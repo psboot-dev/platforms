@@ -17,8 +17,8 @@ sudo psboot-bios install psboot/EFI/BOOT/BOOTX64.EFI /dev/sda # with psboot's pa
 
 `psboot.efi` goes to `EFI/psboot/psboot.efi` on the disk's ESP, else in `/boot`, a partition or a directory. The
 `uboot-shim` in `psboot-bios` goes in the BIOS boot partition of a GPT disk (1 MiB, type `ef02`), or in the gap before
-the first partition of an MBR disk; what was there is kept in `psboot/boot-sector.old`, and `sudo psboot-bios remove`
-puts it back. `psbootctl`, which the install puts in `/usr/local/bin`, does the rest as on any PC (`config`, `once`), but
+the first partition of an MBR disk, whose first partition is marked active if none is; what was there is kept in
+`psboot/boot-sector.old`, and `sudo psboot-bios remove` puts it back. `psbootctl`, which the install puts in `/usr/local/bin`, does the rest as on any PC (`config`, `once`), but
 leaves that `psboot.efi` to `psboot-bios` (`psboot/kept-by`). A plugin:
 `sudo install -D -m 644 -t /boot/efi/psboot/plugins psboot/psboot/plugins/psboot-x86_64-wifi.psb`, with your `/boot` in
 place of `/boot/efi` where there is no ESP.
