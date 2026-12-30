@@ -15,7 +15,29 @@ concurrency:
 permissions: {}
 
 jobs:
+  # Apart from the job with the tokens, which compiles nothing.
+  installer:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: psboot-install
+        run: |
+          sh .github/apt.sh install musl-tools
+          sh .github/rust.sh
+          sh install/build.sh x86_64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: psboot-install
+          path: target/x86_64-unknown-linux-musl/release/psboot-install
+          retention-days: 1
+
   scripts:
+    needs: installer
     # A fork's has no token to push or sign with.
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-26.04
@@ -51,17 +73,17 @@ jobs:
             exit 1
           fi
           [ ! -e "$RUNNER_TEMP/other" ]
-      - name: psboot-install
-        run: |
-          sh .github/apt.sh install musl-tools
-          sh .github/rust.sh
-          sh install/build.sh x86_64
-          cp target/x86_64-unknown-linux-musl/release/psboot-install "$RUNNER_TEMP/"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: psboot-install
+          path: ${{ runner.temp }}
       - name: main's newest Macs' bundle in the channel
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          # An artifact's files keep no mode.
+          chmod +x "$RUNNER_TEMP/psboot-install"
           i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           tags="$(sudo skopeo list-tags --retry-times 3 "docker://$i/psboot-asahi-platform" | jq -r '.Tags[]')"
