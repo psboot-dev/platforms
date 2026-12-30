@@ -17,7 +17,7 @@ use sys::Res;
 const CONTRACT: &str = "5";
 
 const USAGE: &str = "\
-The bootc install method, which an installer runs in its runtime (method contract 5).
+The bootc install method, which an installer runs in its runtime.
 
 Usage (an installer's `method` command runs it, and its --target, where it has one, stands for DRIVE; on the PS5:
 sudo ps5-install method convert --target m2|usb ...):
@@ -37,10 +37,10 @@ Run by the installer:
   backends              what each backend needs of an image, the one to offer first at the top
   contract              the method contract it speaks
 
---esp ESP is formatted for the root's boot files; the installer puts the platform's loader there. --shared-esp ESP (composefs only) keeps the platform's loader,
-which stays: it is not formatted, bootctl installs nothing there, every file on it before is there after, the
-same, or the install fails; it must be its disk's only ESP that bootc sees, hold no other system's boot entries
-and have 320 MiB free.
+--esp ESP is formatted for the root's boot files; the installer puts the platform's loader there.
+--shared-esp ESP (composefs only) keeps the platform's loader, which stays: it is not formatted, bootctl installs
+nothing there, every file on it before is there after, the same, or the install fails; it must be its disk's only
+ESP that bootc sees, hold no other system's boot entries and have 320 MiB free.
 
 --home HOME: the installed system mounts the file system on the partition HOME, which is not written, on /home.
 
@@ -68,6 +68,8 @@ const SWITCHES: [&str; 6] = ["-y", "--yes", "--rollback", "--finish", "--format-
 const INSTALL_OPTS: [&str; 9] =
     ["image", "source", "part", "esp", "shared-esp", "home", "filesystem", "backend", "label"];
 const CONVERT_OPTS: [&str; 7] = ["root", "esp", "label", "filesystem", "backend", "image", "source"];
+/// Those of [`CONVERT_OPTS`] that name the drive, which --rollback and --finish take too.
+const DRIVE_OPTS: [&str; 3] = ["root", "esp", "label"];
 
 impl Args {
     fn parse(argv: impl IntoIterator<Item = String>) -> Res<Args> {
@@ -120,14 +122,14 @@ fn main() {
         exit(0);
     }
     let yes = a.has("-y") || a.has("--yes");
-    let only = |allowed: &[&str]| {
-        if let Some(o) = a.unknown(allowed) {
-            usage_error(&format!("unknown option --{o}"))
+    let only = |command: &str| {
+        if let Some(e) = misused(&a, command) {
+            usage_error(&e)
         }
     };
     let r = match a.words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["backends"] => {
-            only(&[]);
+            only("backends");
             contract().map(|()| print!("{}", bootc::BACKENDS))
         }
         ["contract"] => {
@@ -136,11 +138,11 @@ fn main() {
         }
         // The contract is checked first because an installer of another contract passes other options.
         ["install"] => begin().and_then(|_| {
-            only(&INSTALL_OPTS);
+            only("install");
             install(&a)
         }),
         ["convert"] => begin().and_then(|_| {
-            only(&CONVERT_OPTS);
+            only("convert");
             convert(&a, yes)
         }),
         [] => usage_error("no command"),
@@ -149,6 +151,29 @@ fn main() {
     if let Err(e) = r {
         sys::log(&e);
         exit(1);
+    }
+}
+
+/// Why the options and switches of `a` are not `command`'s, or do not go together.
+fn misused(a: &Args, command: &str) -> Option<String> {
+    let allowed: &[&str] = match command {
+        "install" => &INSTALL_OPTS,
+        "convert" => &CONVERT_OPTS,
+        _ => &[],
+    };
+    if let Some(o) = a.unknown(allowed) {
+        return Some(format!("unknown option --{o}"));
+    }
+    match (command, a.has("--rollback"), a.has("--finish")) {
+        ("convert", true, true) => Some("--rollback and --finish: one or the other".into()),
+        ("convert", false, false) => None,
+        ("convert", ..) => {
+            a.unknown(&DRIVE_OPTS).map(|o| format!("--{o} is for a conversion, not for --rollback or --finish"))
+        }
+        _ => {
+            let convert = ["--rollback", "--finish", "--format-esp"].into_iter().find(|s| a.has(s));
+            convert.map(|s| format!("{s} is for convert"))
+        }
     }
 }
 
@@ -266,6 +291,22 @@ mod tests {
         let a = p(&["install", "--shared-esp=/dev/nvme0n1p4", "--part", "p"]).unwrap();
         assert_eq!((a.opt("shared-esp"), a.opt("esp"), a.unknown(&INSTALL_OPTS)), (Some("/dev/nvme0n1p4"), None, None));
         assert_eq!(a.unknown(&CONVERT_OPTS), Some("shared-esp"));
+    }
+
+    #[test]
+    fn what_does_not_go_together() {
+        let m = |v: &[&str]| misused(&Args::parse(v.iter().map(|s| s.to_string())).unwrap(), v[0]);
+        let drive = ["convert", "--root", "r", "--esp", "e", "--label", "l", "--format-esp", "-y"];
+        let with = |more: &[&str]| m(&[&drive[..], more].concat());
+        assert_eq!((with(&[]), with(&["--rollback"]), with(&["--finish"])), (None, None, None));
+        assert_eq!(with(&["--backend", "composefs", "--image", "i"]), None);
+        assert_eq!(with(&["--rollback", "--finish"]).as_deref(), Some("--rollback and --finish: one or the other"));
+        let image = with(&["--finish", "--image", "i"]);
+        assert_eq!(image.as_deref(), Some("--image is for a conversion, not for --rollback or --finish"));
+        assert_eq!(with(&["--rollback", "--part", "p"]).as_deref(), Some("unknown option --part"));
+        assert_eq!(m(&["install", "--part", "p", "--rollback"]).as_deref(), Some("--rollback is for convert"));
+        assert_eq!(m(&["install", "--part", "p", "-y"]), None);
+        assert_eq!(m(&["backends", "--part", "p"]).as_deref(), Some("unknown option --part"));
     }
 
     #[test]
