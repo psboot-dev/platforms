@@ -171,18 +171,12 @@ install -D -m 0755 "$T/ps5-install" "$R/usr/bin/ps5-install"
 ln -s ../../bin/ps5-install "$R/usr/lib/psboot/psboot-install"
 pack "$R" "$1"
 
-# psboot.efi, which U-Boot starts, so the OS gets UEFI: the kernel and stage-1 on psboot-stub, with the version
-# psbootctl update orders builds by. As psboot_core::version::version makes it, the version is <the pinned psboot's,
-# a - as ~>+<PSBOOT_BUILD_ID>, which sorts after that release and before the next; without a build id the release alone,
-# older than any build of it. .osrel, as psboot's own has it: psbootctl takes no file without. .psbmach: it puts no
-# psboot.efi for another machine over it.
+# psboot.efi, which U-Boot starts, so the OS gets UEFI: the kernel and stage-1 on psboot-stub, with the .osrel, the
+# version (PSBOOT_BUILD_ID's) and the machine that psboot-build gives it.
 # .psbctl: psbootctl, which makes psboot.efi a shell script too, as psboot's own is (sh psboot.efi <command>).
 if [ -n "${M:-}" ] && [ -e "$M/vmlinuz" ]; then
-    id="$(cargo pkgid --quiet --locked --manifest-path /src/Cargo.toml -p psboot-core)"
-    v=".psbver:$(echo "${id##*[#@]}" | sed 's/-/~/')${PSBOOT_BUILD_ID:++$PSBOOT_BUILD_ID}"
-    os="$(printf 'ID=psboot\nNAME=psboot\nPRETTY_NAME="psboot (%s)"' "$kver")"
     gzip -9 < /shim/psbootctl > /tmp/psbootctl.gz
-    "$PSBOOT_BUILD" uki /shim/psboot-stub.efi "$(dirname "$1")/psboot.efi" ".osrel:$os" "$v" .psbmach:ps5 \
+    PSBOOT_MACHINE=ps5 "$PSBOOT_BUILD" uki /shim/psboot-stub.efi "$(dirname "$1")/psboot.efi" ".uname:$kver" \
         ".initrd:@$1" ".linux:@$M/vmlinuz" .psbctl:@/tmp/psbootctl.gz
 fi
 

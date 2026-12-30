@@ -14,3 +14,6 @@ psboot-images.workspace = true
 
 [dev-dependencies]
 psboot-core.workspace = true
+
+[build-dependencies]
+psboot-build.workspace = true

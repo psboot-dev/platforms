@@ -1,34 +1,9 @@
-//! /proc/mounts.
-use std::ffi::OsString;
+//! /proc/self/mountinfo.
+use psboot_blk::mounts::{Mount, mounts};
 use std::fs;
-use std::os::unix::ffi::OsStringExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-const MOUNTS: &str = "/proc/mounts";
-
-/// A mount point as /proc/mounts writes it: space, tab, newline and backslash in octal, as `\040`.
-fn decode(field: &str) -> PathBuf {
-    let (b, mut out) = (field.as_bytes(), Vec::with_capacity(field.len()));
-    let mut i = 0;
-    while i < b.len() {
-        let octal = b.get(i + 1..i + 4).filter(|o| b[i] == b'\\' && o.iter().all(|c| (b'0'..=b'7').contains(c)));
-        match octal {
-            Some(o) => {
-                out.push(o.iter().fold(0u8, |n, c| n.wrapping_mul(8) + (c - b'0')));
-                i += 4;
-            }
-            None => {
-                out.push(b[i]);
-                i += 1;
-            }
-        }
-    }
-    PathBuf::from(OsString::from_vec(out))
-}
-
-pub fn parse(text: &str) -> Vec<PathBuf> {
-    text.lines().filter_map(|l| l.split(' ').nth(1)).map(decode).collect()
-}
+const MOUNTS: &str = "/proc/self/mountinfo";
 
 fn read() -> Result<String, String> {
     fs::read_to_string(MOUNTS).map_err(|e| format!("{MOUNTS}: {e}"))
@@ -36,33 +11,29 @@ fn read() -> Result<String, String> {
 
 /// Every mount point, in mount order.
 pub fn mount_points() -> Vec<PathBuf> {
-    parse(&read().unwrap_or_default())
+    mount_points_read().unwrap_or_default()
 }
 
 /// [`mount_points`], refused when the table cannot be read.
 pub(crate) fn mount_points_read() -> Result<Vec<PathBuf>, String> {
-    read().map(|t| parse(&t))
+    Ok(mounts(&read()?).map(|m| m.at.into()).collect())
 }
 
 /// Mounted file systems: (device, mount point, type).
 pub(crate) fn table() -> Result<Vec<(String, PathBuf, String)>, String> {
-    let row = |l: &str| {
-        let w: Vec<&str> = l.split(' ').collect();
-        Some((w.first()?.to_string(), decode(w.get(1)?), w.get(2)?.to_string()))
-    };
-    Ok(read()?.lines().filter_map(row).collect())
+    Ok(mounts(&read()?).map(|m| (m.dev, m.at.into(), m.kind.into())).collect())
 }
 
-/// The lines of `text` whose source is the block device `dev`, a bind mount of it too.
-fn lines_of<'a>(text: &'a str, dev: &str) -> impl Iterator<Item = &'a str> {
-    let canon = |p: PathBuf| fs::canonicalize(&p).unwrap_or(p);
-    let want = canon(PathBuf::from(dev));
-    text.lines().filter(move |l| l.split(' ').next().is_some_and(|d| d.starts_with('/') && canon(decode(d)) == want))
+/// The mounts in `text` whose source is the block device `dev`, a bind mount of it too.
+fn mounts_of<'a>(text: &'a str, dev: &str) -> impl Iterator<Item = Mount<'a>> {
+    let canon = |p: &str| fs::canonicalize(p).unwrap_or(p.into());
+    let want = canon(dev);
+    mounts(text).filter(move |m| Path::new(&m.dev).is_absolute() && canon(&m.dev) == want)
 }
 
 /// Where the block device `dev` is mounted (a bind mount of it too), in mount order.
 pub fn of(dev: &str) -> Result<Vec<PathBuf>, String> {
-    Ok(lines_of(&read()?, dev).flat_map(parse).collect())
+    Ok(mounts_of(&read()?, dev).map(|m| m.at.into()).collect())
 }
 
 /// Where `dev` is mounted writable, first.
@@ -71,8 +42,8 @@ pub(crate) fn writable(dev: &str) -> Result<Option<PathBuf>, String> {
 }
 
 fn writable_in(text: &str, dev: &str) -> Option<PathBuf> {
-    let rw = |l: &&str| l.split(' ').nth(3).is_some_and(|o| o.split(',').any(|o| o == "rw"));
-    lines_of(text, dev).find(rw).and_then(|l| parse(l).into_iter().next())
+    let rw = |o: &str| o.split(',').any(|o| o == "rw");
+    mounts_of(text, dev).find(|m| rw(m.own) && rw(m.options)).map(|m| m.at.into())
 }
 
 #[cfg(test)]
@@ -80,17 +51,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn escapes() {
-        let m = "/dev/sda1 / ext4 rw 0 0\n/dev/sdb1 /run/media/a\\040b\\134c vfat rw 0 0\n";
-        assert_eq!(parse(m), [PathBuf::from("/"), PathBuf::from("/run/media/a b\\c")]);
-    }
-
-    #[test]
     fn mounted_writable() {
-        let m = "/dev/nosuch1 /a ext4 ro,relatime 0 0\n/dev/nosuch2 /b ext4 rw 0 0\n\
-                 /dev/nosuch1 /c\\040d ext4 rw,noatime 0 0\n";
+        let m = "\
+1 0 8:1 / /a ro,relatime - ext4 /dev/nosuch1 rw
+2 0 8:2 / /b rw - ext4 /dev/nosuch2 rw
+3 0 8:1 / /c\\040d rw,noatime shared:1 - ext4 /dev/nosuch1 rw
+4 0 8:3 / /e rw - ext4 /dev/nosuch3 ro
+";
         assert_eq!(writable_in(m, "/dev/nosuch1"), Some(PathBuf::from("/c d")));
         assert_eq!(writable_in(m, "/dev/nosuch3"), None);
-        assert_eq!(writable_in("/dev/nosuch1 /a ext4 ro 0 0\n", "/dev/nosuch1"), None);
+        assert_eq!(writable_in(m, "/dev/nosuch4"), None);
     }
 }

@@ -6,7 +6,7 @@ use crate::{log, sys};
 use ps5_platform::cmdline;
 use ps5_platform::probe::{PROBE, fs_in, probe};
 use ps5_platform::root::{Disks, PENDING, USB_ROOT};
-use psboot_images::settings::{BACKEND, Backend, EXT4, FILESYSTEM, Filesystem, IMAGE, USB_DATA_GIB, usb_data_gib};
+use psboot_images::settings::{BACKEND, Backend, EXT4, FILESYSTEM, Filesystem, IMAGE, USB_DATA_GIB, gib};
 use std::fs::{File, OpenOptions};
 use std::io::ErrorKind;
 use std::os::unix::fs::FileExt;
@@ -225,9 +225,9 @@ fn erase(drive: &Path, image: &str, fs: &str, backend: &str) -> Result<(), Strin
     if image.is_empty() {
         return Err("no image named for the USB drive".into());
     }
-    let (data, and) = match usb_data_gib(&crate::settings::conf())? {
-        0 => (String::new(), String::new()),
-        n => (format!("{USB_DATA_GIB}={n}\n"), format!(" beside a data partition of {n} GiB")),
+    let (data, and) = match gib(&crate::settings::conf(), USB_DATA_GIB)?.map(|bytes| bytes >> 30) {
+        None => (String::new(), String::new()),
+        Some(n) => (format!("{USB_DATA_GIB}={n}\n"), format!(" beside a data partition of {n} GiB")),
     };
     log(&format!("looking up {image}"));
     crate::registry::find_layer(image)?;

@@ -34,11 +34,6 @@ pub(crate) fn fresh(path: &str, mode: u32) -> io::Result<File> {
     OpenOptions::new().write(true).create_new(true).mode(mode).open(path)
 }
 
-/// Readable by root only: it holds the passphrase.
-pub fn write_private(path: &str, text: &str) -> io::Result<()> {
-    fresh(path, 0o600)?.write_all(text.as_bytes())
-}
-
 fn interfaces() -> Vec<String> {
     let mut v: Vec<String> = fs::read_dir("/sys/class/net")
         .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n != "lo").collect())
@@ -65,7 +60,7 @@ pub fn network(ssid: Option<&str>, psk: Option<&str>) -> Option<(String, Option<
     let mut wifi = None;
     let configured = |s: &str| {
         let conf = psboot_net::wpa::network(s.as_bytes(), psk).map_err(|e| e.to_string())?;
-        write_private(WPA_CONF, &conf).map_err(|e| format!("{WPA_CONF}: {e}"))
+        psboot_rt::write_private(WPA_CONF, conf.as_bytes()).map_err(|e| format!("{WPA_CONF}: {e}"))
     };
     let joining = ssid.filter(|s| configured(s).map_err(|e| log(&format!("not joining the Wi-Fi {s}: {e}"))).is_ok());
     if let Some(ssid) = joining {

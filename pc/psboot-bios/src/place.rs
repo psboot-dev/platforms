@@ -3,7 +3,7 @@
 //! U-Boot its path, from FAT, ext4 and btrfs on the controllers it has drivers for.
 use crate::boot::{self, App};
 use crate::{BEFORE, OWN, Opts, Result, places, put, read};
-use psboot_blk::mounts::{OnDisk, mount_of, mounts, on_disk};
+use psboot_blk::mounts::{Mount, OnDisk, mount_of, mounts, on_disk};
 use psboot_blk::{gpt, root};
 use psboot_chain::load::{self, Part};
 use psboot_formats::gpt::crc32;
@@ -41,7 +41,8 @@ fn part_of(dir: &Path) -> Result<(OnDisk, String, String)> {
     let real = fs::canonicalize(dir).map_err(at)?;
     let name = real.to_str().ok_or("a path that is not UTF-8")?;
     let mountinfo = fs::read_to_string("/proc/self/mountinfo").map_err(at)?;
-    let (top, point, fs, dev) = mount_of(&mountinfo, name).ok_or_else(|| format!("{name}: not in mountinfo"))?;
+    let Mount { root: top, at: point, kind: fs, dev, .. } =
+        mount_of(&mountinfo, name).ok_or_else(|| format!("{name}: not in mountinfo"))?;
     let on = [top.trim_end_matches('/'), name[point.len()..].trim_matches('/')].join("/");
     let sys = fs::canonicalize(&dev).ok().and_then(|d| Some(Path::new("/sys/class/block").join(d.file_name()?)));
     let sys = sys.and_then(|s| fs::canonicalize(s).ok());
@@ -392,7 +393,7 @@ fn named(code: &[u8]) -> Option<String> {
 fn mounted(dir: &str) -> Option<PathBuf> {
     let (uuid, path) = dir.strip_prefix("PARTUUID=")?.split_once(':')?;
     let mountinfo = fs::read_to_string("/proc/self/mountinfo").ok()?;
-    mounts(&mountinfo).find_map(|(_, point, ..)| {
+    mounts(&mountinfo).find_map(|Mount { at: point, .. }| {
         let p = place(Path::new(&point)).ok().filter(|p| p.partuuid == uuid)?;
         Some(Path::new(&point).join(Path::new(path).strip_prefix(format!("{}/", p.on)).ok()?))
     })

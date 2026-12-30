@@ -249,7 +249,7 @@ pub(crate) mod tests {
     }
 
     fn compressed(tool: &str, b: &[u8]) -> Vec<u8> {
-        psboot_test::standin::pipe(&std::env::temp_dir(), tool, &["-c"], b)
+        install_standin::pipe(&std::env::temp_dir(), tool, &["-c"], b)
     }
 
     fn cpio_of(names: &[&str], data: &[u8]) -> Vec<u8> {
@@ -287,7 +287,7 @@ pub(crate) mod tests {
         if initramfs.exists() {
             fs::hard_link(initramfs, ostree.join("img.file")).unwrap();
         }
-        let digest = crate::configs::tests::layout_of(dir, Some("CONFIG_X=y"), true);
+        let digest = psboot_mklive::fixture::layout(dir, Some("CONFIG_X=y"), true);
         Layout::standin(dir, &dir.join("layout"), &digest)
     }
 

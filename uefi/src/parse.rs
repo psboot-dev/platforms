@@ -8,27 +8,6 @@ fn le32(b: &[u8], at: usize) -> Option<usize> {
     Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?) as usize)
 }
 
-/// The end of the PE file `b` starts with: its last section or its signature. None for another file, one cut
-/// short, or one whose headers are not in its first page.
-pub fn pe_end(b: &[u8]) -> Option<usize> {
-    let head = &b[..b.len().min(0x1000)];
-    let pe = le32(head, 0x3c)?;
-    if !head.starts_with(b"MZ") || le32(head, pe)? != 0x4550 || le16(head, pe + 0x18)? != 0x20b {
-        return None;
-    }
-    let (n, opt) = (le16(head, pe + 6)?, le16(head, pe + 0x14)?);
-    // PE32+: the certificate table, a file offset, is data directory 4.
-    let mut end = match opt >= 0x98 {
-        true => le32(head, pe + 0x18 + 0x90)? + le32(head, pe + 0x18 + 0x94)?,
-        false => 0,
-    };
-    for s in (0..n).map(|i| pe + 0x18 + opt + i * 40) {
-        head.get(s..s + 40)?;
-        end = end.max(le32(head, s + 20)? + le32(head, s + 16)?);
-    }
-    (end != 0 && end <= b.len()).then_some(end)
-}
-
 /// The length of the cpio archives (newc) `b` starts with, up to their last trailer, or 0.
 pub fn cpio_len(b: &[u8]) -> usize {
     let hex =
@@ -102,44 +81,6 @@ pub fn smbios(segment: &[u8]) -> Option<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A PE32+ with these sections (file offset, size) and a certificate table, `len` bytes long.
-    fn pe(sections: &[(u32, u32)], cert: (u32, u32), len: usize) -> Vec<u8> {
-        let mut b = vec![0u8; len];
-        let mut put = |at: usize, v: &[u8]| b[at..at + v.len()].copy_from_slice(v);
-        put(0, b"MZ");
-        put(0x3c, &0x80u32.to_le_bytes());
-        put(0x80, b"PE\0\0");
-        put(0x86, &(sections.len() as u16).to_le_bytes());
-        put(0x94, &0xa0u16.to_le_bytes());
-        put(0x98, &0x20bu16.to_le_bytes());
-        put(0x98 + 0x90, &cert.0.to_le_bytes());
-        put(0x98 + 0x94, &cert.1.to_le_bytes());
-        for (i, (at, size)) in sections.iter().enumerate() {
-            put(0x138 + i * 40 + 16, &size.to_le_bytes());
-            put(0x138 + i * 40 + 20, &at.to_le_bytes());
-        }
-        b
-    }
-
-    #[test]
-    fn a_pe_ends_with_its_last_section_or_signature() {
-        let two = [(0x600, 0x200), (0x400, 0x200)];
-        assert_eq!(pe_end(&pe(&two, (0, 0), 0x2000)), Some(0x800));
-        assert_eq!(pe_end(&pe(&two, (0x800, 0x100), 0x2000)), Some(0x900));
-        assert_eq!(pe_end(&pe(&two, (0, 0), 0x800)), Some(0x800));
-        // Cut short, no section, headers past the first page, and no PE.
-        assert_eq!(pe_end(&pe(&two, (0, 0), 0x7ff)), None);
-        assert_eq!(pe_end(&pe(&[], (0, 0), 0x800)), None);
-        assert_eq!(pe_end(&pe(&[(0x2000, 1); 94], (0, 0), 0x3000)), Some(0x2001));
-        let mut many = pe(&two, (0, 0), 0x3000);
-        many[0x86] = 95;
-        assert_eq!(pe_end(&many), None);
-        assert_eq!((pe_end(b""), pe_end(&[0; 512]), pe_end(b"MZ")), (None, None, None));
-        let mut far = pe(&two, (0, 0), 0x2000);
-        far[0x3c..0x40].fill(0xff);
-        assert_eq!(pe_end(&far), None);
-    }
 
     fn entry(name: &str, data: &[u8]) -> Vec<u8> {
         let mut b = format!("070701{:08x}{:040x}{:08x}{:032x}{:08x}{:08x}", 1, 0, data.len(), 0, name.len() + 1, 0);

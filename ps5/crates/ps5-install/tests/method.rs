@@ -2,9 +2,9 @@
 //! method's devices, the command it is run again with, and the PS5's steps the method runs. The contract and the
 //! environment are psboot-install's tests'. Chroots, so: sudo, `cargo test -- --include-ignored`.
 
+use install_standin::*;
 use ps5_install::m2;
 use ps5_platform::gpt::Entry;
-use psboot_test::standin::*;
 use std::fs::File;
 use std::path::Path;
 use std::sync::Mutex;
@@ -26,7 +26,7 @@ fn method() {
                   \"$METHOD_PLATFORM\" devices \"$3\" \"$5\" && echo 'esp: done'\n\
                   \"$METHOD_PLATFORM\" frobnicate || echo 'frobnicate: refused'\nexit 3\n";
     // ps5-install's libraries for the platform's copy.
-    let reg = Registry::start(psboot_test::standin::runtime(&w, "rt", script, &[], &[BIN], None), None);
+    let reg = Registry::start(install_standin::runtime(&w, "rt", script, &[], &[BIN], None), None);
 
     let ssd = ssd(&w, &m2::parts(SECTORS, true).unwrap());
     let (root, esp) = (ssd.part(1), ssd.part(2));
@@ -71,7 +71,7 @@ fn method_on_a_divided_ssd() {
     let _one = INSTALLING.lock().unwrap_or_else(|e| e.into_inner());
     let w = Work::new("ps5-install-method-divided");
     let script = "#!/bin/sh\n[ \"$1\" = contract ] && { echo 5; exit 0; }\necho \"args: $*\"\nexit 3\n";
-    let reg = Registry::start(psboot_test::standin::runtime(&w, "rt", script, &[], &[BIN], None), None);
+    let reg = Registry::start(install_standin::runtime(&w, "rt", script, &[], &[BIN], None), None);
     let mut table = m2::parts(SECTORS, true).unwrap();
     let end = table[0].last_lba;
     table[0].last_lba -= 2 << 20;

@@ -113,7 +113,7 @@ impl Chosen {
                 Some(p)
             }
         };
-        let kind = crate::free::root_type();
+        let kind = gpt::ROOT;
         let entry =
             Entry { kind: kind.into(), name: self.on.name(&root.label)?, attrs: e.attrs | gpt::NO_AUTO, ..e.clone() };
         let esp = self.on.esp(&disk, &was, self.esp.as_deref());

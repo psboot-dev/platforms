@@ -35,11 +35,6 @@ pub fn guid() -> Res<String> {
     Ok(gpt::guid(&g))
 }
 
-/// The GPT type of a root this installer installs: the architecture's, where psboot-blk knows one.
-pub(crate) fn root_type() -> &'static str {
-    if gpt::ROOT.is_empty() { gpt::LINUX_DATA } else { gpt::ROOT }
-}
-
 /// The GPT name of a root labelled `label` that this installer installs.
 pub fn part_name(label: &str) -> Res<String> {
     let name = format!("{MARK}{label}");
@@ -58,8 +53,8 @@ pub fn plan(f: &File, sector: u64, bytes: Option<u64>, label: &str) -> Res<(Vec<
     let (first_lba, last_lba) = free::sized(&room, sector, bytes)?;
     let name = part_name(label)?;
     // Another system on the drive that finds its root by type must not take this one: it boots by root=UUID=.
-    let kind = root_type().into();
-    let e = Entry { n: room.slot, kind, uuid: guid()?, name, first_lba, last_lba, attrs: gpt::NO_AUTO };
+    let e =
+        Entry { n: room.slot, kind: gpt::ROOT.into(), uuid: guid()?, name, first_lba, last_lba, attrs: gpt::NO_AUTO };
     let mut place = format!("in the free space {}", free::place(&room, &was));
     if let Some(r) = free::renumbered(&free::moved(&was, e.n, true, slots), true) {
         place += &format!("; {r}");
@@ -91,29 +86,12 @@ fn unchanged(f: &File, sector: u64, was: &[Entry]) -> Res {
 }
 
 /// `e` added to the GPT on `f`, which still has `was`, those from its slot on moved one slot up on an Apple Silicon
-/// disk (gpt::shift), none on another (gpt::fill): the first MiB of its partition emptied, then the table, read back.
+/// disk, none on another ([`with`]): the first MiB of its partition emptied, then the table, read back.
 pub fn add(f: &File, sector: u64, was: &[Entry], e: &Entry) -> Res {
     unchanged(f, sector, was)?;
     let mib = vec![0; ALIGN.min((e.last_lba + 1 - e.first_lba) * sector) as usize];
     f.write_all_at(&mib, e.first_lba * sector).and_then(|_| f.sync_data()).map_err(|e| e.to_string())?;
-    write_slot(f, sector, was, e.n, Some(e)).map_err(|e| e.to_string())?;
-    read_back(f, sector, &with(was, e))
-}
-
-/// Slot `n` of the GPT on `f` filled with `e` or emptied, as psboot_blk::free has it for the disk.
-fn write_slot(f: &File, sector: u64, was: &[Entry], n: u32, e: Option<&Entry>) -> std::io::Result<()> {
-    match free::Slots::of(was) {
-        free::Slots::Ordered => gpt::shift(f, sector, was, n, e),
-        free::Slots::FirstUnused => gpt::fill(f, sector, was, n, e),
-    }
-}
-
-fn read_back(f: &File, sector: u64, want: &[Entry]) -> Res {
-    match gpt::both(f, sector) {
-        Ok((_, now)) if now == want => Ok(()),
-        Ok(_) => Err("its table read back is not the one written".into()),
-        Err(e) => Err(format!("its table read back: {e}")),
-    }
+    gpt::replace(f, sector, was, &with(was, e)).map_err(|e| e.to_string())
 }
 
 /// The used entries of the GPT on `f` and its partition `n`, when that is one to remove (psboot_blk::free) and, with
@@ -131,9 +109,7 @@ pub fn removal(f: &File, sector: u64, n: u32, name: Option<&str>) -> Res<(Vec<En
 /// Partition `n` taken out of the GPT on `f`, which still has `was`, those after it moved one slot down on an Apple
 /// Silicon disk; read back.
 pub fn delete(f: &File, sector: u64, was: &[Entry], n: u32) -> Res {
-    unchanged(f, sector, was)?;
-    write_slot(f, sector, was, n, None).map_err(|e| e.to_string())?;
-    read_back(f, sector, &without(was, n))
+    gpt::replace(f, sector, was, &without(was, n)).map_err(|e| e.to_string())
 }
 
 pub fn lbas(v: &[Entry]) -> Vec<(u32, u64, u64)> {

@@ -2,7 +2,7 @@
 //! speak, the environment, and the platform's steps the method runs. Chroots, so: root,
 //! `cargo test -- --include-ignored`.
 
-use psboot_test::standin::*;
+use install_standin::*;
 use std::fs;
 use std::path::Path;
 
@@ -10,7 +10,7 @@ const BIN: &str = env!("CARGO_BIN_EXE_psboot-install");
 
 /// A runtime with method, and psboot-install's libraries for the platform's copy.
 fn runtime(w: &Work, name: &str, method: &str) -> Vec<u8> {
-    psboot_test::standin::runtime(w, name, method, &[], &[BIN], None)
+    install_standin::runtime(w, name, method, &[], &[BIN], None)
 }
 
 #[test]

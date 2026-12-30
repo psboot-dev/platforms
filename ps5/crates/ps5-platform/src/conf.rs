@@ -49,7 +49,6 @@ pub fn split_settings(b: &[u8]) -> Option<(&[u8], &[u8])> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use psboot_formats::pe;
 
     #[test]
     fn the_installer_after_the_uki() {
@@ -62,13 +61,13 @@ mod tests {
         (uki[0x46], uki[0x54]) = (1, 0xf0);
         uki[0x58..0x5a].copy_from_slice(&[0x0b, 2]);
         uki[0x158..0x160].copy_from_slice(&[0x35, 0x10, 0, 0, 0, 2, 0, 0]);
-        assert_eq!(pe::end(&uki), Some(uki.len()));
+        assert_eq!(psboot_shim::pe_end(&uki), Some(uki.len()));
         let file = installer(b"image=x\n", &uki, &[7; 5]).unwrap();
         // As uboot-shim takes it apart: the archive, the UKI up to its last section's end, the rest for its kernel.
         let (settings, rest) = split_settings(&file).unwrap();
         assert_eq!(settings, b"image=x\n");
         assert_eq!((file.len() - rest.len()) % 4, 0);
-        assert_eq!(pe::end(rest), Some(uki.len()));
+        assert_eq!(psboot_shim::pe_end(rest), Some(uki.len()));
         assert_eq!(rest[uki.len()..], [7, 7, 7, 7, 7, 0, 0, 0]);
         assert!(split_settings(&uki).is_none());
         assert!(has_settings(&file[..HEAD]) && !has_settings(&uki[..HEAD]) && !has_settings(&file[..HEAD - 1]));

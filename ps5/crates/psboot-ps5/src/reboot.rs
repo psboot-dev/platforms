@@ -1,24 +1,34 @@
 //! `psboot-ps5 load`, before a reboot: the kernel it kexecs into.
-use crate::count::COUNTER;
 use crate::firmware::{BUNDLE_FIRMWARE, HANDED_ON, IW620, bt_sync, in_front};
-use crate::{fat, opt};
+use crate::shutdown::{self, PARAM};
+use crate::{count, fat, next, opt};
 use bundle_format as bundle;
+use ps5_platform::cmdline::set;
 use ps5_platform::pci;
 use ps5_platform::root::CONNECTION;
 use ps5_platform::{CMDLINE_TXT, DEFAULT_CMDLINE, boot_files};
 use psboot::cpio::{Entry, FILE, with_dirs};
 use psboot::{cmdline, kexec, log};
-use psboot_bootc_layout::next;
-use psboot_bootc_layout::reboot::{self as warm, PARAM};
 use psboot_install::PSBOOT_EFI;
 use std::ffi::CStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// psboot's arguments `args` with the reboot parameter `param` (`systemctl reboot --reboot-argument=<param>`) applied.
-/// The word [`FIRMWARE`] gives None. [`load`] acts on the word `psboot-shim` itself.
+/// psboot's arguments `args` with the reboot parameter `param` (`systemctl reboot --reboot-argument=<param>`) applied:
+/// `entry=`, `root=` and `menu=` become psboot.* for that start, psboot.*= words go on as they are. The word
+/// [`FIRMWARE`] gives None. [`load`] acts on the word `psboot-shim` itself.
 fn with_param(args: &str, param: &str) -> Option<String> {
-    warm::with_param(args, param, &[FIRMWARE], &[SHIM])
+    let mut args = args.to_string();
+    for w in param.split_whitespace() {
+        match w.split_once('=') {
+            None if w == FIRMWARE => return None,
+            None if w == SHIM => {}
+            Some((k @ ("entry" | "root" | "menu"), v)) => args = set(&args, &opt::arg(k), v),
+            Some((k, v)) if k.starts_with("psboot.") => args = set(&args, k, v),
+            _ => log!("reboot parameter {w} not known"),
+        }
+    }
+    Some(args)
 }
 
 /// `reboot ps5`: a firmware reboot, back to the PS5 OS.
@@ -67,20 +77,20 @@ fn next_files(next: Option<&Path>, running: &Path) -> Option<(PathBuf, PathBuf)>
 /// back to the PS5 OS. A poweroff loads nothing. Either way a deployment not booted yet gets its tries.
 pub fn load() -> Result<(), String> {
     let mut b = ps5_platform::fat_dir();
-    COUNTER.forget_inherited();
+    count::forget_inherited();
     // next keeps the next deployment mounted until the kernel is loaded.
     let (mut next_files, next) = next_boot();
     if let Some(n) = &next {
-        COUNTER.add_tries(n);
+        count::add_tries(n);
     }
-    if warm::shutdown_powers_off() {
+    if shutdown::powers_off() {
         log!("powering off: no kernel to load");
         return Ok(());
     }
     let param = fs::read_to_string(PARAM).unwrap_or_default();
-    if let Some(why) = firmware(warm::firmware_setup_asked(), &param) {
+    if let Some(why) = firmware(shutdown::firmware_setup_asked(), &param) {
         log!("{why}: firmware reboot");
-        return warm::unload().map_err(|e| format!("kexec unload: {e}"));
+        return kexec::file_unload().map_err(|e| format!("kexec unload: {e}"));
     }
     let mut fat = boot_files(&b);
     let cmdline = cmdline();
@@ -107,7 +117,7 @@ pub fn load() -> Result<(), String> {
         && psboot::not_older(uki, opt::MACHINE)
     {
         log!("no {CMDLINE_TXT} in {}: the default one, with this root", b.display());
-        txt_there = Some(ps5_platform::cmdline::set(DEFAULT_CMDLINE, ps5_platform::cmdline::ROOT, root));
+        txt_there = Some(set(DEFAULT_CMDLINE, ps5_platform::cmdline::ROOT, root));
     }
     let shim = param.split_whitespace().any(|w| w == SHIM);
     if shim {
@@ -228,7 +238,7 @@ fn started_from(args: &str, dir: &Path) -> String {
         ps5_platform::probe::probe(&Path::new("/dev").join(name)).map(|f| f.uuid).filter(|u| !u.is_empty())
     });
     match uuid {
-        Some(u) => ps5_platform::cmdline::set(args, &opt::arg(opt::STARTED_FROM), &format!("UUID={u}")),
+        Some(u) => set(args, &opt::arg(opt::STARTED_FROM), &format!("UUID={u}")),
         None => args.into(),
     }
 }
@@ -281,6 +291,20 @@ mod tests {
         assert_eq!(firmware(false, "psboot.entry=a ps5\n"), Some("reboot ps5"));
         assert_eq!(firmware(false, "ps5x psboot.root=ps5 psboot-shim"), None);
         assert_eq!(firmware(false, ""), None);
+    }
+
+    #[test]
+    fn param() {
+        assert_eq!(with_param("a psboot.root=X", ""), Some("a psboot.root=X".into()));
+        let want = "a psboot.entry=2 psboot.menu=0";
+        assert_eq!(with_param("a psboot.entry=1", "entry=2 menu=0"), Some(want.into()));
+        assert_eq!(with_param("a", " ps5\n"), None);
+        let own = "psboot-shim psboot.plugin.mode=1080p120 psboot.plugin.depth=8";
+        assert_eq!(
+            with_param("a psboot.plugin.mode=2160p60", own),
+            Some("a psboot.plugin.mode=1080p120 psboot.plugin.depth=8".into())
+        );
+        assert_eq!(with_param("a", "setup"), Some("a".into()), "a word no one named");
     }
 
     #[test]

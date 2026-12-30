@@ -1,6 +1,6 @@
 [package]
 name = "psboot-payload"
-version = "0.2.67"
+version = "0.2.68"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/psboot-dev/platforms"
@@ -28,6 +28,7 @@ psboot-images = { git = "https://github.com/psboot-dev/psboot" }
 psboot-logo = { git = "https://github.com/psboot-dev/psboot" }
 # ring, as the payload has had: aws-lc is not built for the PS5.
 psboot-registry = { git = "https://github.com/psboot-dev/psboot", default-features = false, features = ["ring"] }
+psboot-shim = { git = "https://github.com/psboot-dev/psboot" }
 qrcodegen = "1.8.0"
 ruzstd = "0.9.1"
 serde = { version = "1", features = ["derive"] }
@@ -40,7 +41,7 @@ ruzstd = "0.9.1"
 # The tests ask the payload's own page, over plain HTTP.
 ureq = { version = "3", default-features = false }
 # The stand-in registry and runtime.
-psboot-test = { git = "https://github.com/psboot-dev/psboot" }
+install-standin = { path = "../../install/standin" }
 
 [[test]]
 name = "payload"

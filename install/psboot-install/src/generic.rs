@@ -83,7 +83,7 @@ impl Platform for Generic {
             Some(FREE) => {
                 let (name, bytes) = settings::drive(conf)?.ok_or("target=free without drive= and drive_size=")?;
                 let esp = settings::checked(conf, settings::ESP)?;
-                Ok(Box::new(Free::new(name, bytes, settings::size_gib(conf)?, esp)))
+                Ok(Box::new(Free::new(name, bytes, settings::gib(conf, settings::SIZE_GIB)?, esp)))
             }
             Some(PART) => Ok(Box::new(Chosen::new(&Ordinary, conf)?)),
             t => Err(format!("the installer settings have target={}, not target={FREE} or {PART}", t.unwrap_or(""))),
