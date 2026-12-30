@@ -129,11 +129,6 @@ unsafe fn option(bp: u64, key: &[u8]) -> Option<&'static [u8]> {
     crate::args::option(cmdline(bp), key)
 }
 
-/// psboot.ps5.shim_mode=<mode>; `edid` is none.
-unsafe fn asked(bp: u64) -> Option<&'static [u8]> {
-    option(bp, b"psboot.ps5.shim_mode=").filter(|&m| m != b"edid")
-}
-
 /// The EDID's maker, product, preferred timing, and the table's modes it takes, into the log.
 unsafe fn edid_log(log: &mut Log, edid: &[u8]) {
     let maker = (le(edid, 8, 1) << 8 | le(edid, 9, 1)) as u16;
@@ -674,7 +669,7 @@ unsafe fn keep(log: &mut Log, bp: u64, m: u64) -> Option<(u64, u64)> {
 
 unsafe fn light(mut log: Log, bp: u64, db: u64, mb: u64, m: u64) -> u64 {
     log.at().s("shim_display: ").dec(TRACE.len() as u64).s(" bytes of trace");
-    let mut asked = asked(bp);
+    let mut asked = option(bp, b"psboot.ps5.shim_mode=");
     let mut mode = Mode::new();
     mode.load(asked.unwrap_or(b""));
     if let Some(a) = asked
