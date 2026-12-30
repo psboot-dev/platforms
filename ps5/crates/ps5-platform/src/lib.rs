@@ -27,9 +27,6 @@ pub mod arg {
 /// Next to the boot files, optional: the kernel arguments, its first line ([`cmdline::line`]), and VRAM in hex.
 pub const CMDLINE_TXT: &str = "cmdline.txt";
 pub const VRAM_TXT: &str = "vram.txt";
-/// The kernel and initrd as upstream's loader has them, read when [`SHIM`] is missing.
-pub const BZIMAGE: &str = "bzImage";
-pub const INITRD: &str = "initrd.img";
 
 /// The PS5 Pro's GPU firmware, `amdgpu/viola_<name>.bin`.
 pub const VIOLA_FIRMWARE: [&str; 8] = ["ce", "me", "mec", "mec2", "pfp", "rlc", "sdma", "sdma1"];
@@ -70,11 +67,9 @@ pub fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
     r
 }
 
-/// psboot's UKI on a FAT, where UEFI looks for a boot loader and bootctl lists it; the loader (uefi-initrd.patch)
-/// starts it with [`SHIM`], else with a bzImage beside it.
+/// psboot's UKI on a FAT, where UEFI looks for a boot loader and bootctl lists it; the loader starts it with [`SHIM`].
 pub const UKI: &str = "EFI/BOOT/BOOTX64.EFI";
-/// psboot's uboot-shim on a FAT, which the loader starts first when [`UKI`] is there too; a bzImage at the top is
-/// from before it.
+/// psboot's uboot-shim on a FAT, which the loader starts when [`UKI`] is there too.
 pub const SHIM: &str = "psboot/uboot-shim";
 /// Beside stage-1 as stage1/build.sh makes it, and beside an image's psboot.efi: U-Boot, which becomes [`SHIM`].
 pub const UBOOT_SHIM: &str = "uboot-shim";
@@ -92,12 +87,11 @@ fn loader_info_of(file: &Path) -> Option<String> {
     None
 }
 
-/// The shim and UKI the loader starts from `dir`, as it picks them: [`SHIM`], else bzImage, with [`UKI`]. None
-/// without both, or when UKI is not psboot (bootc's systemd-boot on an M.2 SSD's ESP).
+/// The shim and UKI the loader starts from `dir`, [`SHIM`] and [`UKI`]. None without both, or when UKI is not psboot
+/// (bootc's systemd-boot on an M.2 SSD's ESP).
 pub fn boot_files(dir: &Path) -> Option<(PathBuf, PathBuf)> {
-    let uki = dir.join(UKI);
-    let shim = [SHIM, BZIMAGE].into_iter().map(|f| dir.join(f)).find(|f| f.is_file())?;
-    loader_info_of(&uki)?.starts_with("psboot-stub ").then_some((shim, uki))
+    let (shim, uki) = (dir.join(SHIM), dir.join(UKI));
+    (shim.is_file() && loader_info_of(&uki)?.starts_with("psboot-stub ")).then_some((shim, uki))
 }
 
 /// Where Linux mounts the FAT with the boot files: /boot/efi (ostree), else /boot (composefs) when that has them.
@@ -135,14 +129,8 @@ mod tests {
         let d = std::env::temp_dir().join(format!("ps5-boot-files-{}", std::process::id()));
         let read = |n: &str| std::fs::read(d.join(n)).ok();
         std::fs::create_dir_all(&d).unwrap();
-        // From an earlier layout: the loader starts the UKI, whatever this is.
-        std::fs::write(d.join("initrd.img"), b"stage1").unwrap();
-        std::fs::write(d.join("bzImage"), b"old").unwrap();
         assert!(write(&d, b"shim", b"uki").unwrap());
-        assert_eq!(
-            (read(SHIM), read(UKI), read("bzImage"), read("initrd.img")),
-            (Some(b"shim".to_vec()), Some(b"uki".to_vec()), Some(b"old".to_vec()), Some(b"stage1".to_vec()))
-        );
+        assert_eq!((read(SHIM), read(UKI)), (Some(b"shim".to_vec()), Some(b"uki".to_vec())));
         assert!(!write(&d, b"shim", b"uki").unwrap(), "the same again");
         // Cut short after the UKI: the next run writes the rest.
         std::fs::write(d.join(UKI), b"uki2").unwrap();
@@ -160,17 +148,17 @@ mod tests {
             std::fs::create_dir_all(d.join(n).parent().unwrap()).unwrap();
             std::fs::write(d.join(n), b).unwrap();
         };
-        put("bzImage", b"old");
+        put(SHIM, b"shim");
         assert_eq!(boot_files(&d), None, "no UKI");
         put(UKI, b"MZ #### LoaderInfo: systemd-boot 262.2 ####");
         assert_eq!(boot_files(&d), None, "not psboot");
         put(UKI, b"MZ #### LoaderInfo: psboot-stub 0.1.0 ####");
-        assert_eq!(boot_files(&d), Some((d.join("bzImage"), d.join(UKI))));
-        put(SHIM, b"new");
         assert_eq!(boot_files(&d), Some((d.join(SHIM), d.join(UKI))));
         let far = [vec![0; (2 << 20) - 20], b"#### LoaderInfo: psboot-stub 0.2.0 ####".into(), vec![0; 9]].concat();
         put(UKI, &far);
         assert!(boot_files(&d).is_some(), "the marker across two reads");
+        std::fs::remove_file(d.join(SHIM)).unwrap();
+        assert_eq!(boot_files(&d), None, "no shim");
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

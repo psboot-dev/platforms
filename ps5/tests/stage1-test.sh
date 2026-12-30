@@ -174,8 +174,8 @@ truncate -s 40M "$W/fat.img"
 mkfs.vfat -n BOOT "$W/fat.img" >/dev/null
 FATDEV="$(losetup --show -f "$W/fat.img")"
 mount "$FATDEV" "$W/mnt"
-mkdir -p "$W/mnt/EFI/BOOT"
-echo k > "$W/mnt/bzImage"
+mkdir -p "$W/mnt/EFI/BOOT" "$W/mnt/psboot"
+echo k > "$W/mnt/psboot/uboot-shim"
 echo '#### LoaderInfo: psboot-stub 0.1.0 ####' > "$W/mnt/EFI/BOOT/BOOTX64.EFI"
 umount "$W/mnt"
 run "psboot.root=LABEL=$LABEL psboot.wait=3"
@@ -183,8 +183,8 @@ expect "boots with a FAT there" "/mnt/boot/ostree/default-new/vmlinuz-7.3.3"
 ! grep -q "systemd.mount-extra=" "$W/kexec.log" || { echo "FAIL psboot mounted the FAT for the entry"; fail=1; }
 ! grep -q "\.efi=" "$W/kexec.log" || { echo "FAIL psboot.efi= passed too"; fail=1; }
 mount -o ro "$FATDEV" "$W/mnt"
-on_fat="$(find "$W/mnt" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort | tr '\n' ' ')"
-if [ "$on_fat" = "EFI bzImage " ]; then
+on_fat="$(find "$W/mnt" -type f -printf '%P\n' | LC_ALL=C sort | tr '\n' ' ')"
+if [ "$on_fat" = "EFI/BOOT/BOOTX64.EFI psboot/uboot-shim " ]; then
     echo "ok   nothing written to the FAT"
 else
     echo "FAIL the FAT has: $on_fat"; fail=1
@@ -193,14 +193,14 @@ umount "$W/mnt"
 run "psboot.root=LABEL=$LABEL psboot.wait=3 psboot.ps5.boot_logs=1"
 mount -o ro "$FATDEV" "$W/mnt"
 on_fat="$(find "$W/mnt" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort | tr '\n' ' ')"
-if [ "$on_fat" = "EFI bzImage psboot " ]; then
+if [ "$on_fat" = "EFI psboot " ]; then
     echo "ok   nothing but psboot/ written to the FAT"
 else
     echo "FAIL the FAT has: $on_fat"; fail=1
 fi
 # No shim log here (no PS5's memory): the kernel's log, the host's.
 logs="$(find "$W/mnt/psboot" -mindepth 1 -printf '%f\n' | LC_ALL=C sort | tr '\n' ' ')"
-if [ "$logs" = "dmesg.txt " ] && [ -s "$W/mnt/psboot/dmesg.txt" ]; then
+if [ "$logs" = "dmesg.txt uboot-shim " ] && [ -s "$W/mnt/psboot/dmesg.txt" ]; then
     echo "ok   the kernel's log in psboot/dmesg.txt on the FAT"
 else
     echo "FAIL psboot/ on the FAT has: $logs"; fail=1
@@ -505,11 +505,9 @@ fi
 
 # psboot-ps5 load, before a reboot: the FAT's files, cmdline.txt's first line;
 # without a FAT, nothing here to load.
-mkdir -p "$W/efi/EFI/BOOT"
-echo k > "$W/efi/bzImage"
+mkdir -p "$W/efi/EFI/BOOT" "$W/efi/psboot"
+echo k > "$W/efi/psboot/uboot-shim"
 echo '#### LoaderInfo: psboot-stub 0.1.0 ####' > "$W/efi/EFI/BOOT/BOOTX64.EFI"
-# From an earlier layout: not the loader's any more.
-echo old > "$W/efi/initrd.img"
 printf 'a=1  b\r\nc\n' > "$W/efi/cmdline.txt"
 load() { # [podman args]
     rm -f "$W/kexec.log"
@@ -519,12 +517,8 @@ load() { # [podman args]
 }
 load -v "$W/efi:/boot/efi:ro"
 expect "load: the FAT's U-Boot, UKI and first line of arguments" \
-    "^-l /boot/efi/bzImage --initrd=/boot/efi/EFI/BOOT/BOOTX64.EFI --command-line=a=1  b\$"
-if grep -q '^-e' "$W/kexec.log"; then echo "FAIL load: kexec -e ran"; fail=1; fi
-mkdir -p "$W/efi/psboot" && echo s > "$W/efi/psboot/uboot-shim"
-load -v "$W/efi:/boot/efi:ro"
-expect "load: psboot/uboot-shim before bzImage" \
     "^-l /boot/efi/psboot/uboot-shim --initrd=/boot/efi/EFI/BOOT/BOOTX64.EFI --command-line=a=1  b\$"
+if grep -q '^-e' "$W/kexec.log"; then echo "FAIL load: kexec -e ran"; fail=1; fi
 # No cmdline.txt: the FAT's all the same, unless it is older than the system's (which this container has none of).
 mv "$W/efi/cmdline.txt" "$W/cmdline.txt"
 cp "$W/uki.efi" "$W/efi/EFI/BOOT/BOOTX64.EFI"
@@ -542,9 +536,9 @@ if grep -q '^-l /boot/efi/' "$W/kexec.log" 2>/dev/null; then
 else
     echo "ok   load: bootc's systemd-boot is not psboot's UKI"
 fi
-rm -r "$W/efi/psboot" "$W/efi/EFI/BOOT/BOOTX64.EFI"
+rm "$W/efi/EFI/BOOT/BOOTX64.EFI"
 load -v "$W/efi:/boot/efi:ro"
-if [ -e "$W/kexec.log" ]; then echo "FAIL load: initrd.img without a UKI was loaded"; fail=1; else echo "ok   load: initrd.img without a UKI is not loaded"; fi
+if [ -e "$W/kexec.log" ]; then echo "FAIL load: the shim without a UKI was loaded"; fail=1; else echo "ok   load: the shim without a UKI is not loaded"; fi
 load
 if [ -e "$W/kexec.log" ]; then echo "FAIL load without a FAT: kexec ran"; fail=1; else echo "ok   load without a FAT: nothing loaded"; fi
 

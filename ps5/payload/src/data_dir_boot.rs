@@ -3,7 +3,7 @@ use crate::config::{ART_INSTALL, ART_SHIM, ART_UKI, CONF};
 use crate::settings::{self, InstallTarget, conf, data_dir, data_dir_str, install_conf, with_label, with_root};
 use crate::{disk, log, registry};
 use ps5_platform::conf::{HEAD, INSTALL, has_settings, settings_cpio, split_settings};
-use ps5_platform::{BZIMAGE, CMDLINE_TXT, DEFAULT_CMDLINE, SHIM, UKI, write_boot_files};
+use ps5_platform::{CMDLINE_TXT, DEFAULT_CMDLINE, SHIM, UKI, write_boot_files};
 use psboot_images::settings::get;
 use std::collections::HashMap;
 use std::fs::File;
@@ -211,9 +211,9 @@ pub fn update(r: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether the loader finds a kernel in dir: U-Boot where psboot keeps it, or a bzImage from before.
+/// Whether the loader finds a kernel in dir: U-Boot where psboot keeps it.
 pub fn has_boot_files(dir: &Path) -> bool {
-    [SHIM, BZIMAGE].iter().any(|f| dir.join(f).is_file())
+    dir.join(SHIM).is_file()
 }
 
 /// Whether an installer waits in `dir`: its settings are in front of the UKI. Only their entry's header and name

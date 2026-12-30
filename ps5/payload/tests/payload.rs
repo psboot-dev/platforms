@@ -205,8 +205,7 @@ impl Ps5 {
         self.mkfs(Some("tree"), "root.orig", "128M");
         let orig = read(&self.p("root.orig"));
         self.put_root(&orig);
-        fs::create_dir_all(self.p("fs/mnt/usb0")).unwrap();
-        fs::copy(self.p("in/uboot-shim"), self.p("fs/mnt/usb0/bzImage")).unwrap();
+        put(&self.p(USB).join(SHIM), &read(&self.p("in/uboot-shim")));
         orig
     }
 
@@ -268,6 +267,11 @@ const UKI: &str = "EFI/BOOT/BOOTX64.EFI";
 const SHIM: &str = "psboot/uboot-shim";
 const DATA: &str = "fs/data/ps5-linux";
 const USB: &str = "fs/mnt/usb0";
+
+fn put(file: &Path, b: &[u8]) {
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, b).unwrap();
+}
 
 /// A bzImage header with `n` bytes after it, as uboot-shim has one.
 fn shim(n: usize) -> Vec<u8> {
@@ -487,8 +491,7 @@ fn reinstall_the_usb_drives_root() {
     assert_eq!(payload.json("status")["usb"]["image"], "ghcr.io/someone/ps5-bazzite:latest", "from the FAT now");
 
     eprintln!("=== a second USB drive with boot files: which one has the root is unknown, so nothing is written ===");
-    fs::create_dir_all(p("fs/mnt/usb1/PS5/Linux")).unwrap();
-    fs::write(p("fs/mnt/usb1/PS5/Linux/bzImage"), "k").unwrap();
+    put(&p("fs/mnt/usb1/PS5/Linux").join(SHIM), b"k");
     let (uki, last, root) = (read(&p(USB).join(UKI)), read(&p(USB).join("ps5-reinstall.last")), read(&dev));
     let body = erase(r#"{"image":"ghcr.io/someone/ps5-aurora:latest"}"#);
     for (job, body) in [("reinstall", body.as_str()), ("boot-files", "{}")] {
@@ -497,7 +500,7 @@ fn reinstall_the_usb_drives_root() {
         assert!(end.ends_with("more than one USB drive with boot files; unplug all USB drives but one"), "{end}");
     }
     assert!(read(&p(USB).join(UKI)) == uki && read(&p(USB).join("ps5-reinstall.last")) == last && read(&dev) == root);
-    assert!(!p("fs/mnt/usb1/PS5/Linux").join(SHIM).exists());
+    assert!(read(&p("fs/mnt/usb1/PS5/Linux").join(SHIM)) == b"k");
 }
 
 /// A USB drive of `size` bytes as PS5 OS has it, `/dev/daN`.
@@ -608,7 +611,6 @@ fn install_at_the_next_start() {
     btrfs[0x10040..0x10048].copy_from_slice(b"_BHRfS_M");
     btrfs[0x1012b..0x10132].copy_from_slice(b"ps5root");
     ps5.put_root(&btrfs);
-    fs::write(p(USB).join("initrd.img"), "from an earlier layout").unwrap();
     assert_eq!(payload.json("status")["usb"]["fs"], "btrfs");
     assert!(payload.job("reinstall", &erase(r#"{"image":"ghcr.io/someone/ps5-bazzite:latest","filesystem":"btrfs"}"#)));
     assert!(ps5.manifest("pr-7"), "the boot files the settings name");
@@ -616,7 +618,6 @@ fn install_at_the_next_start() {
     assert!(now.starts_with(b"ps5-install: ") && now[64..MIB].iter().all(|&b| b == 0) && now[MIB..] == btrfs[MIB..]);
     assert_eq!(payload.json("status")["usb"]["fs"], "pending");
     assert!(read(&p(USB).join(SHIM)) == read(&p("in/uboot-shim")), "U-Boot starts the installer too");
-    assert_eq!(read(&p(USB).join("initrd.img")), b"from an earlier layout", "nothing removes it");
     let conf = ps5.installer_conf(USB);
     assert!(
         conf.contains("image=ghcr.io/someone/ps5-bazzite:latest\nfilesystem=btrfs\nbackend=ostree\ntarget=usb\n"),
@@ -653,8 +654,7 @@ fn install_at_the_next_start() {
 #[test]
 fn cmdline_files() {
     let ps5 = Ps5::new("psboot-cmdline");
-    fs::create_dir_all(ps5.p("fs/mnt/usb0")).unwrap();
-    fs::write(ps5.p("fs/mnt/usb0/bzImage"), "k").unwrap();
+    put(&ps5.p(USB).join(SHIM), b"k");
     fs::create_dir_all(ps5.p("fs/data/ps5-linux")).unwrap();
     let p = ps5.serve(&[]);
 
@@ -699,8 +699,8 @@ fn a_waiting_installers_settings() {
 
     eprintln!("=== a start from a USB drive leaves it alone ===");
     payload.post("settings", r#"{"dryrun":true}"#);
-    fs::create_dir_all(ps5.p(USB)).unwrap();
-    fs::write(ps5.p(USB).join("bzImage"), "k").unwrap();
+    put(&ps5.p(USB).join(SHIM), b"k");
+    put(&ps5.p(USB).join(UKI), b"i");
     assert!(!payload.job("linux", "{}"), "no loader");
     assert!(!has(&ps5.installer_conf(DATA), "dryrun=1"));
     assert!(!payload.job("linux", r#"{"from":"data_dir"}"#), "no loader");
@@ -740,7 +740,6 @@ fn data_dir_boot() {
     assert_eq!(payload.json("status")["installer"], true);
     assert!(read(&p("in/uboot-shim")) == read(&p(DATA).join(SHIM)));
     assert!(!p("fs/data/ps5-linux/vram.txt").exists(), "the loader's default");
-    assert!(!p(DATA).join("initrd.img").exists(), "the loader starts what is where the UKI is");
     let conf = ps5.installer_conf(DATA);
     assert!(has(&conf, "image=ghcr.io/x/y:t") && has(&conf, "mine=1"));
     assert!(has(&conf, "target=m2") && !has(&conf, "target=usb"), "the /data installer is for the M.2 SSD: {conf}");
@@ -950,10 +949,9 @@ fn start_linux() {
     assert_eq!((got.cmdline.as_str(), got.vram), (default.as_str(), 512 << 20));
     fs::rename(p("fs/data/linux2/cmdline.old"), p("fs/data/linux2/cmdline.txt")).unwrap();
 
-    eprintln!("=== a USB drive with a kernel and initrd.img ===");
-    fs::create_dir_all(p("fs/mnt/usb0")).unwrap();
-    fs::write(p("fs/mnt/usb0/bzImage"), "k").unwrap();
-    fs::write(p("fs/mnt/usb0/initrd.img"), "i").unwrap();
+    eprintln!("=== a USB drive ===");
+    put(&p(USB).join(SHIM), b"k");
+    put(&p(USB).join(UKI), b"i");
     fs::write(p("fs/mnt/usb0/cmdline.txt"), "root=LABEL=x quiet\r\nsecond line\n").unwrap();
     fs::write(p("fs/mnt/usb0/vram.txt"), "40000000\n").unwrap();
     let got = sent("{}");
@@ -962,14 +960,6 @@ fn start_linux() {
     let names_usb = "ps5-install.time\npsboot\npsboot/connection.json\n";
     assert_eq!(names(&got.initrd), names_usb, "a USB drive: the pairings in memory, Linux reads the rest itself");
     assert_eq!(got.cmdline, "root=LABEL=x quiet");
-
-    eprintln!("=== psboot's layout before bzImage ===");
-    fs::create_dir_all(p("fs/mnt/usb0/psboot")).unwrap();
-    fs::create_dir_all(p("fs/mnt/usb0/EFI/BOOT")).unwrap();
-    fs::write(p("fs/mnt/usb0/psboot/uboot-shim"), "shim").unwrap();
-    fs::write(p("fs/mnt/usb0/EFI/BOOT/BOOTX64.EFI"), "uki").unwrap();
-    let got = sent("{}");
-    assert!(got.kernel == b"shim" && got.initrd.ends_with(b"uki"));
 
     eprintln!("=== /data with a USB drive in: the files are /data's ===");
     let got = sent(r#"{"from":"data_dir"}"#);
@@ -1116,18 +1106,14 @@ fn updating_the_boot_files() {
     fs::write(p("boot/uboot-shim"), shim(2 * MIB)).unwrap();
     fs::write(p("boot/psboot.efi"), pe(3 * MIB)).unwrap();
     fs::write(p("boot/install.img"), pipe(&ps5.w.0, "zstd", &["-q", "-c"], &random(5 * MIB))).unwrap();
-    fs::create_dir_all(p(USB).join("EFI/BOOT")).unwrap();
-    for (f, to) in [("uboot-shim", "bzImage"), ("psboot.efi", UKI), ("cmdline.txt", "cmdline.txt")] {
-        fs::copy(p(&format!("in/{f}")), p(USB).join(to)).unwrap();
+    for (f, to) in [("uboot-shim", SHIM), ("psboot.efi", UKI), ("cmdline.txt", "cmdline.txt")] {
+        put(&p(USB).join(to), &read(&p(&format!("in/{f}"))));
     }
-    // An installer from before the UKI's place was the only one: the loader does not start it, so it is not read.
-    fs::copy(p(DATA).join(UKI), p(USB).join("initrd.img")).unwrap();
     assert!(payload.job("boot-files", r#"{"ref":"pr-7"}"#));
     assert!(ps5.manifest("pr-7"));
     for (f, to) in [("uboot-shim", SHIM), ("psboot.efi", UKI)] {
         assert!(read(&p(&format!("boot/{f}"))) == read(&p(USB).join(to)), "{f}");
     }
-    assert!(read(&p(USB).join("initrd.img")).starts_with(b"070701"), "left as it was");
     assert!(read(&p("in/cmdline.txt")) == read(&p("fs/mnt/usb0/cmdline.txt")));
     assert!(read(&p("boot/uboot-shim")) == read(&p(DATA).join(SHIM)));
     assert!(has(&ps5.installer_conf(DATA), "dryrun=1"), "/data's installer waits on, on the new UKI");
@@ -1290,7 +1276,7 @@ fn an_image_store_on_a_usb_drive() {
     for d in ["usb0", "usb1"] {
         fs::create_dir_all(ps5.p(&format!("fs/mnt/{d}"))).unwrap();
     }
-    fs::copy(ps5.p("in/uboot-shim"), ps5.p("fs/mnt/usb0/bzImage")).unwrap();
+    put(&ps5.p(USB).join(SHIM), &read(&ps5.p("in/uboot-shim")));
     let payload = ps5.serve(&[("PSBOOT_RUNTIME", &by_digest(&runtime))]);
     assert_eq!(
         payload.json("status")["usb_folders"],
