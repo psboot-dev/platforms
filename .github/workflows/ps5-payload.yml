@@ -158,7 +158,6 @@ jobs:
             PSBOOT_BOOT_FILES="$BOOT" PSBOOT_BOOT_TAG="$boot_tag" self/ps5/payload/build.sh
           mkdir site
           # Versioned for the payload manager (no stale CDN cache), fixed name for socat.
-          cp loader/bin/ps5-linux-loader.elf site/ps5-linux-loader.elf
           rversioned="psboot_${RVERSION//+/_}.elf"
           cp self/ps5/payload/psboot.elf "site/$rversioned"
           cp self/ps5/payload/psboot.elf site/psboot.elf

@@ -131,6 +131,7 @@ jobs:
             libnl-3-dev libnl-genl-3-dev libzstd-dev zlib1g-dev pkg-config busybox-static kmod cpio zstd zip unzip imagemagick ccache podman \
             musl-tools
           (cd psboot && sh .github/rust.sh)
+          (cd .. && PATH="$HOME/.cargo/bin:$PATH" sh .github/rust.sh)
           # For m1n1, which build.sh builds outside this checkout: the default Rust, not rust-toolchain.toml's.
           (cd / && PATH="$HOME/.cargo/bin:$PATH" rustup target add aarch64-unknown-none-softfloat)
       # The kernel, hostap and U-Boot builds, from the last run: build.sh builds again each whose sources changed.

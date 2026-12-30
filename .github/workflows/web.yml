@@ -28,7 +28,7 @@ jobs:
       pull-requests: read
     with:
       # As on.push.paths, with the scripts no artifact is made of.
-      paths: web/*|psboot.rev|.github/changes.sh|.github/workflows/changes.yml|.github/get-site.sh|.github/push-site.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/site.yml|.github/workflows/web.yml
+      paths: web/*|psboot.rev|.github/apt.sh|.github/changes.sh|.github/workflows/changes.yml|.github/get-site.sh|.github/push-site.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/site.yml|.github/workflows/web.yml
 
   build:
     needs: changes
