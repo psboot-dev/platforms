@@ -48,12 +48,12 @@ fi
 # PSBOOT_FILES_PSB=<file> and PSBOOT_LICENSES=<file> take others (a local psboot's).
 # The repository's psboot.rev, "<rev> sha256:<hex>", holds the digest $PSBOOT's manifest had when bump.yml pinned rev:
 # the tag can be pushed again, and a $PSBOOT with another digest is not used.
-# U-Boot behind a bzImage header, with shim/ (the PS5's part), is built by psboot's uefi/build.sh at that rev;
-# UBOOT_SHIM=<file> takes one already built. STAGE1_CACHE=<dir> keeps it (by psboot rev, shim/ and what compiles it)
-# and cargo's downloads and builds between runs.
+# U-Boot behind a bzImage header, with shim/ (the PS5's part), is built by uefi/build.sh; UBOOT_SHIM=<file> takes one
+# already built. STAGE1_CACHE=<dir> keeps it (by uefi/, shim/ and what compiles it) and cargo's downloads and builds
+# between runs.
 SHIM="$(mktemp -d)"
 trap 'rm -rf "$SHIM"' EXIT
-pin="$("$HERE/psboot-rev.sh" "$REPO/Cargo.lock" "$ROOT/shim/Cargo.lock")"
+pin="$("$HERE/psboot-rev.sh" "$REPO/Cargo.lock" "$REPO/uefi/Cargo.lock")"
 read -r url rev <<<"$pin"
 owner="${url#https://github.com/}"
 PSBOOT="ghcr.io/${owner%%/*}/psboot:${rev::12}"
@@ -98,7 +98,7 @@ chmod 0755 "$SHIM/psboot-build" "$SHIM/psbootctl" "$SHIM/psboot-live"
 C="${STAGE1_CACHE:-}"
 if [ -n "$C" ]; then
     # shellcheck disable=SC2046 # one path per word
-    shim="$C/shim-$rev-$({ echo "$UBUNTU $RUSTUP"; cat "$REPO/rust-toolchain.toml" $(find "$ROOT/shim" -name target -prune -o -type f -print | sort); } | sha256sum | cut -c1-12)"
+    shim="$C/shim-$({ echo "$UBUNTU $RUSTUP"; cat "$REPO/rust-toolchain.toml" $(find "$REPO/uefi" "$ROOT/shim" \( -name target -o -name tests \) -prune -o -type f -print | sort); } | sha256sum | cut -c1-12)"
     mkdir -p "$C/cargo"
     [ -e "$shim/uboot-shim" ] && : "${UBOOT_SHIM:=$shim/uboot-shim}"
     args+=(-v "$C/cargo:/cache" -e CARGO_HOME=/cache/home -e CARGO_TARGET_DIR=/cache/target)
@@ -106,18 +106,17 @@ fi
 if [ -n "${UBOOT_SHIM:-}" ]; then
     cp "$UBOOT_SHIM" "$SHIM/uboot-shim"
 else
-    git init -q "$SHIM/p" && git -C "$SHIM/p" fetch -q --depth 1 "$url" "$rev" && git -C "$SHIM/p" checkout -q FETCH_HEAD
     rustv="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$REPO/rust-toolchain.toml")"
     [ -n "$rustv" ] || { echo "no channel in $REPO/rust-toolchain.toml" >&2; exit 1; }
     rust=(-e "RUST=$rustv" -e "RUSTUP=$RUSTUP" -e "RUSTUP_SHA256=$RUSTUP_SHA256")
-    "$PODMAN" run --rm --platform linux/amd64 -v "$SHIM:/out" -v "$ROOT/shim:/shim:ro" "${rust[@]}" \
+    "$PODMAN" run --rm --platform linux/amd64 -v "$SHIM:/out" -v "$REPO:/src:ro" "${rust[@]}" \
         -e DEBIAN_FRONTEND=noninteractive "$UBUNTU" sh -c '
         apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl git gcc libc6-dev make \
             bison flex bc libssl-dev libgnutls28-dev uuid-dev python3 >/dev/null &&
         curl -sSfo /tmp/rustup-init "https://static.rust-lang.org/rustup/archive/$RUSTUP/x86_64-unknown-linux-gnu/rustup-init" &&
         echo "$RUSTUP_SHA256  /tmp/rustup-init" | sha256sum -c && chmod +x /tmp/rustup-init &&
         /tmp/rustup-init -y -q --profile minimal --default-toolchain "$RUST" --target x86_64-unknown-none &&
-        . "$HOME/.cargo/env" && SHIM=/shim sh /out/p/uefi/build.sh /out/uboot-shim'
+        . "$HOME/.cargo/env" && SHIM=/src/ps5/shim sh /src/uefi/build.sh /out/uboot-shim'
     if [ -n "$C" ]; then
         rm -rf "$C"/shim-*
         mkdir -p "$shim"

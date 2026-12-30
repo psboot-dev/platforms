@@ -1,4 +1,4 @@
-# U-Boot's boot command: psboot's uefi/build.sh (UBOOT_BOOTCMD) joins its lines into CONFIG_BOOTCOMMAND.
+# U-Boot's boot command: uefi/build.sh (UBOOT_BOOTCMD) joins its lines into CONFIG_BOOTCOMMAND.
 setenv silent 1
 # The notch's height from m1n1's device tree, for psboot's logo.
 setenv top

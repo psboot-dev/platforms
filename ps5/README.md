@@ -10,7 +10,7 @@ platform kernel below.
 | `crates/psboot-ps5` | psboot with the PS5's plugins (`/bin/psboot` in stage-1), and `psboot-ps5 load` and `blessed` in the OS |
 | `crates/ps5-platform` | what stage-1, an installer and a payload agree on: the M.2 SSD's GPT, roots, `cmdline.txt` |
 | `crates/ps5-install` | the installer: psboot's psboot-install (the runtime that makes every root, stage-1's `auto`, image stores and `store`) with the PS5's targets, the M.2 SSD's partitions and a USB drive's (a blank one's by its size), and its boot files |
-| `shim/` | the PS5's part of psboot's uboot-shim: display, EDID and modes; it draws psboot's boot logo and adds uboot-shim's BGRT, the word psboot |
+| `shim/` | the PS5's part of [`uefi/`](../uefi/README.md)'s uboot-shim: display, EDID and modes; it draws psboot's boot logo and adds uboot-shim's BGRT, the word psboot |
 | `kernel/` | the PS5 kernel source (`source.sh`: Linux, ps5-linux-patches and ps5-linux-image at the `*.rev` pins, as the onboard Wi-Fi's driver is, with `kernel/patches` in the order of `patches/series`), which an image's own PS5 kernel can start from too; psboot's kernel is it with `kernel/psboot.config` |
 | `payload/` | the psboot payload: a web UI in the PS5 browser that installs and starts Linux with ps5-linux-loader (`ps5-payload.yml`: Pages, a ps5-payload-manager repository) |
 | `stage1/` | stage-1: `build.sh`, and the kernel modules it loads (`modules`, `modules.bt`, `modules.net`, `modules.partition`, `modules.installer`) |
@@ -84,8 +84,8 @@ psboot-build, psboot-stub, `psbootctl`, the https plugin's program, the live /in
 come from psboot's CI, `ghcr.io/<owner>/psboot:<commit>` for the commit the lock files pin
 (`podman artifact pull`);
 `PSBOOT_BUILD=`, `PSBOOT_STUB=`, `PSBOOTCTL=`, `PSBOOT_HTTPS=`, `PSBOOT_LIVE=`, `PSBOOT_FILES_PSB=`
-and `PSBOOT_LICENSES=<file>` take others, such as a local psboot's. `uboot-shim` is built
-from psboot's source at that commit with `shim/`.
+and `PSBOOT_LICENSES=<file>` take others, such as a local psboot's. `uboot-shim` is
+[`uefi/`](../uefi/README.md)'s with `shim/`.
 
 The psboot-ps5 command's `display-debug` feature, off by default, adds the display register dump and traces:
 `psboot.ps5.dump_display=1`, `psboot.ps5.trace_display=1`, `psboot.ps5.trace_modes=1` and `psboot-ps5 dump-display <file>`.

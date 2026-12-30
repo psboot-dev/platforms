@@ -1,7 +1,7 @@
 #!/bin/sh
 # In Alpine: mkinitramfs.sh <out.img> <install.img>|"" <modules root>|none
-# In /shim (build.sh's): psboot-build, psboot-stub.efi, psbootctl, psboot-https.so, psboot-live, psboot-files.psb,
-# uboot-shim and psboot's LICENSES.
+# In /shim (build.sh's): psboot-build, psboot-stub.efi, psbootctl, psboot-https.so, psboot-live, psboot-files.psb and
+# psboot's LICENSES.
 set -eu
 # shellcheck disable=SC3040 # busybox ash has it
 set -o pipefail
@@ -67,8 +67,7 @@ install -m 0755 "$T/bundle-make" "$(dirname "$1")/"
 # psboot's, for the rev Cargo.lock pins (build.sh's): it packs the initramfs.
 PSBOOT_BUILD=/shim/psboot-build
 
-# What goes in besides busybox, psboot-ps5 (/bin/psboot) and psboot's uefi set: U-Boot behind a bzImage header,
-# with which psboot gives the OS UEFI (psboot.uefi=0: not), its keymaps, its https plugin, with which
+# What goes in besides busybox and psboot-ps5 (/bin/psboot): psboot's keymaps, its https plugin, with which
 # "Install from bootc" downloads, its live /init (the live set), which "Try without installing" boots an
 # image stored on a USB drive with, and its files plugin, "Boot from file": the program alone, as the modules beside
 # it are for psboot's own kernel.
@@ -81,9 +80,9 @@ pack() { # <root> <out>
     mkdir -p "$sets/base"
     : > "$sets/base/set"
     cp -a "$1" "$sets/base/files"
-    PSBOOT_SETS_DIR="$sets" PSBOOT_INITRD_ONLY=1 PSBOOT_WITH=uefi,keymap,https,live,files PSBOOT_PLUGINS=uefi \
+    PSBOOT_SETS_DIR="$sets" PSBOOT_INITRD_ONLY=1 PSBOOT_WITH=keymap,https,live,files PSBOOT_PLUGINS=keymap \
         PSBOOT_NAME=stage1 PSBOOT_BUSYBOX=/bin/busybox.static \
-        UBOOT_SHIM=/shim/uboot-shim PSBOOT_HTTPS=/shim/psboot-https.so PSBOOT_LIVE=/shim/psboot-live \
+        PSBOOT_HTTPS=/shim/psboot-https.so PSBOOT_LIVE=/shim/psboot-live \
         PSBOOT_FILES="$FILES/usr/lib/psboot/plugins/files.so" \
         "$PSBOOT_BUILD" "$PSBOOT_PS5" "$tree" "$o" | sed '/^base/d; /: 0 modules/d'
     mv "$o/stage1.initrd" "$2"
@@ -193,7 +192,7 @@ install -m 0644 /src/ps5/stage1/ps5-modprobe.conf "$(dirname "$1")/"
 # LICENSES does not have, and that.
 took /bin/busybox.static
 {
-    echo "What psboot-ps5's psboot.efi, ps5-install, psboot-ps5 and psbootctl hold, the licence of each and where its source is."
+    echo "What psboot-ps5's psboot.efi, ps5-install, psboot-ps5 and psbootctl hold, and uboot-shim, the licence of each and where its source is."
     echo
     echo "psboot-ps5: Apache-2.0; https://github.com/${GITHUB_REPOSITORY:-psboot-dev/platforms}/tree/${COMMIT:-main}/ps5"
     sh /src/ps5/kernel/licenses.sh psboot.config
@@ -201,10 +200,11 @@ took /bin/busybox.static
     sort -u "$TAKEN" | sh /src/ps5/stage1/packages.sh |
         sed "s/^\\(linux-firmware-\\([a-z]*\\) [^:]*\\): custom;/\\1: its maker's (the text \\2 below);/"
     echo "Rust's core, alloc and std $(rustc -V | cut -d' ' -f2): MIT OR Apache-2.0; https://github.com/rust-lang/rust"
+    sh /src/uefi/licenses.sh
     # psboot's crates are in its LICENSES.
     sh /src/install/licenses.sh "$target" -p psboot-ps5 -p ps5-install
     for f in /src/ps5/stage1/licenses/*; do printf '\n==> %s <==\n\n' "$(basename "$f" .txt)" && cat "$f"; done
-    printf "\n==> psboot's LICENSES: its release's, which has the stub, U-Boot, psbootctl and the plugins used here <==\n\n"
+    printf "\n==> psboot's LICENSES: its release's, which has the stub, psbootctl and the plugins used here <==\n\n"
     cat /shim/LICENSES
 } > "$(dirname "$1")/LICENSES"
 
