@@ -108,8 +108,8 @@ jobs:
       - name: psboot's test harness
         if: matrix.name == 'bootc' || matrix.name == 'own'
         run: |
-          (cd psboot && sh .github/rust.sh && sh .github/apt.sh install busybox-static e2fsprogs xorriso systemd-ukify \
-            systemd-boot-efi dosfstools mtools fdisk)
+          (cd psboot && sh .github/rust.sh)
+          sh .github/apt.sh install busybox-static e2fsprogs xorriso systemd-ukify systemd-boot-efi dosfstools mtools fdisk
           mkdir -p work/tree/usr/lib && cp -r work/kernel work/tree/usr/lib/modules
       - name: bundle/tests/own.sh
         if: matrix.name == 'own'
