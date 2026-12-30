@@ -49,7 +49,7 @@ static OTHERS: OnceLock<Vec<(String, String)>> = OnceLock::new();
 /// Who signs them ([`SIGNER`]).
 static SIGNED_BY: OnceLock<Option<String>> = OnceLock::new();
 
-/// The config at `path`, before the platform is set.
+/// The bundle, its variants and their signer, from the config at `path`.
 pub fn load(path: &Path) -> Res {
     let conf = match std::fs::read_to_string(path) {
         Err(e) if e.kind() == ErrorKind::NotFound && path == Path::new("/").join(CONF) => String::new(),

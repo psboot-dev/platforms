@@ -229,9 +229,7 @@ pub(crate) fn mounted<T>(dev: &str, ro: bool, f: impl FnOnce(&Path) -> Res<T>) -
     let c = |p: &Path| CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string());
     let (cdev, cat) = (c(Path::new(dev))?, c(&at)?);
     let flags = libc::MS_NODEV | libc::MS_NOSUID | libc::MS_NOEXEC | if ro { libc::MS_RDONLY } else { 0 };
-    let r = unsafe { libc::mount(cdev.as_ptr(), cat.as_ptr(), c"vfat".as_ptr(), flags, std::ptr::null()) };
-    if r != 0 {
-        let e = io::Error::last_os_error();
+    if let Err(e) = psboot_rt::sys_mount(Some(&cdev), &cat, Some(c"vfat"), flags, None) {
         let _ = fs::remove_dir(&at);
         return Err(match e.raw_os_error() {
             Some(libc::EBUSY) => format!("{dev} is in use: it is mounted"),

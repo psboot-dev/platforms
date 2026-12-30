@@ -1,6 +1,7 @@
 //! The kernel's partitions of a disk, told with BLKPG where the kernel does not read the disk's table itself, or
 //! must not read a table of a disk in use again.
 use crate::{Res, dev_name, ok, part_path, wait_for};
+use psboot_blk::root::is_block;
 use std::fs::{self, File};
 use std::io;
 use std::os::fd::AsRawFd;
@@ -38,12 +39,12 @@ struct BlkpgArg {
 /// again once the lock goes. Held from before the disk is opened to write until after that is closed. Open
 /// read-only: closing it is no write that udev answers. None for a disk image.
 pub fn lock(disk: &str) -> Res<Option<File>> {
-    if !fs::metadata(disk).is_ok_and(|m| std::os::unix::fs::FileTypeExt::is_block_device(&m.file_type())) {
+    if !is_block(Path::new(disk)) {
         return Ok(None);
     }
     ok("udevadm", &["settle", "--timeout=10"]);
     let f = File::open(disk).map_err(|e| format!("{disk}: {e}"))?;
-    match wait_for(LOCK_WAIT, || unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0) {
+    match wait_for(LOCK_WAIT, || f.try_lock().is_ok()) {
         true => Ok(Some(f)),
         false => Err(format!("{disk} is locked by another program (flock); not changing it")),
     }
