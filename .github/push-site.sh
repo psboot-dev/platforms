@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: [SITE=<image>] .github/push-site.sh <directory> <ps5|asahi|web>
+# Usage: [SITE=<image>] .github/push-site.sh <directory> <ps5|asahi|pc|web>
 # A platform's directory of the Pages site, as ghcr.io/<owner>/psboot-site:<platform>, signed by the workflow that runs:
 # get-site.sh, by which site.yml deploys all, takes no other. For root's podman, logged in.
 set -euo pipefail

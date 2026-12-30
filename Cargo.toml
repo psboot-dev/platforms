@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["asahi/crates/*", "bundle/boot", "bundle/format", "bundle/make", "install/pins", "install/psboot-install", "install/psboot-method", "ps5/crates/*"]
+members = ["asahi/crates/*", "bundle/boot", "bundle/format", "bundle/make", "install/pins", "install/psboot-install", "install/psboot-method", "pc/psboot-bios", "ps5/crates/*"]
 # Their own workspaces: the payload has the PS5 target, a nightly toolchain and GPL-3.0; the shims, uefi/'s, are no_std.
 exclude = ["pc/shim", "ps5/payload", "ps5/shim", "uefi"]
 
@@ -17,6 +17,7 @@ psboot-build = { git = "https://github.com/psboot-dev/psboot" }
 psboot-blk = { git = "https://github.com/psboot-dev/psboot" }
 psboot-bt = { git = "https://github.com/psboot-dev/psboot" }
 psboot-bootc-layout = { git = "https://github.com/psboot-dev/psboot" }
+psboot-chain = { git = "https://github.com/psboot-dev/psboot", features = ["alloc"] }
 psboot-clock = { git = "https://github.com/psboot-dev/psboot" }
 psboot-core = { git = "https://github.com/psboot-dev/psboot" }
 psboot-formats = { git = "https://github.com/psboot-dev/psboot" }

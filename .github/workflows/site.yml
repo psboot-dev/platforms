@@ -1,6 +1,6 @@
 name: site
 
-# The Pages site, one a repository: a directory for each platform, ps5/, asahi/ and web/, as its workflow last pushed it
+# The Pages site, one a repository: a directory for each platform, ps5/, asahi/, pc/ and web/, as its workflow last pushed it
 # from main and signed it (push-site.sh). web/ is a page, the others files for programs: psboot.dev has the guides.
 
 on:
@@ -33,7 +33,7 @@ jobs:
           i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-site"
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           tags="$(sudo skopeo list-tags --retry-times 3 "docker://$i" | jq -r '.Tags[]')"
-          for p in ps5:ps5-payload asahi:asahi web:web; do
+          for p in ps5:ps5-payload asahi:asahi pc:pc web:web; do
             workflow="${p#*:}.yml" p="${p%:*}"
             grep -qx "$p" <<<"$tags" || { echo "::warning::there is no $i:$p yet"; continue; }
             .github/get-site.sh "site/$p" "$p" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/$workflow@refs/heads/main" ||

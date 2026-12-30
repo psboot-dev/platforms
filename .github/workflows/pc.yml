@@ -1,0 +1,149 @@
+name: pc
+
+# The site's pc/: psboot-bios, which puts psboot on a BIOS PC's disk, and the uboot-shims it and a board take. Their
+# tests boot them in QEMU with the psboot.efi of psboot.rev.
+
+on:
+  push:
+    branches: [main]
+    paths: ["pc/**", "uefi/**", Cargo.toml, Cargo.lock, rust-toolchain.toml, psboot.rev, install/licenses.sh, .github/baseline.sh, .github/get-site.sh, .github/push-site.sh, .github/sign.sh, .github/signing-config.json, .github/workflows/site.yml, .github/workflows/pc.yml, "!pc/tests/**", "!uefi/tests/**", "!**.md"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: pc-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      # As on.push.paths, with the tests and the scripts no file is made of.
+      paths: pc/*|uefi/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|psboot.rev|install/licenses.sh|.github/apt.sh|.github/baseline.sh|.github/rust.sh|.github/changes.sh|.github/workflows/changes.yml|.github/get-site.sh|.github/push-site.sh|.github/sign.sh|.github/signing-config.json|.github/workflows/site.yml|.github/workflows/pc.yml
+
+  build:
+    name: build (${{ matrix.arch }})
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-26.04
+            efi: psboot-x86_64.efi
+            qemu: qemu-system-x86 btrfs-progs xfsprogs dosfstools mtools fdisk
+          - arch: aarch64
+            runner: ubuntu-26.04-arm
+            efi: psboot-aarch64.efi
+            qemu: qemu-system-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      ARCH: ${{ matrix.arch }}
+      EFI: ${{ matrix.efi }}
+      PACKAGES: ${{ matrix.qemu }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: work/u-boot
+          key: u-boot-${{ matrix.arch }}-${{ hashFiles('.github/baseline.sh', 'uefi/build.sh', 'uefi/u-boot.*', 'uefi/*_defconfig', 'uefi/*.cmd', 'uefi/src/slots.rs') }}
+      - name: uboot-shim
+        run: |
+          # shellcheck disable=SC2086 # a list of packages
+          sh .github/apt.sh install gcc make bison flex bc libssl-dev libgnutls28-dev uuid-dev python3 podman cpio zstd e2fsprogs $PACKAGES
+          sh .github/baseline.sh
+          sh .github/rust.sh
+          [ "$ARCH" != x86_64 ] || rustup target add x86_64-unknown-none
+          mkdir -p out
+          KEPT="$PWD/work/u-boot" sh uefi/build.sh "out/uboot-shim-$ARCH" "$ARCH"
+      - name: psboot.efi at psboot.rev
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          p="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot@$(cut -d' ' -f2 psboot.rev)"
+          sudo podman artifact pull -q "$p"
+          sudo podman artifact extract --title "$EFI" "$p" work/psboot.efi
+          sudo chown "$(id -u)" work/psboot.efi
+      - name: The shim starts it, and what is around it
+        run: uefi/tests/shim.sh "out/uboot-shim-$ARCH" work/psboot.efi work/logs
+      - name: psboot-bios, and what the site has beside it
+        if: matrix.arch == 'x86_64'
+        run: |
+          t=x86_64-unknown-linux-musl
+          rustup target add $t
+          UBOOT_SHIM="$PWD/out/uboot-shim-x86_64" RUSTFLAGS="-C force-unwind-tables=no -C relocation-model=static" \
+            cargo build -q --release --locked --target $t -p psboot-bios
+          cp target/$t/release/psboot-bios pc/psboot-bios-update.service out/
+          COMMIT="$(git rev-parse HEAD)"
+          export COMMIT
+          {
+            echo "What psboot-bios and the uboot-shims hold, the licence of each and where its source is."
+            echo
+            echo "psboot-bios: Apache-2.0; https://github.com/$GITHUB_REPOSITORY/tree/$COMMIT/pc"
+            echo "psboot's crates: Apache-2.0; https://github.com/$GITHUB_REPOSITORY_OWNER/psboot/tree/$(cut -d' ' -f1 psboot.rev)"
+            sh install/licenses.sh $t -p psboot-bios
+            sh uefi/licenses.sh
+          } > out/LICENSES
+      - name: A BIOS PC's disks
+        if: matrix.arch == 'x86_64'
+        run: pc/tests/bios.sh out/psboot-bios work/psboot.efi work/logs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: logs-${{ matrix.arch }}
+          path: work/logs
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pc-${{ matrix.arch }}
+          path: out
+          retention-days: 7
+
+  # Apart from the build, whose programs get no token that can push or sign.
+  push-site:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pc-*
+          merge-multiple: true
+          path: site
+      - name: The directory of the site
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          (cd site && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          .github/push-site.sh site pc
+
+  site:
+    needs: push-site
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/site.yml
+    permissions:
+      contents: read
+      packages: read
+      pages: write
+      id-token: write

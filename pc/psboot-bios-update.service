@@ -1,0 +1,16 @@
+# On a BIOS PC, in place of psbootctl's part of psboot-update.service: the psboot.efi of the system's package or image,
+# /usr/lib/psboot/psboot.efi, where the disk's MBR starts it, when it is newer; and the boot code, where the file's
+# blocks or psboot-bios changed. The plugins and the rest are psboot-update.service's, after it.
+[Unit]
+Description=Update psboot and its BIOS boot code
+ConditionPathExists=!/etc/initrd-release
+After=local-fs.target boot.mount boot-efi.mount efi.mount
+Before=psboot-update.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/psboot-bios --graceful update
+
+[Install]
+WantedBy=multi-user.target

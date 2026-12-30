@@ -1,0 +1,15 @@
+[package]
+name = "psboot-bios"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+libc.workspace = true
+psboot-blk.workspace = true
+psboot-chain.workspace = true
+psboot-core.workspace = true
+psboot-formats.workspace = true
+psboot-rt.workspace = true

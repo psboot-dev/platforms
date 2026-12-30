@@ -1,0 +1,65 @@
+#!/bin/busybox sh
+# pc/tests/bios.sh's: psboot-bios on a disk of each kind, in a Linux started without UEFI, as a BIOS PC's is.
+/bin/busybox --install -s /bin
+mount -t proc proc /proc && mount -t sysfs sys /sys && mount -t devtmpfs dev /dev
+for m in virtio_pci virtio_blk vfat nls_cp437 nls_iso8859_1 xfs btrfs ext4; do modprobe $m 2> /dev/null; done
+export PATH=/bin:/usr/bin:/usr/local/bin
+efi=/files/psboot.efi
+mkdir -p /boot/efi /m /tmp /usr/local/bin
+failed() { echo "TEST-FAILED $*"; poweroff -f; }
+entry() { # <directory> <name> [<the directory on its file system>]
+    mkdir -p $1/loader/entries && cp /files/vmlinuz /files/final.img $1/
+    printf '%s\n' "title $2" "linux $3/vmlinuz" "initrd $3/final.img" "options console=ttyS0 test=$2" > $1/loader/entries/$2.conf
+}
+again() { # <directory>: psboot.efi in other blocks
+    mv $1/EFI/psboot $1/EFI/was && mkdir $1/EFI/psboot && cp $1/EFI/was/psboot.efi $1/EFI/psboot/ && sync
+}
+start() { dd if=$1 bs=1M count=2 2> /dev/null | md5sum; }
+installed() { # <disk> <how>
+    psboot-bios | tee /dev/console | grep -q "$1: its MBR starts .*/EFI/psboot/psboot.efi, $2" || failed "$1: not $2"
+}
+
+# On an ESP, by its blocks; what a BIOS cannot start is refused.
+mount -t vfat /dev/vda2 /boot/efi && mkdir /boot/efi/EFI && entry /boot/efi esp || failed esp
+psboot-bios install $efi && failed "esp: without a disk"
+psboot-bios install $efi /dev/vda2 && failed "esp: on a partition"
+psboot-bios install $efi /dev/vdb && failed "esp: on another disk"
+psboot-bios install $efi /dev/vda || failed "esp: install"
+[ "$(cat /boot/efi/psboot/kept-by)" = psboot-bios ] || failed "esp: no psboot/kept-by"
+again /boot/efi
+installed /dev/vda "but not as it is there now"
+psbootctl --graceful update $efi || failed "esp: psbootctl update"
+installed /dev/vda "but not as it is there now"
+psboot-bios update $efi || failed "esp: update"
+installed /dev/vda "by its blocks, else by U-Boot"
+psbootctl config set test.config=1 || failed "esp: config"
+umount /boot/efi && rmdir /boot/efi
+
+# On xfs, which U-Boot does not read; removed, the disk starts as before.
+mount -t xfs /dev/vdb2 /boot && entry /boot xfs || failed xfs
+before=$(start /dev/vdb)
+psboot-bios install /dev/vdb $efi || failed "xfs: install"
+[ "$before" != "$(start /dev/vdb)" ] && psboot-bios remove && [ ! -e /boot/EFI/psboot ] || failed "xfs: remove"
+[ "$before" = "$(start /dev/vdb)" ] || failed "xfs: not the boot code from before"
+psboot-bios install $efi /dev/vdb && psboot-bios install $efi || failed "xfs: again"
+installed /dev/vdb "by its blocks only"
+psbootctl config set test.config=1 || failed "xfs: config"
+umount /boot
+
+# On btrfs, where U-Boot looks it up.
+mount -t btrfs -o subvol=root /dev/vdc2 /m && mount --bind /m/boot /boot && entry /boot btrfs /boot || failed btrfs
+psboot-bios install $efi /dev/vdc || failed "btrfs: install"
+installed /dev/vdc "by U-Boot only"
+psbootctl config set test.config=1 || failed "btrfs: config"
+umount /boot && umount /m
+
+# On an MBR disk's ext4, moved behind the boot code's back.
+mount -t ext4 /dev/vdd1 /m && mkdir /m/boot && mount --bind /m/boot /boot && entry /boot ext4 /boot || failed ext4
+psboot-bios install $efi /dev/vdd || failed "ext4: install"
+installed /dev/vdd "by its blocks, else by U-Boot"
+psbootctl config set test.config=1 || failed "ext4: config"
+again /boot
+umount /boot && umount /m
+echo TEST-FINAL installed
+sleep 1
+poweroff -f
