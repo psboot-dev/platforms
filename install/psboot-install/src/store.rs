@@ -20,7 +20,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::Ordering;
 
 /// Where the image's layout is in the runtime, read-only: the method's `--source oci:SOURCE`.
 pub const SOURCE: &str = "/run/psboot-install/source";
@@ -51,18 +51,12 @@ pub fn mount(dev: &str, kind: &str, write: bool) -> Res<Mount> {
     if let Some(dir) = mounted_at(dev) {
         return Ok(Mount { dev: dev.into(), dir, ours: false });
     }
-    static N: AtomicU32 = AtomicU32::new(0);
-    let dir = PathBuf::from(format!(
-        "/run/psboot-install.store.{}.{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    // An ext4 journal is not replayed: nothing is written to a partition read from.
+    let dir = crate::mount_dir()?;
+    // An ext4 journal is not replayed: nothing is written to a partition read from. Nothing of a drive is run.
     let opts = match (write, kind) {
-        (true, _) => "rw",
-        (false, "ext4") => "ro,noload",
-        (false, _) => "ro",
+        (true, _) => "rw,nosuid,nodev,noexec",
+        (false, "ext4") => "ro,noload,nosuid,nodev,noexec",
+        (false, _) => "ro,nosuid,nodev,noexec",
     };
     let r = run("mount", &["-t", kind, "-o", opts, dev, &dir.to_string_lossy()], 0);
     if let Err(e) = r {
@@ -92,10 +86,7 @@ fn candidates(sys: &Path, also: &[String], skip: &[String], installs_to: &dyn Fn
         .flatten()
         .map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
-            let disk = e.path().join("partition").exists().then(|| {
-                let parent = fs::canonicalize(e.path()).ok().and_then(|p| Some(p.parent()?.file_name()?.to_owned()));
-                parent.map_or_else(String::new, |p| p.to_string_lossy().into_owned())
-            });
+            let disk = crate::udev::disk_of(sys, &name).filter(|(_, n)| n.is_some()).map(|(disk, _)| disk);
             (name, disk)
         })
         .collect();
@@ -147,8 +138,8 @@ pub fn on_disk(disk: &str) -> Option<String> {
 
 /// Whether the partition dev is on disk `name`.
 fn part_of(dev: &str, name: &str) -> bool {
-    let p = config().sys_block.join(dev.trim_start_matches("/dev/"));
-    fs::canonicalize(p).ok().and_then(|p| Some(p.parent()?.file_name()? == name)).unwrap_or(false)
+    let on = crate::udev::disk_of(&config().sys_block, dev.trim_start_matches("/dev/"));
+    on.is_some_and(|(disk, n)| n.is_some() && disk == name)
 }
 
 /// An image's layout in a store, checked.
@@ -363,25 +354,27 @@ impl Found {
     }
 }
 
-/// The disk a partition is on: itself for a whole disk.
-fn disk_of(dev: &str) -> String {
-    let name = dev.trim_start_matches("/dev/");
-    crate::udev::disk_of(&config().sys_block, name).map_or_else(|| name.to_string(), |(disk, _)| disk)
+/// The disks the block device `dev` is on in `sys`: a partition's, itself for a whole disk, and those under a mapped
+/// device (LUKS, LVM).
+fn disks_of(sys: &Path, dev: &str) -> Vec<String> {
+    let name = fs::canonicalize(dev).map_or(dev.to_string(), |p| p.to_string_lossy().into_owned());
+    let all = psboot_blk::root::beneath(name.trim_start_matches("/dev/"), sys);
+    all.into_iter().map(|n| crate::udev::disk_of(sys, &n).map_or(n, |(disk, _)| disk)).collect()
 }
 
 /// Why a store may not go on dev: the disk the installer installs to, or the drive the running system is on.
 fn refused(dev: &str) -> Option<String> {
-    let disk = disk_of(&fs::canonicalize(dev).map_or(dev.to_string(), |p| p.to_string_lossy().into_owned()));
-    if let Some(what) = platform().installs_to(&disk) {
+    let sys = &config().sys_block;
+    let on = disks_of(sys, dev);
+    let disk = &on[0];
+    if let Some(what) = platform().installs_to(disk) {
         return Some(format!("{dev} is on {what}, which {} installs to", names().words.command));
     }
     let running = mounts::table()
         .into_iter()
         .filter(|(d, at, _)| d.starts_with("/dev/") && (at == Path::new("/") || at == Path::new("/sysroot")));
-    running
-        .map(|(d, _, _)| disk_of(&fs::canonicalize(&d).map_or(d.clone(), |p| p.to_string_lossy().into_owned())))
-        .any(|d| d == disk)
-        .then(|| format!("{dev} is on the drive this system runs from"))
+    let mut running = running.flat_map(|(d, _, _)| disks_of(sys, &d));
+    running.any(|d| on.contains(&d)).then(|| format!("{dev} is on the drive this system runs from"))
 }
 
 /// Bytes free for an unprivileged writer under dir.
@@ -755,9 +748,13 @@ mod tests {
             ("virtual/loop3", false),
             ("virtual/loop3/loop3p1", true),
             ("virtual/zram0", false),
+            ("virtual/dm-0", false),
         ] {
             dev(p, part);
         }
+        fs::create_dir_all(block.join("dm-0/slaves/sda2")).unwrap();
+        assert_eq!(disks_of(&block, "/dev/dm-0"), ["dm-0", "sda"]);
+        assert_eq!(disks_of(&block, "/dev/nvme0n1p1"), ["nvme0n1"]);
         let c = |also: &[&str], skip: &[&str]| {
             let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
             candidates(&block, &s(also), &s(skip), &|d| d.starts_with("nvme"))

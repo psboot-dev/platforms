@@ -6,7 +6,7 @@ use crate::runtime;
 use crate::signature::{Signed, Signer};
 use crate::store::Layout;
 use crate::variant::{self, Os};
-use crate::{Res, esp, label, log, step, wait_for, warn};
+use crate::{Res, esp, label, log, step, sync_all, wait_for, warn};
 use bundle_format::{
     DIGESTS, DIR, DUE, EFI, ESP, FILES, FORMAT, GOOD, HOOK, IMAGE, KERNEL, NATIVE, NEW, PREVIOUS, RELEASE, RUN,
     SIGNATURE, SIGNED, SIGNER, SUMS, TRIES, VARIANTS, kept, native_in, readable, words,
@@ -20,7 +20,6 @@ use std::collections::BTreeSet;
 use std::ffi::CString;
 use std::fs::{self, File, Permissions, TryLockError};
 use std::io::Write;
-use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -150,15 +149,6 @@ fn mark_in(top: &Path) -> Res<bool> {
     }
     fs::create_dir_all(&dir).map_err(|e| at(&dir, e))?;
     sync_all(top).map(|()| true)
-}
-
-/// The file system `dir` is on, synced.
-fn sync_all(dir: &Path) -> Res {
-    let d = File::open(dir).map_err(|e| at(dir, e))?;
-    match unsafe { libc::syncfs(d.as_raw_fd()) } {
-        0 => Ok(()),
-        _ => Err(at(dir, std::io::Error::last_os_error())),
-    }
 }
 
 /// `f` on a thread with mounts of its own and an empty /run, where [`esp::mounted`] makes its directory: the system's
