@@ -577,6 +577,22 @@ fn a_usb_drive_without_linux() {
     assert!(read(&blank) == before, "the installer erases it, not the payload");
     assert_eq!(fs::read_dir(p(DATA)).unwrap().count(), 0, "the installer from memory: nothing on /data");
     assert!(payload.log().contains(&format!("it ERASES {dev} (96 MiB)")));
+
+    eprintln!("=== Cancel once the installer is on its way to Linux: the loader gets no last byte ===");
+    drop(loader);
+    let told = || payload.log().matches("it ERASES").count();
+    let (n, ends) = (told(), payload.ends("reinstall").len());
+    payload.post("reinstall", &install(dev));
+    assert!(until(60, || told() > n));
+    payload.post("cancel", "{}");
+    let (mut c, _) = TcpListener::bind(&at).unwrap().accept().unwrap();
+    c.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    let mut sent = vec![];
+    c.read_to_end(&mut sent).unwrap();
+    assert_eq!(sent.len(), elf.len() + 8 + 24 + 2048 + got.kernel.len() + got.initrd.len() - 1);
+    assert!(until(60, || payload.ends("reinstall").len() > ends));
+    let end = payload.ends("reinstall").pop().unwrap();
+    assert_eq!(end, "reinstall: FAILED: the boot files to the loader: cancelled");
 }
 
 #[test]
@@ -625,6 +641,13 @@ fn install_at_the_next_start() {
     File::create(p("fs/dev/da0")).unwrap().set_len(8 << 20).unwrap();
     pipe(&ps5.w.0, "sfdisk", &["--quiet", "fs/dev/da0"], b"label: gpt\nstart=2048, size=4096, name=ps5root\n");
     assert_eq!(payload.json("status")["usb"]["fs"], "none");
+
+    eprintln!("=== a root with a label of its own, which cmdline.txt names: the new one is ps5root ===");
+    btrfs[0x1012b..0x10132].copy_from_slice(b"games\0\0");
+    ps5.put_root(&btrfs);
+    fs::write(p(USB).join("cmdline.txt"), "quiet psboot.root=LABEL=games\nkept\n").unwrap();
+    assert!(payload.job("reinstall", &erase(r#"{"image":"ghcr.io/someone/ps5-bazzite:latest"}"#)));
+    assert_eq!(fs::read_to_string(p(USB).join("cmdline.txt")).unwrap(), "quiet psboot.root=LABEL=ps5root\nkept\n");
 }
 
 #[test]
@@ -915,9 +938,14 @@ fn start_linux() {
         "the Wi-Fi typed on the page first, each name once"
     );
 
-    eprintln!("=== no cmdline.txt or vram.txt: the defaults ===");
+    eprintln!("=== no cmdline.txt or vram.txt: the defaults; a Wi-Fi name alone: with the PS5's passphrase ===");
     fs::rename(p("fs/data/linux2/cmdline.txt"), p("fs/data/linux2/cmdline.old")).unwrap();
+    payload.post("settings", r#"{"wifi_ssid":"home \"5G\""}"#);
     let got = sent("{}");
+    payload.post("settings", r#"{"wifi_ssid":""}"#);
+    let conn = cpio_file(&ps5.w, archive(&got.initrd), "psboot/connection.json");
+    let conn: Value = serde_json::from_str(&conn).unwrap();
+    assert_eq!(conn["networks"], json!([{ "ssid": "home \"5G\"", "psk": "pass\\word" }, { "ssid": "open" }]));
     let default = format!("{} psboot.ps5.started_from=none", ps5_platform::DEFAULT_CMDLINE);
     assert_eq!((got.cmdline.as_str(), got.vram), (default.as_str(), 512 << 20));
     fs::rename(p("fs/data/linux2/cmdline.old"), p("fs/data/linux2/cmdline.txt")).unwrap();
@@ -1351,6 +1379,12 @@ fn settings_saved_at_once() {
     for (k, v) in keys {
         assert!(has(&conf, &format!("{k}={v}")), "{k}: {conf}");
     }
+
+    eprintln!("=== settings that are not read are not written over ===");
+    let latin1 = b"image=ghcr.io/x/y:t\nwifi_ssid=caf\xe9\n";
+    fs::write(ps5.p("fs/data/psboot.conf"), latin1).unwrap();
+    assert_eq!(payload.send("settings", br#"{"dryrun":true}"#), 400);
+    assert_eq!(read(&ps5.p("fs/data/psboot.conf")), latin1);
 }
 
 #[test]
