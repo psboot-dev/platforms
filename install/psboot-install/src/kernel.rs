@@ -115,15 +115,19 @@ pub fn command(
     Ok(())
 }
 
-/// Whether psboot started this system on a firmware where psboot-stub starts entries itself: any but U-Boot.
-fn by_the_stub(loader: Option<&str>, firmware: Option<&str>) -> bool {
-    loader.is_some_and(|l| l.contains("psboot")) && !firmware.is_some_and(|f| f.contains("U-Boot"))
+/// Whether the firmware is U-Boot, on which psboot-stub starts no entry itself.
+pub(crate) fn uboot() -> bool {
+    efivar::text("LoaderFirmwareInfo").is_some_and(|f| f.contains("U-Boot"))
+}
+
+/// Whether psboot started this system on a firmware where psboot-stub starts entries itself.
+fn by_the_stub(loader: Option<&str>, uboot: bool) -> bool {
+    loader.is_some_and(|l| l.contains("psboot")) && !uboot
 }
 
 /// [`MARKER`] on the partition psboot was started from, where psboot-stub would start this system past the bundle.
 fn mark() {
-    let var = |name| efivar::text(name);
-    if !by_the_stub(var("LoaderInfo").as_deref(), var("LoaderFirmwareInfo").as_deref()) {
+    if !by_the_stub(efivar::text("LoaderInfo").as_deref(), uboot()) {
         return;
     }
     let marked = home::started_from().ok_or_else(|| "the partition psboot was started from: not found".into());
@@ -493,14 +497,9 @@ pub(crate) fn installed_efi() -> Option<PathBuf> {
     Some(root_var(&target).ok()?.join(DIR).join(EFI[0])).filter(|p| p.is_file())
 }
 
-/// The kernel configurations of the image in `tree`.
-fn tree_configs(tree: &Path) -> Res<Vec<String>> {
-    Ok(Os::of(&image_root(tree)?).configs)
-}
-
 /// The bundle the image in `tree` needs, if any ([`needs`]).
 fn needed(tree: &Path, platform: Option<Bundle>, read: impl FnOnce(&str) -> Res<String>) -> Res<Option<String>> {
-    needs(|| tree_configs(tree), platform, read)
+    needs(|| Ok(Os::of(&image_root(tree)?).configs), platform, read)
 }
 
 /// The bundle the image a store's layout `dir` holds needs, if any, by the kernel configurations in its layers
@@ -1238,9 +1237,8 @@ pub(crate) mod tests {
         assert!(mark_in(&t).is_err());
         fs::remove_file(&t).unwrap();
         let stub = Some("psboot-stub 0.2.0");
-        assert!(by_the_stub(stub, Some("EDK II 1.00")) && by_the_stub(stub, None));
-        assert!(!by_the_stub(stub, Some("Das U-Boot 8233.1")) && !by_the_stub(None, None));
-        assert!(!by_the_stub(Some("systemd-boot 259"), None));
+        assert!(by_the_stub(stub, false) && !by_the_stub(stub, true));
+        assert!(!by_the_stub(None, false) && !by_the_stub(Some("systemd-boot 259"), false));
     }
 
     #[test]

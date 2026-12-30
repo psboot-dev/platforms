@@ -38,6 +38,11 @@ pub fn guid() -> Res<String> {
     Ok(gpt::guid(&g))
 }
 
+/// The GPT type of a root this installer installs: the architecture's, where psboot-blk knows one.
+pub(crate) fn root_type() -> &'static str {
+    if gpt::ROOT.is_empty() { gpt::LINUX_DATA } else { gpt::ROOT }
+}
+
 /// The GPT name of a root labelled `label` that this installer installs.
 pub fn part_name(label: &str) -> Res<String> {
     let name = format!("{MARK}{label}");
@@ -55,9 +60,9 @@ pub fn plan(f: &File, sector: u64, bytes: Option<u64>, label: &str) -> Res<(Vec<
     let room = free::room(sector, (l.first_usable, l.last_usable), l.entries, &was, slots)?;
     let (first_lba, last_lba) = free::sized(&room, sector, bytes)?;
     let name = part_name(label)?;
-    let kind = if gpt::ROOT.is_empty() { gpt::LINUX_DATA } else { gpt::ROOT };
     // Another system on the drive that finds its root by type must not take this one: it boots by root=UUID=.
-    let e = Entry { n: room.slot, kind: kind.into(), uuid: guid()?, name, first_lba, last_lba, attrs: gpt::NO_AUTO };
+    let kind = root_type().into();
+    let e = Entry { n: room.slot, kind, uuid: guid()?, name, first_lba, last_lba, attrs: gpt::NO_AUTO };
     let mut place = format!("in the free space {}", free::place(&room, &was));
     if let Some(r) = free::renumbered(&free::moved(&was, e.n, true, slots), true) {
         place += &format!("; {r}");
@@ -513,26 +518,17 @@ impl Target for Free {
         let a = self.at()?;
         let (disk, e) = (&a.disk, &a.entry);
         let part = format!("{} ({})", part_path(disk, e.n), e.name);
-        if let Some(esp) = a.esp()
-            && let Err(x) = clean_after(&esp, &part_path(disk, e.n), a.esp.as_ref().map_or(&[], |(_, k)| k))
-        {
-            return Err(format!(
-                "{part}, made for it, not removed: {x}; remove it with {} remove {disk} {} --name {} --esp {esp}",
-                names().words.command,
-                e.n,
-                e.name
-            ));
+        let kept = |x: String, esp: &str| {
+            let remove = format!("{} remove {disk} {} --name {}{esp}", names().words.command, e.n, e.name);
+            format!("{part}, made for it, not removed: {x}; remove it with {remove}")
+        };
+        if let Some(esp) = a.esp() {
+            clean_after(&esp, &part_path(disk, e.n), a.esp.as_ref().map_or(&[], |(_, k)| k))
+                .map_err(|x| kept(x, &format!(" --esp {esp}")))?;
         }
         log(&format!("removing {part} again"));
-        match take_back(disk, a.sector, &a.was, e) {
-            Ok(()) => Ok(Some(format!("{part}, made for it, removed again: {disk}'s partitions are as before"))),
-            Err(x) => Err(format!(
-                "{part}, made for it, not removed: {x}; remove it with {} remove {disk} {} --name {}",
-                names().words.command,
-                e.n,
-                e.name
-            )),
-        }
+        take_back(disk, a.sector, &a.was, e).map_err(|x| kept(x, ""))?;
+        Ok(Some(format!("{part}, made for it, removed again: {disk}'s partitions are as before")))
     }
 
     fn open_root(&self, _root: &Root) -> Res<(String, Dev, Option<String>)> {

@@ -45,8 +45,7 @@ pub fn command(root: Option<&str>, force: bool, kernel: impl FnOnce() -> Res) ->
     if let Some(how) = updates(at, other, openrc) {
         println!("nothing updates the bundle by itself here: {how}, once the system runs on it");
     }
-    let uboot = || efivar::text("LoaderFirmwareInfo").is_some_and(|f| f.contains("U-Boot"));
-    if root.is_some() && efivar::there() && !uboot() {
+    if root.is_some() && efivar::there() && !crate::kernel::uboot() {
         println!("psboot starts that system without the bundle's kernel until `sudo psbootctl setup` ran in it once");
     }
     // In a root not booted yet it runs once that system is up.

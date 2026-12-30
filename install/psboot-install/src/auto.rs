@@ -76,7 +76,7 @@ pub fn run(root: &str) -> Res {
     // Before the stores: a bundle's signature is checked by the clock. The file's time was read when the loader started
     // Linux: newer than time= from when its page wrote the settings.
     let time = fs::read_to_string(Path::new("/").join(names().time)).ok();
-    if let Some(t) = handed_time(time.as_deref(), get(conf, settings::TIME), now()) {
+    if let Some(t) = handed_time(time.as_deref(), get(conf, settings::TIME), crate::clock::now()) {
         crate::clock::set_to(t);
     }
     load_modules();
@@ -226,6 +226,14 @@ pub(crate) fn cancelled(e: &str) -> bool {
     e.strip_suffix(CANCELLED).is_some_and(|what| what.is_empty() || what.ends_with(": "))
 }
 
+/// Stops what reads an image once its downloads were told to stop.
+pub(crate) fn downloads_cancelled() -> Res {
+    match psboot_registry::CANCEL.load(std::sync::atomic::Ordering::Relaxed) {
+        true => Err(CANCELLED.into()),
+        false => Ok(()),
+    }
+}
+
 /// A safe point between steps: stops the install when the page or the menu asked to.
 pub fn cancel_point() -> Res {
     match Path::new(CANCEL).exists() {
@@ -249,10 +257,6 @@ impl Drop for Step {
     fn drop(&mut self) {
         let _ = fs::remove_file(STEP);
     }
-}
-
-fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 /// The time to set a clock that reads `now` to: the loader's `file`, else the `setting`, the first that is later.
@@ -312,15 +316,15 @@ fn page(path: &str, query: &str, token: &str) -> (&'static str, Vec<u8>) {
             let from =
                 fs::read_to_string(FROM).map_or(String::new(), |f| format!("<p>Installing {}.</p>", tail(&f, 1)));
             let running = !installers().is_empty();
-            let cancel = match (running, Path::new(CANCEL).exists()) {
+            let cancel_asked = Path::new(CANCEL).exists();
+            let cancel = match (running, cancel_asked) {
                 (true, false) => format!("<button formaction=\"cancel?token={token}\">Cancel the install</button> "),
                 _ => String::new(),
             };
-            let cancel_asked = Path::new(CANCEL).exists();
             let (asking, restart) =
                 restart_button(token, names().restart_into, writing().as_deref(), asked(query), cancel_asked);
             let buttons = format!("<form method=\"post\">{cancel}{restart}</form>");
-            let cancelling = match (running && Path::new(CANCEL).exists(), fs::read_to_string(STEP)) {
+            let cancelling = match (running && cancel_asked, fs::read_to_string(STEP)) {
                 (false, _) => String::new(),
                 (true, Ok(step)) => format!("<p>Cancelling: the install stops after {}.</p>", tail(&step, 1)),
                 (true, Err(_)) => "<p>Cancelling: the install stops before its next step.</p>".to_string(),
