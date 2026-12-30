@@ -16,7 +16,6 @@ CONFIG="$(realpath "${KERNEL_CONFIG:-$HERE/psboot.config}")"
 
 "$HERE/source.sh" "$W"
 "$HERE/mwifiex.sh" "$W"
-read -r PATCHES_TAG _ < "$HERE/ps5-linux-patches.rev"
 if [ -n "${OGC:-}" ]; then
     "$HERE/ogc/merge.sh" "$W/linux"
     read -r OGC_TAG _ < "$HERE/ogc/ogc.rev"
@@ -51,7 +50,6 @@ mkdir -p "$OUT/lib"
 cp -a "$S/lib/modules" "$OUT/lib/"
 cp "$S/boot/bzImage" "$OUT/lib/modules/$KVER/vmlinuz"
 cp "$S/.config" "$OUT/lib/modules/$KVER/config"
-echo "${PATCHES_REF:-$PATCHES_TAG}" > "$OUT/lib/modules/$KVER/patches-ref"
 # moal's options, which stage-1 takes from beside the modules.
 rm -rf "$OUT/lib/modprobe.d"
 [ ! -d "$S/etc/modprobe.d" ] || cp -a "$S/etc/modprobe.d" "$OUT/lib/"
