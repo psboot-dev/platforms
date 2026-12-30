@@ -261,7 +261,11 @@ fn drives() -> Value {
     };
     let usb = disk::find_root().map(|r| {
         let image = disk::usb_image(&r);
-        json!({ "dev": r.dev, "mib": r.size >> 20, "fs": r.fs, "image": image.as_ref().ok(), "image_error": image.err() })
+        let label = ps5_platform::probe::probe(&r.dev).map(|f| f.label);
+        json!({
+            "dev": r.dev, "mib": r.size >> 20, "fs": r.fs, "label": label,
+            "image": image.as_ref().ok(), "image_error": image.err(),
+        })
     });
     let all = disk::drives();
     let all = all.iter().map(|d| json!({ "dev": d.dev, "bytes": d.size, "mib": d.size >> 20, "linux": d.linux }));
@@ -318,7 +322,8 @@ fn status(from_ps5: bool) -> Value {
         "usb_root": fat
             .as_ref()
             .and_then(|d| std::fs::read_to_string(d.join(ps5_platform::CMDLINE_TXT)).ok())
-            .and_then(|c| cmdline::get(&c, cmdline::ROOT).map(str::to_string)),
+            .and_then(|c| cmdline::get(&c, cmdline::ROOT).map(str::to_string))
+            .filter(|r| disk::elsewhere(r, drives["usb"]["label"].as_str())),
         "fat": fat,
         "data_dir_files": data,
         "data_dir_boot": data_dir_boot::has_boot_files(&data_dir),

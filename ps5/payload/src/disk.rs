@@ -6,7 +6,7 @@ use crate::{log, sys};
 use ps5_platform::cmdline;
 use ps5_platform::probe::{PROBE, fs_in, probe};
 use ps5_platform::root::{Disks, PENDING, USB_ROOT};
-use psboot_images::settings::{Backend, EXT4, Filesystem, USB_DATA_GIB, usb_data_gib};
+use psboot_images::settings::{BACKEND, Backend, EXT4, FILESYSTEM, Filesystem, IMAGE, USB_DATA_GIB, usb_data_gib};
 use std::fs::{File, OpenOptions};
 use std::io::ErrorKind;
 use std::os::unix::fs::FileExt;
@@ -80,6 +80,12 @@ fn what(dev: &Path) -> Option<&'static str> {
 /// A file system labelled ps5root, or a root reinstall() or the installer emptied.
 fn labelled(dev: &Path) -> bool {
     what(dev).is_some_and(|w| w == "pending" || w != "none" && probe(dev).is_some_and(|f| f.label == USB_ROOT))
+}
+
+/// Whether the root a cmdline.txt names (its psboot.root=) is not the USB drive's, whose file system has `label`:
+/// stage-1 finds the one labelled ps5root itself.
+pub fn elsewhere(root: &str, label: Option<&str>) -> bool {
+    root.strip_prefix("LABEL=").is_none_or(|l| l != USB_ROOT && Some(l) != label)
 }
 
 /// A file system labelled ps5root or a root left for the installer; else the partition named ps5root the installer
@@ -222,7 +228,7 @@ fn erase(drive: &Path, image: &str, fs: &str, backend: &str) -> Result<(), Strin
     crate::registry::find_layer(image)?;
     let mut files = crate::data_dir_boot::set_boot_files()?;
     let settings = crate::settings::installer(
-        &format!("image={image}\nfilesystem={fs}\nbackend={backend}\n{data}"),
+        &format!("{IMAGE}={image}\n{FILESYSTEM}={fs}\n{BACKEND}={backend}\n{data}"),
         crate::settings::InstallTarget::Usb(Some(d.size)),
     );
     let installer = crate::data_dir_boot::installer(&files, settings.as_bytes())?;
@@ -243,14 +249,14 @@ fn in_linux(root: &Root, fat: Option<PathBuf>, image: &str, fs: &str, backend: &
     let dir = fat.ok_or("the USB drive's FAT partition is not mounted")?;
     let files = crate::data_dir_boot::set_boot_files()?;
     let cmdline = std::fs::read_to_string(dir.join(ps5_platform::CMDLINE_TXT)).unwrap_or_default();
-    if let Some(r) = cmdline::get(&cmdline, cmdline::ROOT).filter(|r| *r != format!("LABEL={USB_ROOT}")) {
+    if let Some(r) = cmdline::get(&cmdline, cmdline::ROOT).filter(|r| elsewhere(r, None)) {
         log(&format!(
             "cmdline.txt has {}={r}: after the install, Linux starts from there, not from the USB drive",
             cmdline::ROOT
         ));
     }
     let settings = crate::settings::installer(
-        &format!("image={image}\nfilesystem={fs}\nbackend={backend}\n"),
+        &format!("{IMAGE}={image}\n{FILESYSTEM}={fs}\n{BACKEND}={backend}\n"),
         crate::settings::InstallTarget::Usb(None),
     );
     let installer = crate::data_dir_boot::installer(&files, settings.as_bytes())?;
@@ -291,6 +297,14 @@ fn arm(dir: &Path, root: &Root, shim: &[u8], installer: &[u8]) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_root_on_the_usb_drive_is_not_elsewhere() {
+        assert!(!elsewhere("LABEL=ps5root", None));
+        assert!(!elsewhere("LABEL=games", Some("games")), "as the installer names a root with a label of its own");
+        assert!(elsewhere("LABEL=ps5root-m2", Some("games")) && elsewhere("LABEL=games", None));
+        assert!(elsewhere("UUID=0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", Some("games")));
+    }
 
     #[test]
     fn root_swapped() {
