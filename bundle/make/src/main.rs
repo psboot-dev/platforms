@@ -1,9 +1,8 @@
-//! A kernel bundle (docs/bundle.md), which psboot boots for an image whose kernel the
-//! machine does not run. bundle.img is an archive the kernel unpacks after the image's initramfs: the kernel's modules,
-//! the firmware, files/initrd's unit, and files/run with PSBOOT_BUNDLE_RUN over it, which the unit puts in /run. The
-//! image's initramfs must start systemd (dracut's do), be initramfs-tools' or busybox and a script (namiOS'), or have an /init
-//! for another init that keeps
-//! the /run it finds.
+//! A kernel bundle (docs/bundle.md), which psboot boots for an image whose kernel the machine does not run. bundle.img
+//! is an archive the kernel unpacks after the image's initramfs: the kernel's modules, the firmware, files/initrd's
+//! unit, and files/run with PSBOOT_BUNDLE_RUN over it, which the unit puts in /run. The image's initramfs must start
+//! systemd (dracut's do), be initramfs-tools' or busybox and a script (namiOS'), or have an /init for another init
+//! that keeps the /run it finds.
 use bundle_format::{
     ARCHIVE, CMDLINE, DIR, EFI, ESP, FILE_MAX, FILES, FORMAT, KERNEL, NATIVE, OPTIONAL, RELEASE, SIGNER, SUMS, TO_RUN,
     TO_RUN_OWN, UNITS, VERSION, kept,
@@ -400,7 +399,7 @@ mod tests {
     /// `esp` say.
     #[test]
     fn a_bundle() {
-        let Ok(dir) = scratch() else { return };
+        let dir = scratch().unwrap();
         let (m, k) = (dir.join("modules"), dir.join("modules/7.0.1"));
         fs::create_dir_all(k.join("kernel/drivers")).unwrap();
         fs::write(k.join("kernel/drivers/a.ko"), "module").unwrap();
@@ -441,9 +440,6 @@ mod tests {
         assert!(make(&m, &out, &i).unwrap_err().starts_with("PSBOOT_BUNDLE_NATIVE"));
         i.signer = Some("https://github.com/a/b/w@main".into());
         i.native = vec!["CONFIG_X86_PS5".into(), "CONFIG_Y".into()];
-        if Command::new("zstd").arg("-V").output().is_err() {
-            return;
-        }
         assert_eq!(make(&m, &out, &i), Err("SIGNER without IMAGE".into()));
         i.image = Some("ghcr.io/a/platform:latest".into());
         make(&m, &out, &i).unwrap();
