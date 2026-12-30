@@ -4,15 +4,12 @@ use crate::registry::{Reference, test_hook};
 use psboot_images::known::{self, Known};
 use serde_json::{Value, json};
 
-/// For the page: `{images: [{ref, name}]}`.
+/// For the page: `{images: [{ref, name, system, desktop}]}`.
 pub fn list() -> Value {
-    let images = known::builtin().into_iter().map(|k| json!({ "ref": k.image, "name": k.name }));
+    let images = known::builtin()
+        .into_iter()
+        .map(|k| json!({ "ref": k.image, "name": k.name, "system": k.system, "desktop": k.desktop }));
     json!({ "images": images.collect::<Vec<_>>() })
-}
-
-/// The first of them.
-pub fn first() -> Option<String> {
-    known::builtin().into_iter().next().map(|k| k.image)
 }
 
 /// The installer runtime by its digest, which an image store gets beside an image: psboot's pin, which the installer

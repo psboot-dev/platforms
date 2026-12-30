@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>psboot</title>
+<style>
+  /* For the PS5's browser too, a WebKit without gap in a flex box, :focus-visible or aspect-ratio. The colours are
+     those of psboot's own menu. */
+  @font-face { font-family: Inter; src: url(inter.otf); }
+  @font-face { font-family: Inter; font-weight: 600; src: url(inter-semibold.otf); }
+  :root { color-scheme: dark; --text: #f3f5f8; --dim: #9aa3af; --accent: #5aa0ff; --pick: #2f6fed; --line: rgba(243, 245, 248, .1); --sheet: rgba(255, 255, 255, .05); --over: rgba(255, 255, 255, .13); }
+  html { font-size: 16px; height: 100%; background: #0c0e11 radial-gradient(ellipse at 50% 50%, #2c313a, #0c0e11 85%) fixed; }
+  /* On a TV as large as psboot's menu. */
+  @media (min-width: 1120px) { html { font-size: 1.25vw; } }
+  @media (min-width: 1120px) and (min-aspect-ratio: 16/9) { html { font-size: 2.2222vh; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100%; color: var(--text); font: 1rem/1.4 Inter, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+  h1 { margin: 0; font-size: 1.6rem; font-weight: 600; line-height: 1.25; }
+  h2 { margin: .9rem .9rem .2rem; font-size: .75rem; font-weight: 600; color: var(--dim); }
+  p { margin: .4rem 0 0; }
+  .dim { color: var(--dim); }
+  .small { font-size: .8rem; }
+  .warn { color: #ffc94d; }
+  button, input, textarea { font: inherit; color: inherit; margin: 0; }
+  button { display: block; border: 1px solid transparent; background: none; text-align: left; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus { outline: none; }
+  .keys button:focus, .keys input:focus, .keys textarea:focus, button:not(:disabled):hover { background: var(--over); border-color: rgba(243, 245, 248, .28); }
+  .icon { flex: none; width: 2rem; height: 2rem; }
+
+  .sheet { margin-top: 1.1rem; padding: .35rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--sheet); box-shadow: 0 .6rem 1.6rem rgba(0, 0, 0, .3); }
+  .row { display: flex; align-items: center; width: 100%; min-height: 2.6rem; padding: .45rem .8rem; border-radius: .55rem; border: 1px solid transparent; }
+  .row > .icon { margin: -.3rem .5rem -.3rem -.4rem; }
+  .row .what { flex: 1; min-width: 0; }
+  .row .what .small { display: block; }
+  .row .value { flex: none; max-width: 55%; margin-left: 1rem; color: var(--dim); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.on { background: var(--sheet); }
+  .pick { display: flex; align-items: center; margin: -.2rem -.4rem -.2rem 1rem; }
+  .pick button { width: 2.4rem; height: 2.2rem; border-radius: .5rem; text-align: center; color: var(--dim); }
+  .pick span { min-width: 5.5rem; padding: 0 .3rem; text-align: center; }
+  .button { display: inline-block; min-height: 2.5rem; padding: .5rem 1.2rem; border-radius: .55rem; background: rgba(255, 255, 255, .08); }
+  .button.go { background: var(--pick); font-weight: 600; }
+  .keys .button.go:focus, .button.go:not(:disabled):hover { background: #4a86ff; border-color: rgba(255, 255, 255, .7); }
+  .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; margin: 1.2rem -.3rem 0; }
+  .buttons .button { margin: .3rem; }
+  input, textarea { width: 100%; padding: .55rem .8rem; border: 1px solid rgba(243, 245, 248, .2); border-radius: .55rem; background: rgba(0, 0, 0, .3); -webkit-appearance: none; }
+  textarea { min-height: 8rem; font-size: .9rem; }
+  label { display: block; padding: .5rem .8rem; }
+  .row input { flex: none; width: 10rem; margin: 0 0 0 1rem; }
+  label input, label textarea { margin-top: .3rem; }
+
+  .center { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 2.5rem 1rem; }
+  .center > .in { width: 100%; max-width: 40rem; }
+  .center h1, .center .about { text-align: center; }
+  .center h1 { font-size: 1.3rem; }
+
+  .logo { display: block; height: 4.6rem; margin: 0 auto 2.2rem; mix-blend-mode: lighten; }
+  .tiles { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; margin: 0 -.4rem; }
+  .steps .tiles { justify-content: flex-start; margin: 1rem -.9rem 0; }
+  .tile { width: 11.4rem; margin: .4rem; padding: 1.3rem .7rem 1rem; border-radius: 1rem; text-align: center; }
+  .steps .tile { width: 9.4rem; margin: .1rem; }
+  .tile.on { background: var(--sheet); }
+  .tile b { display: block; margin-top: .8rem; font-weight: 600; }
+  .steps .tile b { font-weight: 400; margin-top: .6rem; }
+  .face { display: block; width: 5.4rem; height: 5.4rem; margin: 0 auto; border-radius: 1.2rem; background: linear-gradient(#7c828c, #4b5058); font: 600 2.9rem/5.4rem Inter, system-ui, sans-serif; text-align: center; }
+  .face .icon { width: 100%; height: 100%; }
+  .steps .face { width: 3.8rem; height: 3.8rem; border-radius: .8rem; font-size: 2rem; line-height: 3.8rem; }
+
+  .phone { display: flex; align-items: center; justify-content: center; margin-top: 2.6rem; }
+  .phone img { width: 7.5rem; height: 7.5rem; margin-right: 1.2rem; border-radius: .5rem; image-rendering: pixelated; }
+  .phone code { display: block; font: inherit; font-size: 1.1rem; word-break: break-all; -webkit-user-select: all; user-select: all; }
+
+  .steps { display: flex; min-height: 100vh; }
+  .rail { flex: none; width: 23%; padding: 4.4rem 1.3rem 2rem; border-right: 1px solid var(--line); background: rgba(255, 255, 255, .03); }
+  .rail h1 { padding: 0 .8rem; font-size: 1.35rem; }
+  .rail ol { list-style: none; margin: 1.6rem 0 0; padding: 0; }
+  .rail li { display: flex; align-items: center; min-height: 2.9rem; padding: .3rem .6rem; border: 1px solid transparent; border-radius: .55rem; color: var(--dim); line-height: 1.2; }
+  .rail li.now { background: var(--over); border-color: rgba(243, 245, 248, .2); color: var(--text); font-weight: 600; }
+  .rail li.done { color: var(--text); }
+  .rail .no { flex: none; width: 1.6rem; height: 1.6rem; margin-right: .7rem; border-radius: 50%; background: rgba(255, 255, 255, .1); font-size: .8rem; line-height: 1.6rem; text-align: center; }
+  .rail .now .no, .rail .done .no { background: var(--pick); color: #fff; }
+  .rail .no .icon { display: block; width: 1.6rem; height: 1.6rem; }
+  .rail .small { display: block; color: var(--dim); font-weight: 400; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 4.2rem 6% 1.6rem; }
+  .main .grow { flex: 1; }
+
+  .drive { padding: .7rem .9rem .3rem; }
+  .drive .name { display: flex; align-items: center; font-weight: 600; }
+  .drive .name .icon { margin: -.5rem .2rem -.5rem -.5rem; }
+  .drive .name .on { flex: 1; }
+  .bar { display: flex; height: 1.2rem; margin: .5rem 0 .3rem; }
+  .bar i { display: block; min-width: .4rem; margin-right: 2px; border-radius: .2rem; background: rgba(243, 245, 248, .35); }
+  .bar i.new { background: var(--accent); }
+  .key { display: inline-block; margin-right: 1.1rem; }
+  .key::before { content: ""; display: inline-block; width: .55rem; height: .55rem; margin-right: .4rem; border-radius: 2px; background: rgba(243, 245, 248, .45); }
+  .key.new::before { background: var(--accent); }
+
+  .progress { height: .45rem; margin: 1.4rem 0 .5rem; border-radius: .3rem; background: rgba(243, 245, 248, .15); overflow: hidden; }
+  .progress i { display: block; height: 100%; border-radius: .3rem; background: var(--accent); }
+  .progress i.wait { width: 30%; -webkit-animation: wait 1.6s ease-in-out infinite alternate; animation: wait 1.6s ease-in-out infinite alternate; }
+  @-webkit-keyframes wait { to { margin-left: 70%; } }
+  @keyframes wait { to { margin-left: 70%; } }
+  .tick { width: 4.2rem; height: 4.2rem; margin-bottom: 1.2rem; border-radius: 50%; background: var(--pick); }
+  .tick.bad { background: #8d3a34; }
+  .tick .icon { width: 100%; height: 100%; }
+  .center .tick { margin-left: auto; margin-right: auto; }
+  .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  pre { max-height: 60vh; margin: 0; padding: .7rem .9rem; overflow: auto; font: .8rem/1.5 ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; }
+
+  #strip { position: fixed; left: 50%; top: .8rem; z-index: 1; -webkit-transform: translateX(-50%); transform: translateX(-50%); padding: .4rem 1.1rem; border-radius: 1.2rem; background: var(--pick); }
+  #ask { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 2; overflow: auto; background: rgba(8, 10, 13, .82); }
+  #ask .center { min-height: 100%; }
+  #ask .sheet { background: #23272e; }
+
+  @media (max-width: 899px) {
+    .steps { display: block; }
+    .rail { width: auto; padding: 1rem 1rem .7rem; border: 0; border-bottom: 1px solid var(--line); }
+    .rail h1 { display: none; }
+    .rail ol { display: flex; justify-content: space-between; margin: 0; }
+    .rail li, .rail li.now { display: block; flex: 1; min-height: 0; padding: 0; border: 0; background: none; font-size: .75rem; text-align: center; }
+    .rail .no { display: block; margin: 0 auto .25rem; }
+    .rail .small { display: none; }
+    .main { min-height: calc(100vh - 5rem); padding: 1.6rem 1rem 1rem; }
+    .steps .tiles { justify-content: center; margin: 1rem -.5rem 0; }
+    .steps .tile { width: 47%; }
+    .tile { width: 46%; margin: 1%; }
+    .phone { display: block; text-align: center; }
+    .phone img { margin: 0 0 .8rem; }
+    .row .value { max-width: 48%; }
+    .button { flex: 1; text-align: center; white-space: nowrap; }
+  }
+</style>
+<body>
+<button id="strip" hidden></button>
+<div id="app"></div>
+<div id="ask" hidden></div>
+<script>
+  // psboot-ui's icons.
+  var LINE = 'fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"';
+  var ICONS = {
+    disk: '<rect x="30" y="48" width="68" height="32" rx="6" fill="#fff"/><circle cx="84" cy="64" r="5" fill="#4b5058"/><path d="M40 64h28" stroke="#4b5058" stroke-width="4"/>',
+    settings: '<g ' + LINE + '><path d="M40 44h48M40 64h48M40 84h48"/></g><g fill="#fff"><circle cx="54" cy="44" r="8"/><circle cx="76" cy="64" r="8"/><circle cx="50" cy="84" r="8"/></g>',
+    install: '<g ' + LINE + '><path d="M64 30v30M52 50l12 12 12-12"/></g><rect x="30" y="72" width="68" height="26" rx="6" fill="#fff"/><circle cx="84" cy="85" r="4" fill="#4b5058"/>',
+    play: '<g ' + LINE + '><circle cx="64" cy="64" r="33"/></g><path d="M56 50l22 14-22 14z" fill="#fff"/>',
+    folder: '<path d="M34 46a4 4 0 0 1 4-4h16l6 6h30a4 4 0 0 1 4 4v32a4 4 0 0 1-4 4H38a4 4 0 0 1-4-4z" fill="#fff"/>',
+    file: '<path d="M46 32h26l14 14v46a4 4 0 0 1-4 4H46a4 4 0 0 1-4-4V36a4 4 0 0 1 4-4z" fill="#fff"/><path d="M72 32v14h14" fill="none" stroke="#4b5058" stroke-width="4"/>',
+    back: '<path ' + LINE + ' d="M90 64H40M60 42L38 64l22 22"/>',
+    check: '<path ' + LINE + ' d="M38 66l18 18 34-40"/>',
+    warning: '<path d="M64 26l42 74H22z" fill="#f5b400" stroke="#f5b400" stroke-width="8" stroke-linejoin="round"/><path d="M64 52v22" stroke="#1f1f1f" stroke-width="9" stroke-linecap="round"/><circle cx="64" cy="88" r="5.5" fill="#1f1f1f"/>',
+    edit: '<path ' + LINE + ' d="M40 88l4-16 36-36 12 12-36 36zM72 44l12 12"/>',
+    terminal: '<rect x="32" y="38" width="64" height="52" rx="6" fill="#fff"/><path d="M42 54l10 8-10 8" fill="none" stroke="#4b5058" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M58 72h16" stroke="#4b5058" stroke-width="5" stroke-linecap="round"/>',
+    kernel: '<path d="M64 30l28 16v36L64 98 36 82V46z" fill="#fff"/><path d="M64 30v34l28-18M64 64L36 46" fill="none" stroke="#2463b5" stroke-width="4"/>',
+    phone: '<rect ' + LINE + ' x="44" y="28" width="40" height="72" rx="8"/><circle cx="64" cy="86" r="5" fill="#fff"/>',
+    refresh: '<path ' + LINE + ' d="M88 52a28 28 0 1 0 4 22"/><path d="M96 34v24H72z" fill="#fff"/>'
+  };
+  // The systems' colours in psboot's menu.
+  var COLOURS = { Bazzite: '#7b3fe4', Aurora: '#2f7de1', Bluefin: '#2457d0', Fedora: '#3c6eb4', CentOS: '#7a3a92', AlmaLinux: '#0f4266' };
+
+  // s: the last status. flow: what the install steps picked, kept over the screens.
+  var s = null, images = null, offline = false;
+  var job = null, progress = null, ended = null;
+  var next = 0, lines = [];
+  var flow = {};
+
+  function $(id) { return document.getElementById(id); }
+  /* An element: 'tag.class.class', its properties, then its children, strings as text; none for null. */
+  function h(what, props) {
+    var parts = what.split('.'), e = document.createElement(parts[0]), i;
+    e.className = parts.slice(1).join(' ');
+    for (i in props || {}) {
+      if (i == 'key') e.setAttribute('data-key', props[i]); else e[i] = props[i];
+    }
+    for (i = 2; i < arguments.length; i++) {
+      [].concat(arguments[i]).forEach(function (c) {
+        if (c !== null && c !== undefined && c !== false) e.appendChild(typeof c == 'object' ? c : document.createTextNode(c));
+      });
+    }
+    return e;
+  }
+  function icon(name) {
+    var e = h('span.icon');
+    e.innerHTML = '<svg viewBox="0 0 128 128" width="100%" height="100%">' + ICONS[name] + '</svg>';
+    return e;
+  }
+  /* The face of a tile: an icon, or a system's letter on its colour. */
+  function face(name) {
+    var system = name in ICONS ? null : name;
+    var e = h('span.face', null, system ? system.charAt(0) : icon(name));
+    if (system) e.style.background = COLOURS[system.split(' ')[0]] || '#5b6472';
+    return e;
+  }
+  function tile(name, title, sub, click, on) {
+    return h('button.tile' + (on ? '.on' : ''), { key: title, onclick: click }, face(name), h('b', null, title), sub && h('span.small.dim', null, sub));
+  }
+  /* A row of a sheet: {icon, value, on, off, info}; one with nothing to click is no button. */
+  function row(title, sub, click, more) {
+    more = more || {};
+    return h((click ? 'button' : 'div') + '.row' + (more.on ? '.on' : ''), click ? { key: title, onclick: click, disabled: !!more.off } : null,
+      more.icon && icon(more.icon),
+      h('span.what', null, title, sub && h('span.small.dim', null, sub)),
+      more.value && h('span.value', null, more.value));
+  }
+  /* A row that picks one of `values`, [value, text] each, with < and >. */
+  function pick(title, sub, values, now, set) {
+    var at = 0;
+    values.forEach(function (v, i) { if (v[0] == now) at = i; });
+    function to(d) { return function () { set(values[(at + d + values.length) % values.length][0]); draw(); }; }
+    return h('div.row', null, h('span.what', null, title, sub && h('span.small.dim', null, sub)),
+      h('span.pick', null, h('button', { key: title + '<', onclick: to(-1), title: 'Previous' }, '\u2190'), h('span', null, values[at][1]),
+        h('button', { key: title + '>', onclick: to(1), title: 'Next' }, '\u2192')));
+  }
+  /* A row to type in. */
+  function field(title, sub, props, set) {
+    var box = h('input', props);
+    box.autocomplete = 'off';
+    box.setAttribute('data-key', title);
+    box.setAttribute('autocapitalize', 'none');
+    box.oninput = function () { set(box.value); };
+    return h('label.row', null, h('span.what', null, title, sub && h('span.small.dim', null, sub)), box);
+  }
+  function button(text, click, main) { return h('button.button' + (main ? '.go' : ''), { key: text, onclick: click }, text); }
+  function sheet(rows) { return h('div.sheet', null, rows); }
+
+  // The API. From another device: the code in the address the PS5's page shows, or typed when asked.
+  var token = sessionStorage.getItem('token') || '';
+  var given = /[?&]token=([^&#]*)/.exec(location.search);
+  if (given) { token = decodeURIComponent(given[1]); sessionStorage.setItem('token', token); history.replaceState(null, '', location.pathname + location.hash); }
+  function request(url, body) {
+    var opts = { headers: {} };
+    if (token) opts.headers.Authorization = 'Bearer ' + token;
+    if (body) { opts.method = 'POST'; opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    return fetch(url, opts).then(function (r) {
+      if (r.status == 401) askCode();
+      return r.json();
+    }).then(function (j) { if (j.error) throw new Error(j.error); return j; });
+  }
+  function post(url, body) {
+    return request(url, body || {}).catch(function (e) { tell(e.message); throw e; });
+  }
+  function save(settings) { return post('api/settings', settings).then(status); }
+  function run(name, args) {
+    return post('api/' + name, args).then(function () {
+      job = name; progress = null; ended = null;
+      go('job');
+    }, function () {});
+  }
+
+  // A sheet over the screen, which Back closes: a question or a word to the user.
+  var asking = null, under = null;
+  function ask(title, about, rows) {
+    if (!asking) { history.pushState({ ask: 1 }, ''); under = document.activeElement; }
+    asking = title;
+    var box = $('ask');
+    box.innerHTML = '';
+    box.appendChild(h('div.center', null, h('div.in', null, h('h1', null, title), about && h('p.about.dim', null, about), sheet(rows))));
+    box.hidden = false;
+    focusFirst(box);
+  }
+  function hideAsk() {
+    asking = null;
+    $('ask').hidden = true;
+    $('ask').innerHTML = '';
+    if (document.body.contains(under)) under.focus();
+  }
+  /* `then` once the sheet is gone, as its step back in the history is. */
+  function closing(then) {
+    return function () {
+      hideAsk();
+      after = then;
+      history.back();
+    };
+  }
+  var after = null;
+  window.addEventListener('popstate', function () {
+    if (asking) hideAsk();
+    var then = after;
+    after = null;
+    if (then) then();
+  });
+  function tell(text) { ask('psboot', text, [row('OK', null, closing())]); }
+  // Asked once, then only when the user says so.
+  var codeAsked = false;
+  function askCode() {
+    if (asking || codeAsked) return;
+    codeAsked = true;
+    var box = h('input', { autocomplete: 'off', placeholder: 'Code' });
+    var on = closing(function () { codeAsked = false; token = box.value.trim(); sessionStorage.setItem('token', token); status(); loadImages(); });
+    box.setAttribute('autocapitalize', 'none');
+    box.onkeydown = function (e) { if (e.key == 'Enter') on(); };
+    ask('The code on the PS5 screen', 'psboot\u2019s page on the PS5 shows it, and a QR code that has it.', [h('label', null, box),
+      row('Go on', null, on)]);
+  }
+
+  // Names.
+  function known(ref) { return (images || []).filter(function (i) { return i.ref == ref; })[0]; }
+  function nameOf(ref) { var i = known(ref); return i ? i.name : ref; }
+  function gb(bytes) { var g = bytes / 1e9; return (g < 10 ? g.toFixed(1) : Math.round(g)) + ' GB'; }
+  function base(dev) { return String(dev).split('/').pop(); }
+  /* The whole drive that has the root s.usb. */
+  function usbDrive() {
+    return (s.usb_drives || []).filter(function (d) { return s.usb && s.usb.dev.indexOf(d.dev + 'p') == 0; })[0];
+  }
+  function blankDrives() { return (s.usb_drives || []).filter(function (d) { return !d.linux; }); }
+  function storeFolders() { return (s.usb_folders || []).filter(function (f) { return !f.boot; }); }
+  function systems() {
+    var out = [];
+    (images || []).forEach(function (i) { if (out.indexOf(i.system) < 0) out.push(i.system); });
+    return out;
+  }
+  function imagesOf(system) { return (images || []).filter(function (i) { return i.system == system; }); }
+  function network() { return s.wifi ? 'Ethernet or the Wi-Fi ' + s.wifi : 'Ethernet'; }
+
+  // The screens, by the address after #. Each gives its element; one that is not `still` is made anew with the status.
+  var screens = {};
+
+  screens[''] = function () {
+    var tiles = [];
+    var installs = s.usb && (s.usb.fs == 'pending' || s.usb.fs == 'none');
+    if (s.fat) {
+      var usb = known(s.usb && s.usb.image);
+      var onM2 = s.usb_root == 'LABEL=' + s.default_label;
+      var has = onM2 ? 'Starts the Linux on the M.2 SSD' : s.usb && s.usb.image ? (installs ? 'Installs ' : '') + nameOf(s.usb.image) : s.usb_root || 'Linux';
+      tiles.push(tile(usb && !onM2 ? usb.system : 'disk', 'USB drive', has, function () { go('start/usb'); }));
+    }
+    if (s.data_dir_boot) {
+      tiles.push(tile('disk', 'M.2 SSD', s.installer ? 'Installs ' + nameOf(s.install.image) + ' if it has no Linux' : 'Linux', function () { go('start/data_dir'); }));
+    }
+    tiles.push(tile('install', 'Install Linux', 'USB drive or M.2 SSD', function () { flow = {}; go('install/system'); }));
+    tiles.push(tile('settings', 'Settings', null, function () { go('settings'); }));
+    return h('div.center', null,
+      h('img.logo', { src: 'logo.bmp', alt: 'psboot' }),
+      h('div.tiles', null, tiles),
+      s.boot_replaced && h('p.small.dim', null, 'When it started, psboot ' + s.boot_replaced),
+      s.lan && h('div.phone', null, s.lan_qr && h('img', { alt: '', src: 'data:image/svg+xml,' + encodeURIComponent(s.lan_qr) }),
+        h('div', null, h('span.dim', null, 'From a phone or PC on this network'), h('code', null, s.lan))));
+  };
+
+  function startScreen(from) {
+    return function () {
+      var m2 = from == 'data_dir';
+      if (m2 ? !s.data_dir_boot : !s.fat) return null;
+      function start(args) { return function () { args.from = from; run('linux', args); }; }
+      var about = m2 && s.installer
+        ? 'If the M.2 SSD has no Linux yet, it is ERASED, the games on it too, after a 30 s countdown, and gets ' + nameOf(s.install.image) + '. Turn the PS5 off during the countdown to keep it.'
+        : m2 ? null : s.usb && s.usb.image ? nameOf(s.usb.image) : null;
+      return centred(m2 ? 'Linux on the M.2 SSD' : 'Linux on the USB drive', about, [
+        row('Start', null, start({}), { icon: 'play' }),
+        row('Previous version', 'What was installed before the last update', start({ rollback: true }), { icon: 'refresh' }),
+        row('Boot menu', 'psboot\u2019s menu on the TV, with everything it finds', start({ menu: true }), { icon: 'settings' }),
+        m2 && row('Boot menu of the psboot in ' + s.data_dir, 'For when the psboot on the M.2 SSD does not come up', start({ data_dir_menu: true }), { icon: 'warning' })
+      ]);
+    };
+  }
+  screens['start/usb'] = startScreen('usb');
+  screens['start/data_dir'] = startScreen('data_dir');
+
+  function centred(title, about, rows, buttons) {
+    return h('div.center', null, h('div.in', null, h('h1', null, title), about && h('p.about.dim', null, about), rows && sheet(rows),
+      h('div.buttons', null, buttons, button('Back', back))));
+  }
+
+  // The install, step by step as in psboot's menu.
+  var STEPS = [['system', 'System'], ['desktop', 'Desktop'], ['drive', 'Drive'], ['check', 'Check'], ['job', 'Install']];
+  function chosen(step) {
+    return { system: flow.system || (flow.image && 'Another image'), desktop: flow.system ? flow.desktop : flow.image, drive: flow.target && flow.target.name }[step];
+  }
+  function steps(now, title, about, body, buttons) {
+    var at = STEPS.map(function (x) { return x[0]; }).indexOf(now), done = now == 'job' && !job && ended && !ended.error;
+    var list = STEPS.map(function (x, i) {
+      var past = i < at || done;
+      return h('li' + (past ? '.done' : i == at ? '.now' : ''), null, h('span.no', null, past ? icon('check') : String(i + 1)),
+        h('span', null, x[1], past && chosen(x[0]) && h('span.small', null, chosen(x[0]))));
+    });
+    return h('div.steps', null, h('div.rail', null, h('h1', null, 'Install'), h('ol', null, list)),
+      h('div.main', null, h('div.grow', null, title && h('h1', null, title), about && (typeof about == 'object' ? about : h('p.dim', null, about)), body), h('div.buttons', null, buttons)));
+  }
+  function toImage(i) { flow.image = i.ref; flow.system = i.system; flow.desktop = i.desktop; flow.name = i.name; }
+
+  screens['install/system'] = function () {
+    var tiles = systems().map(function (system) {
+      var all = imagesOf(system);
+      return tile(system, system, all.length > 1 ? all.length + ' to pick from' : all[0].desktop, function () {
+        if (all.length > 1) { flow.system = system; flow.image = flow.desktop = null; return go('install/desktop'); }
+        toImage(all[0]);
+        go('install/drive');
+      }, flow.system == system);
+    });
+    tiles.push(tile('edit', 'Another image', 'Any bootc image', function () { go('install/image'); }));
+    return steps('system', 'Which system?', images ? null : images === null ? 'Reading the list\u2026' : 'The list of images could not be read.', h('div.tiles', null, tiles), button('Back', back));
+  };
+  screens['install/desktop'] = function () {
+    if (!flow.system) return null;
+    return steps('desktop', 'Which desktop?', null, sheet(imagesOf(flow.system).map(function (i) {
+      return row(i.desktop, i.ref, function () { toImage(i); go('install/drive'); }, { on: flow.image == i.ref });
+    })), button('Back', back));
+  };
+  screens['install/image'] = function () {
+    var box = h('input', { autocomplete: 'off', placeholder: 'ghcr.io/owner/name:tag', value: !flow.system && flow.image || '' });
+    box.setAttribute('autocapitalize', 'none');
+    function on() {
+      var ref = box.value.trim();
+      if (!ref) return box.focus();
+      flow.image = flow.name = ref;
+      flow.system = flow.desktop = null;
+      go('install/drive');
+    }
+    box.onkeydown = function (e) { if (e.key == 'Enter') on(); };
+    return steps('desktop', 'Which image?', 'A bootc image by its reference. One without a PS5 kernel starts on psboot\u2019s.', sheet(h('label', null, box)), [button('Next', on, true), button('Back', back)]);
+  };
+  screens['install/image'].still = true;
+
+  function drive(name, size, parts) {
+    return h('div.drive', null, h('div.name', null, icon('disk'), h('span.on', null, name), size && h('small.dim', null, size)), parts && bar(parts));
+  }
+  /* A drive's content, [name, bytes, new] each. */
+  function bar(parts) {
+    return h('div', null,
+      h('div.bar', null, parts.map(function (p) { var i = h('i' + (p[2] ? '.new' : '')); i.style.flex = p[1] + ' 1 0'; return i; })),
+      h('div.small.dim', null, parts.map(function (p) { return h('span.key' + (p[2] ? '.new' : ''), null, p[0] + ' ' + gb(p[1])); })));
+  }
+  function target(kind, name, more) {
+    return function () {
+      flow.target = more || {};
+      flow.target.kind = kind;
+      flow.target.name = name;
+      go('install/check');
+    };
+  }
+  screens['install/drive'] = function () {
+    if (!flow.image) return null;
+    var rows = [], whole = usbDrive();
+    if (s.usb) {
+      var size = s.usb.mib * 1048576, rest = whole ? whole.bytes - size : 0;
+      rows.push(drive('USB drive (' + base(whole ? whole.dev : s.usb.dev) + ')', whole && gb(whole.bytes), [['Boot files', rest], [s.usb.image ? nameOf(s.usb.image) : 'Linux', size]].filter(function (p) { return p[1] > 0; })),
+        row('In place of its Linux', 'Erases the Linux on it; the drive\u2019s other partitions stay', target('usb', 'USB drive (' + base(whole ? whole.dev : s.usb.dev) + ')')));
+    }
+    blankDrives().forEach(function (d) {
+      var name = 'USB drive (' + base(d.dev) + ')';
+      rows.push(drive(name, gb(d.bytes)), row('On all of it', 'Erases everything on this drive', target('erase', name, { dev: d.dev, bytes: d.bytes })));
+    });
+    // Two drives with Linux, which it cannot tell apart.
+    if (!s.usb && (s.usb_drives || []).some(function (d) { return d.linux; })) rows.push(h('div.row.warn', null, s.usb_error));
+    if (!rows.length) rows.push(h('div.row.dim', null, 'No USB drive: plug one in to install on it'));
+    rows.push(drive('M.2 SSD'),
+      row('On all of it', 'Erases it, the games too, unless it has Linux already', target('m2', 'M.2 SSD')),
+      row('Divide it by hand', 'In psboot\u2019s menu on the TV: for more than one Linux, or a /home of its own', byHand));
+    storeFolders().forEach(function (f) {
+      rows.push(drive('USB drive in ' + f.dir), row('Only download to it', 'To install later without a network; nothing on it is erased' + (f.store ? '. It has an image store' : ''), target('store', 'USB drive in ' + f.dir, { dir: f.dir })));
+    });
+    return steps('drive', 'Where to install it?', null, sheet(rows), button('Back', back));
+  };
+  function byHand() {
+    ask('Divide the M.2 SSD by hand', 'psboot\u2019s menu comes up on the TV: pick \u201cInstall from bootc\u201d there, then the image and the partitions. The first time, that ERASES the SSD, the games on it too.', [
+      row('Get the boot files', 'Linux starts when you say so after it', closing(function () { flow.target = { kind: 'hand', name: 'M.2 SSD' }; run('data-dir-boot', { install: false }); }), { icon: 'install' }),
+      row('Cancel', null, closing())
+    ]);
+  }
+
+  screens['install/check'] = function () {
+    var t = flow.target, i = s.install;
+    if (!flow.image || !t) return null;
+    if (!flow.fs) { flow.fs = i.filesystem || s.default_filesystem; flow.backend = i.backend || s.default_backend; flow.data = i.usb_data_gib || ''; flow.label = i.label || ''; }
+    var about = {
+      usb: 'The Linux on the USB drive is erased now, and ' + flow.name + ' is installed when Linux starts next. Its kernel arguments stay.',
+      erase: 'EVERYTHING on the ' + t.name + ' is erased. Linux starts at once, installs ' + flow.name + ' on it and boots it.',
+      m2: 'When Linux starts and the M.2 SSD has no Linux yet, it is ERASED, the games on it too, after a 30 s countdown, and gets ' + flow.name + '. An SSD with another machine\u2019s partitions is refused.',
+      store: 'Nothing is erased. ' + flow.name + ', the installer and the PS5 kernel go into psboot/images on the drive, files up to 4 GiB. Plugged in when Linux starts, it needs no network.'
+    }[t.kind];
+    var rows = [row('System', null, null, { value: flow.system || flow.name })];
+    if (flow.system) rows.push(row('Desktop', null, null, { value: flow.desktop }));
+    if (t.kind != 'store') {
+      rows.push(pick('File system', null, s.filesystems.map(function (f) { return [f, f]; }), flow.fs, function (v) { flow.fs = v; }));
+      rows.push(pick('bootc backend', flow.backend == 'composefs' ? 'Kernels go on an ESP: the USB drive\u2019s FAT partition, or on the M.2 SSD a 1 GiB one' : null, s.backends.map(function (b) { return [b, b]; }), flow.backend, function (v) { flow.backend = v; }));
+      if (t.kind == 'erase') {
+        rows.push(field('Data partition (GiB)', 'Room for files beside Linux, or for images to install offline: exFAT, named psbootdata', { value: flow.data, placeholder: 'None', inputMode: 'numeric' }, function (v) { flow.data = v.replace(/\D/g, ''); fill(); }));
+      }
+      if (t.kind == 'm2') rows.push(field('Root label', 'Linux finds its root partition by it: up to 12 letters, digits, -, _ or .', { value: flow.label, placeholder: s.default_label }, function (v) { flow.label = v.trim(); }));
+      rows.push(row('Network', s.wifi ? null : 'The PS5 has no Wi-Fi set up', null, { value: network() }));
+    }
+    if (i.boot) rows.push(row('Boot files', null, function () { go('settings/boot'); }, { value: i.boot }));
+    // The drive as it will be, by itself for what is typed above it.
+    var will = h('div');
+    function fill() {
+      var data = Math.min((flow.data || 0) * 1073741824, t.bytes);
+      will.innerHTML = '';
+      will.appendChild(drive(t.name, t.bytes && gb(t.bytes), t.kind == 'erase' && [[flow.name, t.bytes - data, true]].concat(data ? [['Data', data, true]] : [])));
+    }
+    fill();
+    rows.push(will);
+    return steps('check', 'Check before it starts', h('p' + (t.kind == 'store' ? '.dim' : '.warn'), null, about), sheet(rows), [button(t.kind == 'store' ? 'Download' : t.kind == 'erase' ? 'Erase and install' : 'Install', install, true), button('Back', back)]);
+  };
+  function install() {
+    var t = flow.target;
+    if (t.kind == 'erase' && t.bytes - (flow.data || 0) * 1073741824 < 5 * 1073741824) return tell('A data partition of ' + flow.data + ' GiB leaves no room for Linux on ' + gb(t.bytes) + '.');
+    if (t.kind == 'store') return run('store', { image: flow.image, to: t.dir });
+    if (t.kind == 'm2') {
+      return post('api/settings', { image: flow.image, filesystem: flow.fs, backend: flow.backend, label: flow.label }).then(function () { run('data-dir-boot', { install: true, erase_ok: true }); });
+    }
+    function go() { run('reinstall', { image: flow.image, filesystem: flow.fs, backend: flow.backend, drive: t.dev || '', erase_ok: true }); }
+    if (t.kind == 'erase') post('api/settings', { usb_data_gib: flow.data }).then(go); else go();
+  }
+
+  // What the payload is doing, and how it ended.
+  var DOING = { linux: 'Starting Linux', store: 'Downloading', reinstall: 'Installing on the USB drive', 'data-dir-boot': 'Getting the boot files', 'boot-files': 'Updating the boot files' };
+  function lastLine() { return lines.length ? lines[lines.length - 1].replace(/^\[ *\d+\] /, '') : ''; }
+  screens.job = function () {
+    var name = job || ended && ended.job, t = flow.target, body = [];
+    if (!name) return null;
+    var title = t && name != 'linux' && name != 'boot-files' ? (t.kind == 'hand' ? 'Getting the boot files' : (t.kind == 'store' ? 'Downloading ' : 'Preparing ') + flow.name) : DOING[name];
+    var over = !job;
+    if (over && ended.error) {
+      title = 'It did not work';
+      body = [h('p', null, ended.error), sheet([row('Back to the start', null, home, { icon: 'back' }), row('Log', null, function () { go('log'); }, { icon: 'file' })])];
+    } else if (name == 'linux' || over && t && t.kind == 'erase') {
+      title = 'Linux is starting';
+      body = [h('p.dim', null, 'The PS5 goes into rest mode and comes back with Linux on the TV. This page ends here.')];
+    } else if (over) {
+      title = { usb: 'Ready to install ' + flow.name, m2: 'Ready to install ' + flow.name, hand: 'Ready to divide the M.2 SSD', store: flow.name + ' is on the USB drive' }[t && t.kind] || 'Done';
+      var start = t && { usb: { from: 'usb' }, m2: { from: 'data_dir' }, hand: { from: 'data_dir', menu: true } }[t.kind];
+      body = [sheet([start && row('Start Linux now', t.kind == 'hand' ? 'With psboot\u2019s menu on the TV' : 'It installs over ' + network(), function () { run('linux', start); }, { icon: 'play' }),
+        row('Back to the start', null, home, { icon: 'back' })])];
+    } else {
+      var p = progress, i = h('i' + (p && p.total ? '' : '.wait'));
+      if (p && p.total) i.style.width = 100 * p.done / p.total + '%';
+      var text = p && [p.total ? Math.floor(100 * p.done / p.total) + '%' : null, Math.round(p.done / 1e6) + (p.total ? ' of ' + Math.round(p.total / 1e6) : '') + ' MB', (p.mib_s * 1.048576).toFixed(1) + ' MB/s',
+        p.total && p.mib_s > .1 ? 'about ' + Math.ceil((p.total - p.done) / 1048576 / p.mib_s / 60) + ' min left' : null].filter(Boolean).join(' \u00b7 ');
+      body = [h('div.progress', null, i), h('div.small.dim', null, text || '\u00a0'), h('p.small.dim.line', null, lastLine()),
+        sheet([row('Cancel', null, cancel, { icon: 'warning' }), row('Log', null, function () { go('log'); }, { icon: 'file' })])];
+    }
+    var head = over || name == 'linux' ? [h('div.tick' + (over && ended.error ? '.bad' : ''), null, icon(over && ended.error ? 'warning' : name == 'linux' ? 'play' : 'check'))] : [];
+    if (t && name != 'boot-files') return steps('job', null, null, head.concat(h('h1', null, title), body));
+    return h('div.center', null, h('div.in', null, head, h('h1', null, title), body));
+  };
+  function cancel() {
+    ask('Cancel?', job == 'reinstall' ? 'A USB drive whose Linux was erased does not boot until an install finishes.' : null,
+      [row('Go on', null, closing()), row('Cancel it', null, closing(function () { post('api/cancel'); }), { icon: 'warning' })]);
+  }
+
+  screens.settings = function () {
+    var i = s.install;
+    function toggle(key, on) { return function () { var o = {}; o[key] = !on; save(o); }; }
+    return centred('Settings', null, [
+      s.lan && h('h2', null, 'Connections'),
+      s.lan && row('Phones and PCs', s.lan_token ? 'They need the code on the PS5 screen' : 'Any device on this network can start, install and erase Linux', toggle('lan_token', s.lan_token), { icon: 'phone', value: s.lan_token ? 'With the code' : 'Without a code' }),
+      h('h2', null, 'Starting Linux'),
+      row('Boot files', null, function () { go('settings/boot'); }, { icon: 'install', value: i.boot || 'This psboot\u2019s' }),
+      row('Folder on the PS5', null, function () { go('settings/folder'); }, { icon: 'folder', value: s.data_dir }),
+      s.fat && row('Kernel arguments, USB drive', null, function () { go('settings/usb'); }, { icon: 'terminal' }),
+      s.data_dir_boot && row('Kernel arguments, M.2 SSD', null, function () { go('settings/data_dir'); }, { icon: 'terminal' }),
+      h('h2', null, 'psboot'),
+      row('Log', null, function () { go('log'); }, { icon: 'file' }),
+      row('Version', null, null, { icon: 'kernel', value: s.version })
+    ]);
+  };
+  screens['settings/folder'] = function () {
+    var box = h('input', { autocomplete: 'off', value: s.data_dir == s.default_data_dir ? '' : s.data_dir, placeholder: s.default_data_dir });
+    box.setAttribute('autocapitalize', 'none');
+    return centred('Folder on the PS5', 'The boot files for the M.2 SSD are in it, under /data/. Those in the old folder stay there: get them again after a change, under Boot files.',
+      [h('label', null, box)], button('Save', function () { save({ data_dir: box.value.trim() }).then(back); }, true));
+  };
+  screens['settings/folder'].still = true;
+  screens['settings/boot'] = function () {
+    var i = s.install, tag = h('input', { autocomplete: 'off', value: i.boot || '', placeholder: 'This psboot\u2019s' });
+    tag.setAttribute('autocapitalize', 'none');
+    function set() { return post('api/settings', { boot: tag.value.trim() }); }
+    return centred('Boot files', 'psboot, its kernel and the installer, from ' + s.boot_repo + '. Kernel arguments stay as they are.', [
+      h('label', null, 'Version: latest is from main, pr-N from a pull request', tag),
+      (s.fat || s.data_dir_boot) && row('Update them now', [s.fat && 'On the USB drive', s.data_dir_boot && 'in ' + s.data_dir].filter(Boolean).join(' and '), function () { flow = {}; set().then(function () { run('boot-files', { ref: tag.value.trim() }); }); }, { icon: 'refresh' }),
+      !s.data_dir_boot && row('Get them for the Linux on the M.2 SSD', 'For an SSD that has Linux already', function () { flow = {}; set().then(function () { run('data-dir-boot', { install: false }); }); }, { icon: 'install' }),
+      s.data_dir_boot && row('Update them when psboot starts', 'Those in ' + s.data_dir + '; the M.2 SSD\u2019s own psboot goes on when it is newer', function () { save({ boot: tag.value.trim(), boot_follow: !s.install.boot_follow }).then(function () { draw(true); }); }, { icon: 'refresh', value: i.boot_follow ? 'On' : 'Off' })
+    ], button('Save', function () { set().then(status).then(back); }, true));
+  };
+  screens['settings/boot'].still = true;
+  function argsScreen(where, title, about) {
+    var f = function () {
+      var box = h('textarea', { disabled: true, spellcheck: false }), file = 'api/file?name=' + where + '/cmdline.txt';
+      box.setAttribute('autocapitalize', 'none');
+      request(file).then(function (j) { box.value = j.text || ''; box.disabled = false; }, function (e) { box.placeholder = e.message; });
+      return centred(title, about, [h('label', null, box)], button('Save', function () { if (!box.disabled) post(file, { text: box.value }).then(back); }, true));
+    };
+    f.still = true;
+    return f;
+  }
+  screens['settings/usb'] = argsScreen('usb', 'Kernel arguments, USB drive', 'cmdline.txt on the drive.');
+  screens['settings/data_dir'] = argsScreen('data_dir', 'Kernel arguments, M.2 SSD', 'Where the SSD\u2019s own psboot goes on, only the psboot.* ones count here; the others are in cmdline.txt on the SSD\u2019s ESP.');
+  screens.log = function () {
+    return h('div.center', null, h('div.in', null, h('h1', null, 'Log'), h('div.sheet', null, h('pre', { id: 'log' }, lines.join('\n'))), h('div.buttons', null, button('Back', back))));
+  };
+  screens.log.still = true;
+
+  // Going between them. Circle on the PS5 goes back in the browser's history.
+  var shown = null, trail = [];
+  function here() { return decodeURIComponent(location.hash.slice(1)); }
+  function go(to) { if (here() == to) draw(true); else location.hash = to; }
+  function home() { flow = {}; ended = null; go(''); }
+  function back() {
+    if (trail.length > 1) return history.back();
+    var at = here();
+    location.replace('#' + (at.indexOf('settings/') == 0 ? 'settings' : ''));
+  }
+  window.addEventListener('hashchange', function () {
+    var at = here();
+    if (trail[trail.length - 2] == at) trail.pop(); else trail.push(at);
+    draw(true);
+  });
+  function focusFirst(box) {
+    var b = box.querySelector('button.on') || box.querySelector('button:not(:disabled), input');
+    if (b && document.body.className == 'keys') b.focus();
+  }
+  /* The screen as things are now; `anew` also for one that is `still`. Unchanged, it stays as it is. */
+  function draw(anew) {
+    if (!s) return;
+    var at = here(), make = screens[at] || screens[''];
+    var f = document.activeElement;
+    if (shown == at && !anew && (make.still || f && f.tagName == 'INPUT' && !asking)) return;
+    var e = make();
+    if (!e) return location.replace('#');
+    var app = $('app'), old = app.firstChild;
+    f = f && f.getAttribute('data-key');
+    if (old && shown == at && old.outerHTML == e.outerHTML) return;
+    if (old) app.replaceChild(e, old); else app.appendChild(e);
+    if (shown != at) { window.scrollTo(0, 0); focusFirst(e); } else if (f) {
+      [].forEach.call(e.querySelectorAll('[data-key]'), function (b) { if (b.getAttribute('data-key') == f) b.focus(); });
+    }
+    shown = at;
+    if (at == 'log') $('log').scrollTop = 1e9;
+  }
+  function strip() {
+    $('strip').hidden = !job && !offline || !s || here() == 'job';
+    $('strip').textContent = offline ? 'psboot does not answer\u2026' : (DOING[job] || job) + (progress && progress.total ? ': ' + Math.floor(100 * progress.done / progress.total) + '%' : '\u2026');
+  }
+  $('strip').onclick = function () { go('job'); };
+
+  // A keyboard, or a pad that sends its keys: arrows to what is next that way, Escape back.
+  document.addEventListener('mousemove', function () { document.body.className = ''; });
+  document.addEventListener('keydown', function (e) {
+    var typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+    if (e.key == 'Escape') return asking || here() ? (asking ? history.back() : back()) : null;
+    var way = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    if (e.key == 'Tab') document.body.className = 'keys';
+    if (!way || typing && (way[0] || document.activeElement.tagName == 'TEXTAREA')) return;
+    e.preventDefault();
+    document.body.className = 'keys';
+    var from = document.activeElement == document.body ? null : document.activeElement.getBoundingClientRect(), best = null, least = 1e9;
+    [].forEach.call((asking ? $('ask') : $('app')).querySelectorAll('button:not(:disabled), input, textarea'), function (b) {
+      var r = b.getBoundingClientRect(), d;
+      if (!r.width || b == document.activeElement) return;
+      if (!from) d = r.top + r.left / 1e4; else {
+        var x = r.left + r.width / 2 - from.left - from.width / 2, y = r.top + r.height / 2 - from.top - from.height / 2;
+        var along = way[0] ? way[0] * x : way[1] * y;
+        // Beside it: rows and what stands in one overlap across the way.
+        var across = way[0] ? Math.max(r.top - from.bottom, from.top - r.bottom, 0) : Math.max(r.left - from.right, from.left - r.right, 0);
+        if (along < 4 || way[0] && across > 0) return;
+        d = along + 3 * across + Math.abs(way[0] ? y : x) / 100;
+      }
+      if (d < least) { least = d; best = b; }
+    });
+    if (best) { best.focus(); if (best.scrollIntoView) best.scrollIntoView({ block: 'nearest' }); }
+  });
+
+  function status() {
+    return request('api/status').then(function (j) {
+      s = j;
+      offline = false;
+      draw();
+    }).catch(function () {
+      offline = true;
+      strip();
+      if (s || asking) return;
+      $('app').innerHTML = '';
+      $('app').appendChild(h('div.center', null, codeAsked ? button('Type the code on the PS5 screen', function () { codeAsked = false; askCode(); }, true) : h('p.dim', null, 'psboot does not answer\u2026')));
+    });
+  }
+  var polling = false;
+  function poll() {
+    if (polling) return;
+    polling = true;
+    request('api/log?from=' + next).then(function (j) {
+      polling = false;
+      next = j.next;
+      if (j.lines.length) {
+        lines = lines.concat(j.lines).slice(-1000);
+        if ($('log')) { $('log').appendChild(document.createTextNode('\n' + j.lines.join('\n'))); $('log').scrollTop = 1e9; }
+      }
+      var was = job;
+      job = j.job;
+      progress = j.progress;
+      ended = j.ended;
+      if (was && !job) status();
+      if (here() == 'job') draw();
+      strip();
+    }).catch(function () { polling = false; });
+  }
+  function loadImages() {
+    request('api/images').then(function (j) { images = j.images; draw(); }).catch(function () { images = false; draw(); setTimeout(loadImages, 3000); });
+  }
+  trail.push(here());
+  status();
+  loadImages();
+  poll();
+  setInterval(poll, 1000);
+  setInterval(status, 3000);
+</script>

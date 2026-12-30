@@ -47,7 +47,7 @@ fn boot_files(r: &str) -> Result<HashMap<String, Vec<u8>>, String> {
     let shim = files.get(ART_SHIM).is_some_and(|k| k.len() > 0x210 && &k[0x202..0x206] == b"HdrS");
     let inst = files.get(ART_INSTALL).is_some_and(|i| i.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]));
     let Some(uki) = files.get(ART_UKI).filter(|_| shim && inst) else {
-        return Err(format!("{r} lacks uboot-shim, psboot.efi or install.img: boot files from before UEFI"));
+        return Err(format!("{r} lacks uboot-shim, psboot.efi or install.img"));
     };
     if psboot_shim::pe_end(uki) != Some(uki.len()) {
         return Err(format!("{r}: psboot.efi does not end with its last section, so the installer cannot follow it"));
@@ -258,7 +258,7 @@ pub fn run(m2: M2) -> Result<(), String> {
         crate::toast("Boot files ready. Start Linux to boot the Linux on the M.2 SSD.");
         return Ok(());
     };
-    let net = settings::first_wifi().map_or(String::new(), |s| format!(" or in reach of the Wi-Fi {s}"));
+    let net = crate::wifi().map_or(String::new(), |s| format!(" or in reach of the Wi-Fi {s}"));
     log(&format!(
         "The boot files and the installer for {image} are in {}. Start Linux with the ethernet cable in{net}: \
          if the M.2 SSD has no Linux yet, it ERASES the SSD, installs the image and boots it.",

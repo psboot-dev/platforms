@@ -350,6 +350,10 @@ fn a_post_from_another_address_needs_the_token() {
     }
     let mut logo = ureq::get(format!("http://localhost:{}/logo.bmp", p.port)).call().unwrap();
     assert_eq!(logo.headers()["content-type"], "image/bmp", "the logo, as the page, needs no code");
+    for font in ["inter.otf", "inter-semibold.otf"] {
+        let mut f = ureq::get(format!("http://localhost:{}/{font}", p.port)).call().unwrap();
+        assert!(f.body_mut().read_to_vec().unwrap().starts_with(b"OTTO"), "{font}");
+    }
     assert!(logo.body_mut().read_to_vec().unwrap().starts_with(b"BM"));
     let qr = p.json("status")["lan_qr"].as_str().unwrap().to_string();
     assert!(qr.starts_with("<svg ") && qr.contains("<path d=\"M"), "{qr}");
@@ -690,21 +694,21 @@ fn a_waiting_installers_settings() {
     fs::write(ps5.p("fs/data/psboot.conf"), "image=ghcr.io/x/y:t\nboot=pr-7\n").unwrap();
     let payload = ps5.serve(&[]);
     assert!(payload.job("data-dir-boot", INSTALL));
-    payload.post("settings", r#"{"dryrun":true}"#);
+    payload.post("settings", r#"{"filesystem":"btrfs"}"#);
     assert!(!payload.job("linux", "{}"), "no loader");
-    assert!(has(&ps5.installer_conf(DATA), "dryrun=1"));
-    payload.post("settings", r#"{"dryrun":false}"#);
+    assert!(has(&ps5.installer_conf(DATA), "filesystem=btrfs"));
+    payload.post("settings", r#"{"filesystem":""}"#);
     assert!(payload.job("boot-files", r#"{"ref":"pr-8"}"#));
-    assert!(!has(&ps5.installer_conf(DATA), "dryrun=1"));
+    assert!(!has(&ps5.installer_conf(DATA), "filesystem=btrfs"));
 
     eprintln!("=== a start from a USB drive leaves it alone ===");
-    payload.post("settings", r#"{"dryrun":true}"#);
+    payload.post("settings", r#"{"filesystem":"btrfs"}"#);
     put(&ps5.p(USB).join(SHIM), b"k");
     put(&ps5.p(USB).join(UKI), b"i");
     assert!(!payload.job("linux", "{}"), "no loader");
-    assert!(!has(&ps5.installer_conf(DATA), "dryrun=1"));
+    assert!(!has(&ps5.installer_conf(DATA), "filesystem=btrfs"));
     assert!(!payload.job("linux", r#"{"from":"data_dir"}"#), "no loader");
-    assert!(has(&ps5.installer_conf(DATA), "dryrun=1"));
+    assert!(has(&ps5.installer_conf(DATA), "filesystem=btrfs"));
 }
 
 #[test]
@@ -720,30 +724,26 @@ fn data_dir_boot() {
         "the page did not ask before the SSD is erased"
     );
     assert!(!payload.job("data-dir-boot", INSTALL), "no image picked");
+    assert!(until(5, || payload.json("log")["ended"]["error"].is_string()), "why it failed, for the page");
 
     eprintln!("=== /data/psboot.conf: what the page does not set stays ===");
     fs::create_dir_all(p("fs/data")).unwrap();
-    fs::write(p("fs/data/psboot.conf"), "# mine\nimage=ghcr.io/x/old\nmine=1\nwifi_psk=saved before\ntarget=usb\n")
-        .unwrap();
+    fs::write(p("fs/data/psboot.conf"), "# mine\nimage=ghcr.io/x/old\nmine=1\nwifi_psk=secret\ntarget=usb\n").unwrap();
     assert_eq!(payload.json("status")["install"]["image"], "ghcr.io/x/old");
-    assert_eq!(payload.json("status")["install"]["wifi_psk"], false, "a passphrase in the file is not read");
-    payload.post("settings", r#"{"image":"aurora","wifi_ssid":"net","wifi_psk":"secret"}"#);
+    payload.post("settings", r#"{"image":"aurora"}"#);
     assert_eq!(payload.json("status")["install"]["image"], "ghcr.io/ublue-os/aurora:stable", "a name alone");
     payload.post("settings", r#"{"image":" ghcr.io/x/y:t "}"#);
     let st = payload.json("status");
     assert_eq!(st["install"]["image"], "ghcr.io/x/y:t");
-    assert_eq!(st["install"]["wifi_ssid"], "net");
-    assert_eq!(st["install"]["wifi_psk"], true);
-    let saved = fs::read_to_string(p("fs/data/psboot.conf")).unwrap();
-    assert!(!saved.contains("wifi_psk") && !saved.contains("secret"), "the passphrase stays in memory: {saved}");
     assert!(payload.job("data-dir-boot", INSTALL));
     assert_eq!(payload.json("status")["installer"], true);
+    assert!(until(5, || payload.json("log")["ended"] == json!({"job": "data-dir-boot", "error": null})));
     assert!(read(&p("in/uboot-shim")) == read(&p(DATA).join(SHIM)));
     assert!(!p("fs/data/ps5-linux/vram.txt").exists(), "the loader's default");
     let conf = ps5.installer_conf(DATA);
     assert!(has(&conf, "image=ghcr.io/x/y:t") && has(&conf, "mine=1"));
     assert!(has(&conf, "target=m2") && !has(&conf, "target=usb"), "the /data installer is for the M.2 SSD: {conf}");
-    // The Wi-Fi goes to Linux in memory, never into a boot file.
+    // The Wi-Fi goes to Linux in memory, never into a boot file: not even one in the settings file by hand.
     assert!(!conf.contains("wifi_") && !holds(&read(&p(DATA).join(UKI)), b"secret"));
     assert!(!conf.contains("x/old"));
     assert!(!conf.lines().any(|l| l.starts_with("time=")), "the time goes to Linux in memory");
@@ -758,18 +758,17 @@ fn data_dir_boot() {
     assert_eq!(fs::read_to_string(p("fs/data/ps5-linux/vram.txt")).unwrap(), "0x10\n");
 
     eprintln!("=== Start Linux: the settings as they are now ===");
-    payload.post("settings", r#"{"dryrun":true,"boot":"pr-7"}"#);
-    assert_eq!(payload.json("status")["install"]["dryrun"], true);
+    payload.post("settings", r#"{"filesystem":"xfs","boot":"pr-7"}"#);
     assert!(!payload.job("linux", "{}"));
     assert!(payload.log().contains("installer settings from /data/psboot.conf"));
     assert!(payload.log().contains("no ps5-linux-loader built in"));
     let conf = ps5.installer_conf(DATA);
-    assert!(has(&conf, "dryrun=1") && !conf.contains("wifi_"));
+    assert!(has(&conf, "filesystem=xfs") && !conf.contains("wifi_"));
     let ino = || std::os::unix::fs::MetadataExt::ino(&fs::metadata(p(DATA).join(UKI)).unwrap());
     let before = ino();
     assert!(!payload.job("linux", "{}"));
     assert_eq!(ino(), before, "the same settings: the file stays as it is");
-    assert_eq!(payload.send("settings", br#"{"wifi_ssid":"a\nb"}"#), 400);
+    assert_eq!(payload.send("settings", br#"{"label":"a\nb"}"#), 400);
 
     eprintln!("=== a file system and a label of its own ===");
     payload.post("settings", r#"{"filesystem":"btrfs","label":"ps5games"}"#);
@@ -818,10 +817,8 @@ fn boot_files_the_installer_cannot_start_from() {
     assert!(!payload.job("data-dir-boot", INSTALL));
     assert!(payload.log().contains("psboot.efi does not end with its last section"));
 
-    eprintln!("=== boot files from before UEFI: a kernel and stage-1 ===");
+    eprintln!("=== boot files without psboot.efi ===");
     fs::remove_file(p("boot/psboot.efi")).unwrap();
-    fs::rename(p("boot/uboot-shim"), p("boot/bzImage")).unwrap();
-    fs::write(p("boot/initrd.img"), random(MIB)).unwrap();
     assert!(!payload.job("data-dir-boot", "{}"));
     assert!(payload.log().contains("lacks uboot-shim, psboot.efi or install.img"));
     assert!(!p(DATA).exists(), "nothing written");
@@ -901,9 +898,7 @@ fn start_linux() {
     let names = |a: &[u8]| String::from_utf8(pipe(&ps5.w.0, "cpio", &["-t", "--quiet"], archive(a))).unwrap();
     fs::create_dir_all(p("fs/data/linux2/lib/nxp")).unwrap();
     fs::write(p("fs/data/linux2/lib/nxp/pcieuartiw620_combo_v1.bin"), "wifi").unwrap();
-    payload.post("settings", r#"{"wifi_ssid":"open","wifi_psk":"typed pass"}"#);
     let got = sent("{}");
-    payload.post("settings", r#"{"wifi_ssid":"","wifi_psk":""}"#);
     assert!(got.kernel == read(&p("fs/data/linux2").join(SHIM)), "the shim, from /data");
     let uki = read(&p("fs/data/linux2").join(UKI));
     assert!(got.initrd.ends_with(&uki) && got.initrd.len() > uki.len(), "the archive, then the UKI");
@@ -933,18 +928,13 @@ fn start_linux() {
     assert_eq!(conn["devices"], pad, "the pairings from the registry, in memory");
     assert_eq!(
         conn["networks"],
-        json!([{ "ssid": "open", "psk": "typed pass" }, { "ssid": "home \"5G\"", "psk": "pass\\word" }]),
-        "the Wi-Fi typed on the page first, each name once"
+        json!([{ "ssid": "home \"5G\"", "psk": "pass\\word" }, { "ssid": "open" }]),
+        "the PS5's Wi-Fi networks"
     );
 
-    eprintln!("=== no cmdline.txt or vram.txt: the defaults; a Wi-Fi name alone: with the PS5's passphrase ===");
+    eprintln!("=== no cmdline.txt or vram.txt: the defaults ===");
     fs::rename(p("fs/data/linux2/cmdline.txt"), p("fs/data/linux2/cmdline.old")).unwrap();
-    payload.post("settings", r#"{"wifi_ssid":"home \"5G\""}"#);
     let got = sent("{}");
-    payload.post("settings", r#"{"wifi_ssid":""}"#);
-    let conn = cpio_file(&ps5.w, archive(&got.initrd), "psboot/connection.json");
-    let conn: Value = serde_json::from_str(&conn).unwrap();
-    assert_eq!(conn["networks"], json!([{ "ssid": "home \"5G\"", "psk": "pass\\word" }, { "ssid": "open" }]));
     let default = format!("{} psboot.ps5.started_from=none", ps5_platform::DEFAULT_CMDLINE);
     assert_eq!((got.cmdline.as_str(), got.vram), (default.as_str(), 512 << 20));
     fs::rename(p("fs/data/linux2/cmdline.old"), p("fs/data/linux2/cmdline.txt")).unwrap();
@@ -1228,8 +1218,13 @@ fn the_images_to_pick_from() {
     let ps5 = Ps5::new("psboot-images");
     let payload = ps5.serve(&[]);
     let images = payload.json("images")["images"].clone();
-    assert_eq!(images[0], json!({"ref": "ghcr.io/ublue-os/bazzite:stable", "name": "Bazzite (KDE Plasma)"}));
-    assert_eq!(payload.json("status")["default_image"], images[0]["ref"]);
+    assert_eq!(
+        images[0],
+        json!({
+            "ref": "ghcr.io/ublue-os/bazzite:stable", "name": "Bazzite (KDE Plasma)",
+            "system": "Bazzite", "desktop": "KDE Plasma",
+        })
+    );
 
     eprintln!("=== a name alone is a known image's, and the installer gets its whole reference ===");
     payload.post("settings", r#"{"image":"bluefin:lts"}"#);
@@ -1353,7 +1348,6 @@ fn settings_saved_at_once() {
         ("label", "mine"),
         ("usb_data_gib", "8"),
         ("data_dir", "/data/linux2"),
-        ("wifi_ssid", "home"),
     ];
     std::thread::scope(|t| {
         for (k, v) in keys {
@@ -1367,7 +1361,7 @@ fn settings_saved_at_once() {
     }
 
     eprintln!("=== settings that are not read are not written over ===");
-    let latin1 = b"image=ghcr.io/x/y:t\nwifi_ssid=caf\xe9\n";
+    let latin1 = b"image=ghcr.io/x/y:t\nlabel=caf\xe9\n";
     fs::write(ps5.p("fs/data/psboot.conf"), latin1).unwrap();
     assert_eq!(payload.send("settings", br#"{"dryrun":true}"#), 400);
     assert_eq!(read(&ps5.p("fs/data/psboot.conf")), latin1);

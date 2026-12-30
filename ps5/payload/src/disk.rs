@@ -239,7 +239,7 @@ fn erase(drive: &Path, image: &str, fs: &str, backend: &str) -> Result<(), Strin
     let installer = crate::data_dir_boot::installer(&files, settings.as_bytes())?;
     let shim = files.remove(crate::config::ART_SHIM).unwrap_or_default();
     drop(files);
-    let net = crate::settings::first_wifi().map_or(String::new(), |s| format!(" or in reach of the Wi-Fi {s}"));
+    let net = crate::wifi().map_or(String::new(), |s| format!(" or in reach of the Wi-Fi {s}"));
     log(&format!(
         "Linux starts the installer: with the ethernet cable in{net}, it ERASES {dev} ({} MiB), installs {image} on \
          it as {fs} on {backend}{and}, then boots it.",
@@ -277,7 +277,7 @@ fn in_linux(root: &Root, fat: Option<PathBuf>, image: &str, fs: &str, backend: &
             .map_err(|e| format!("{}: {e}", cmdline_txt.display()))?;
         log(&format!("cmdline.txt: {}", cmdline::line(&new)));
     }
-    let net = crate::settings::first_wifi().map_or(String::new(), |s| format!(" or in reach of the Wi-Fi {s}"));
+    let net = crate::wifi().map_or(String::new(), |s| format!(" or in reach of the Wi-Fi {s}"));
     log(&format!(
         "Start Linux with the ethernet cable in{net}: it installs {image} on the USB drive as {fs} on {backend}, then boots it."
     ));

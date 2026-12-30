@@ -54,7 +54,7 @@ tries, `psbootctl health` runs `/usr/lib/psboot/health.d` and `/etc/psboot/healt
 deployment, which gets no tries again.
 The tries are `psboot.ps5.boot_tries=N` (3 without it; 0 turns counting off) from the running OS's own command
 line, its entry's arguments, else `/etc/kernel/tries`; `cmdline.txt` does not set them. `psboot.ps5.rollback=1` on
-the kernel's command line (the payload's "Its previous deployment") boots the deployment bootc would roll back to,
+the kernel's command line (the payload's "Previous version") boots the deployment bootc would roll back to,
 for that boot only; without one, or when it failed, the menu waits. `psboot.ps5.keep_display=N` (psboot's command
 line, else the entry's, 1 without either) is what stage-1's amdgpu gets as `keep_display` before the kexec: 1 leaves
 the picture on for the next kernel. amdgpu loads with no menu too, while the root is looked for; not after a warm
@@ -207,7 +207,7 @@ On a USB drive the root is the partition named `ps5root`, the FAT the one named 
 its settings, which the payload writes for a drive without Linux, `ps5-install` takes the one USB drive of exactly
 that size (none or several: it refuses, and it never takes the M.2 SSD) and, unless it has both partitions already,
 erases it: `ps5boot` (FAT32) from 1 MiB to 500 MiB, `ps5root` after it to the end of the drive. With
-`usb_data_gib=N` too (the payload's Advanced, empty by default) a third partition of N GiB goes at the end, exFAT,
+`usb_data_gib=N` too (the payload's Check step, none by default) a third partition of N GiB goes at the end, exFAT,
 named `psbootdata` (Microsoft basic data), for an image store or files; a drive that has `ps5boot` and `ps5root`
 already is not partitioned again and gets none. A blank drive that holds an image store is not erased.
 
@@ -278,8 +278,8 @@ signature as one from the registry; the images have no signatures to check.
 
 Four ways to fill one, each storing the image as its tag is then, with the runtime:
 
-- The payload's page: under Install Linux, pick the image, then a FAT or exFAT USB drive other than the one with Linux,
-  and press "Download to the USB drive for an offline install". The platform kernel's bundle goes with it. PS5 OS does
+- The payload's page: under Install Linux, pick the image, then "Only download to it" of a FAT or exFAT USB drive other
+  than the one with Linux. The platform kernel's bundle goes with it. PS5 OS does
   not say whether a drive is FAT or exFAT, so the page keeps to FAT's 4 GiB a file.
 - psboot's menu in stage-1: "Install from bootc", then "Download to a USB drive"; or "Try without installing", which
   downloads the image with its live files and boots it (or makes them for one stored without them). It runs

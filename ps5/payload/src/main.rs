@@ -109,10 +109,13 @@ struct State {
     log: Log,
     job: Option<Job>,
     progress: Option<Value>,
+    /// The last job that ended, `{job, error}`, until another starts.
+    ended: Option<Value>,
     /// A new payload takes over: no job starts any more.
     quitting: bool,
 }
-static STATE: Mutex<State> = Mutex::new(State { log: Log::new(), job: None, progress: None, quitting: false });
+static STATE: Mutex<State> =
+    Mutex::new(State { log: Log::new(), job: None, progress: None, ended: None, quitting: false });
 static START: OnceLock<Instant> = OnceLock::new();
 static SSID: OnceLock<Option<String>> = OnceLock::new();
 
