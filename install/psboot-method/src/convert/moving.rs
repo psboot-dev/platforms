@@ -159,8 +159,8 @@ pub(super) fn mutable(p: &Path) -> Res {
 
 /// Top-level entries but [`keep`]'s.
 pub(super) fn new_entries(root: &Path) -> Res<Vec<PathBuf>> {
-    let rd = fs::read_dir(root).map_err(err(root))?;
-    Ok(rd.flatten().filter(|e| !keep().any(|k| e.file_name() == k)).map(|e| e.path()).collect())
+    let all = fs::read_dir(root).and_then(Iterator::collect::<io::Result<Vec<_>>>).map_err(err(root))?;
+    Ok(all.iter().filter(|e| !keep().any(|k| e.file_name() == k)).map(|e| e.path()).collect())
 }
 
 /// Moves the old install at the top of `t` into `aside.dir` by way of `aside.moving`. A run that stopped half way
@@ -214,11 +214,14 @@ pub(super) fn put_back(m: &Path, (aside, at): (Aside, At), boot: impl FnOnce() -
         }
         rename(&old_root, &back)?;
     }
-    for e in fs::read_dir(&back).map_err(err(&back))?.flatten() {
+    for e in fs::read_dir(&back).map_err(err(&back))? {
+        let e = e.map_err(err(&back))?;
         rename(&e.path(), &m.join(e.file_name()))?;
     }
     boot()?;
-    remove(&back)
+    #[cfg(test)]
+    tests::cut()?;
+    fs::remove_dir(&back).map_err(err(&back))
 }
 
 /// Deletes the old install, from where an earlier run stopped, its boot files with `boot`.

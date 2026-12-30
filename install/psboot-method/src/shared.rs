@@ -105,6 +105,22 @@ fn refused(top: &Path, free: u64, ours: &[PathBuf], again: bool) -> Res {
     Ok(())
 }
 
+fn conf_removed(esp: &str) -> String {
+    format!("{esp}: the image's {LOADER_CONF} removed: it would be the loader's for every system there")
+}
+
+/// Removes the loader.conf that bootc put on `esp`, which had none ([`refused`]), for a conversion.
+pub fn drop_loader_conf(esp: &str) -> Res {
+    with_mounted_as(esp, RW, |top| match fs::remove_file(top.join(LOADER_CONF)) {
+        Ok(()) => {
+            log(&conf_removed(esp));
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("{esp}: {LOADER_CONF}: {e}")),
+    })
+}
+
 /// The `.conf` files in dir.
 fn confs(dir: &Path) -> impl Iterator<Item = PathBuf> {
     let files = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
@@ -125,8 +141,9 @@ fn files(top: &Path) -> Res<Vec<String>> {
     let mut v = vec![];
     let mut dirs = vec![PathBuf::new()];
     while let Some(d) = dirs.pop() {
-        let list = fs::read_dir(top.join(&d)).map_err(|e| format!("{}: {e}", top.join(&d).display()))?;
-        for e in list.flatten() {
+        let at = |e| format!("{}: {e}", top.join(&d).display());
+        for e in fs::read_dir(top.join(&d)).map_err(at)? {
+            let e = e.map_err(at)?;
             let rel = d.join(e.file_name());
             match e.file_type() {
                 Ok(t) if t.is_dir() => dirs.push(rel),
@@ -155,9 +172,9 @@ fn hashed(top: &Path) -> Res<Files> {
     files(top)?.into_iter().map(|f| sha256(&top.join(&f)).map(|h| (f, h))).collect()
 }
 
-/// Copies the smallest files under `top`, `most` bytes of them, to `to`, a new directory only root can read (the ESP may hold the loader's Wi-Fi
-/// passwords). Returns the copies' hashes, so that what is put back is what is compared, and the other
-/// files' [`stamp`]s.
+/// Copies the smallest files under `top`, `most` bytes of them, to `to`, a new directory only root can read (the ESP
+/// may hold the loader's Wi-Fi passwords). Returns the copies' hashes, so that what is put back is what is compared,
+/// and the other files' [`stamp`]s.
 fn copied(top: &Path, to: &Path, most: u64) -> Res<Files> {
     let io = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
     fs::DirBuilder::new().mode(0o700).create(to).map_err(|e| io(to, e))?;
@@ -248,7 +265,7 @@ impl Kept {
         }
         written?;
         if conf {
-            log(&format!("{esp}: the image's {LOADER_CONF} removed: it would be the loader's for every system there"));
+            log(&conf_removed(esp));
         }
         match changed.is_empty() {
             true => log(&format!("{esp}: its {} files are as they were", self.files.len())),

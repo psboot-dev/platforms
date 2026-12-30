@@ -23,7 +23,8 @@ fn etc_changes(old: &Path, base: &Path) -> io::Result<Changes> {
     let (mut copy, mut delete, mut dirs) = (vec![], vec![], vec![]);
     let mut walk = vec![PathBuf::new()];
     while let Some(rel) = walk.pop() {
-        let mut names: Vec<_> = fs::read_dir(old.join(&rel))?.flatten().map(|e| e.file_name()).collect();
+        let names = fs::read_dir(old.join(&rel))?.map(|e| e.map(|e| e.file_name()));
+        let mut names = names.collect::<io::Result<Vec<_>>>()?;
         names.sort();
         for n in names {
             let r = rel.join(&n);
@@ -39,8 +40,8 @@ fn etc_changes(old: &Path, base: &Path) -> io::Result<Changes> {
                 _ => copy.push(r),
             }
         }
-        for e in fs::read_dir(base.join(&rel))?.flatten() {
-            let r = rel.join(e.file_name());
+        for e in fs::read_dir(base.join(&rel))? {
+            let r = rel.join(e?.file_name());
             if fs::symlink_metadata(old.join(&r)).is_err() {
                 delete.push(r);
             }

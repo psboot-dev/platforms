@@ -296,7 +296,7 @@ fn beside(b: &Beside, fresh_esp: bool) -> Res {
             image: b.image,
             source: b.source,
             part: b.root,
-            esp: Some(b.esp),
+            esp: None,
             shared_esp: None,
             fs: b.fs,
             backend: b.to,
@@ -307,6 +307,9 @@ fn beside(b: &Beside, fresh_esp: bool) -> Res {
             let _ = Command::new("umount").arg(h).status();
         }
         d?;
+        if b.to == Backend::Composefs && !fresh_esp {
+            shared::drop_loader_conf(b.esp)?;
+        }
         // bootc leaves the root read-only.
         run("mount", &["-o", "remount,rw", TARGET])?;
         if b.to == Backend::Ostree {
