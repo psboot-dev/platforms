@@ -43,8 +43,8 @@ sudo systemctl enable psboot-bios-update.service
 
 Two ways to `psboot.efi` are tried:
 
-1. The boot code reads the file's blocks through the BIOS, from any controller: FAT, ext4, xfs. The file is immutable
-   (`chattr -i` to change it by hand), and one that is not the one installed is not started.
+1. The boot code reads the file's blocks through the BIOS, from any controller: FAT, ext4, xfs. On ext4 and xfs the file
+   is immutable (`chattr -i` to change it by hand). One that is not the one installed is not started.
 2. U-Boot reads it by its path: FAT, ext4, btrfs (on one device), on NVMe, AHCI, IDE, virtio-blk, SD or USB.
 
 So xfs has the first way only and btrfs the second. `psboot-bios install` says which there are, and writes no boot code

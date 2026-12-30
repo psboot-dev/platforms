@@ -23,8 +23,7 @@ unsafe fn sum(a: u64, n: u64) -> u8 {
 /// of that when they fit there, and makes all of it boot services memory.
 unsafe fn take(bp: u64) -> u64 {
     let hi = |lo: u64, hi: u64| rd::<u32>(bp + lo) as u64 | (rd::<u32>(bp + hi) as u64) << 32;
-    let rda = hi(bp::RAMDISK_IMAGE, bp::EXT_RAMDISK_IMAGE);
-    let rdsz = hi(bp::RAMDISK_SIZE, bp::EXT_RAMDISK_SIZE);
+    let (rda, rdsz) = crate::initrd(bp);
     let cl = hi(bp::CMD_LINE_PTR, bp::EXT_CMD_LINE_PTR);
     let busy = [(bp, 0x1000), (cl, 0x1000), (rda, rdsz)];
     let free = |at: u64| busy.iter().all(|&(a, s)| s == 0 || a + s <= at || a >= at + SIZE);
