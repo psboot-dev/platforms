@@ -28,10 +28,10 @@ jobs:
       MAIN: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/asahi.yml@refs/heads/main
       CHANNEL: pr-${{ github.event.number }}-try
       REGISTRY: localhost:5000
-      GITHUB_TOKEN: ${{ github.token }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: A registry
         run: |
@@ -51,13 +51,19 @@ jobs:
             exit 1
           fi
           [ ! -e "$RUNNER_TEMP/other" ]
+      - name: psboot-install
+        run: |
+          sh .github/apt.sh install musl-tools
+          sh .github/rust.sh
+          sh install/build.sh x86_64
+          cp target/x86_64-unknown-linux-musl/release/psboot-install "$RUNNER_TEMP/"
       - name: main's newest Macs' bundle in the channel
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           i="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           echo "$GITHUB_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          sh .github/apt.sh install musl-tools
-          sh install/build.sh x86_64
-          cp target/x86_64-unknown-linux-musl/release/psboot-install "$RUNNER_TEMP/"
           tags="$(sudo skopeo list-tags --retry-times 3 "docker://$i/psboot-asahi-platform" | jq -r '.Tags[]')"
           commits="$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=main&per_page=100" --jq '.[].sha')"
           commit=

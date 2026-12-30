@@ -9,7 +9,8 @@ set -euo pipefail
 key="$("$(dirname "$0")/../ps5/kernel/key.sh" "$1")"
 image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$2"
 ref="$image:$key"
-# Logged in: a new package starts private.
+# Logged in: a new package starts private. Out again at the end: what the job builds next gets no token.
+trap 'skopeo logout ghcr.io >&2' EXIT
 skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GITHUB_TOKEN" >&2
 have() { skopeo inspect --raw "docker://$1" >/dev/null 2>&1; }
 if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$GITHUB_REF" != refs/heads/main ]; then
