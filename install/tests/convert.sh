@@ -41,8 +41,9 @@ echo added >"$deploy/etc/convert-added"
 rm "$deploy/etc/shells"
 umount "$W/m"
 
+format=--format-esp
 convert() {
-    "$BIN" --config "$W/install.conf" method convert --root "$ROOT" --esp "$ESP" --label testroot --format-esp --yes "$@" || return
+    "$BIN" --config "$W/install.conf" method convert --root "$ROOT" --esp "$ESP" --label testroot ${format:+"$format"} --yes "$@" || return
     udevadm settle 2>/dev/null || sleep 1
 }
 is() {
@@ -90,6 +91,12 @@ on_ostree() {
     entry "$W/m/boot" "${1:-}"
     umount "$W/m"
 }
+kept_loader() {
+    mount -o ro "$ESP" "$W/m"
+    cmp "$W/loader" "$W/m/EFI/BOOT/BOOTX64.EFI"
+    [ ! -e "$W/m/loader/loader.conf" ]
+    umount "$W/m"
+}
 no_composefs_entry() {
     mount -o ro "$ESP" "$W/m"
     if grep -qs composefs "$W"/m/loader/entries/*.conf; then exit 1; fi
@@ -123,13 +130,22 @@ no_composefs_entry
 convert --filesystem ext4
 is ext4
 on_ostree
-echo "=== to btrfs on composefs, for good"
+echo "=== to btrfs on composefs, for good, beside the loader on a kept ESP"
+mkfs.vfat -F 32 "$ESP" >/dev/null
+mount "$ESP" "$W/m"
+mkdir -p "$W/m/EFI/BOOT"
+head -c 1M /dev/urandom | tee "$W/loader" >"$W/m/EFI/BOOT/BOOTX64.EFI"
+umount "$W/m"
+format=
 convert --filesystem btrfs --backend composefs
 on_composefs
+kept_loader
 convert --finish
 is btrfs
 on_composefs
+kept_loader
 aside
+format=--format-esp
 # No ext4 to go back to now.
 if convert --filesystem ext4; then exit 1; fi
 echo "=== to ostree on btrfs, and back"
