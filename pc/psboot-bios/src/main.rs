@@ -98,7 +98,6 @@ fn read(p: &Path) -> Result<Vec<u8>> {
 fn put(p: &Path, data: &[u8]) -> Result {
     let at = |e: std::io::Error| format!("{}: {e}", p.display());
     fs::create_dir_all(p.parent().unwrap()).map_err(at)?;
-    place::pin(p, false);
     config::replace(p, data).map_err(at)
 }
 
@@ -278,7 +277,9 @@ fn status(o: &Opts) -> Result {
         }
         println!("no disk's MBR starts psboot");
     }
-    all.iter().for_each(|l| println!("{l}"));
+    // A place on the disk of the one an MBR starts would call that psboot another.
+    let own = all.iter().any(|(own, _)| *own);
+    all.iter().filter(|(o, _)| *o == own).for_each(|(_, l)| println!("{l}"));
     Ok(())
 }
 

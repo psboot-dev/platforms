@@ -3,7 +3,7 @@
 //! U-Boot its path, from FAT, ext4 and btrfs on the controllers it has drivers for.
 use crate::boot::{self, App};
 use crate::{BEFORE, OWN, Opts, Result, places, put, read};
-use psboot_blk::mounts::{mount_of, mounts, on_disk};
+use psboot_blk::mounts::{OnDisk, mount_of, mounts, on_disk};
 use psboot_blk::{gpt, root};
 use psboot_chain::load::{self, Part};
 use psboot_formats::gpt::crc32;
@@ -35,8 +35,8 @@ pub struct Place {
     on: String,
 }
 
-/// `dir`'s place, on a partition of a disk.
-fn place(dir: &Path) -> Result<Place> {
+/// The partition `dir` is on, its file system, and `dir` on that.
+fn part_of(dir: &Path) -> Result<(OnDisk, String, String)> {
     let at = |e: std::io::Error| format!("{}: {e}", dir.display());
     let real = fs::canonicalize(dir).map_err(at)?;
     let name = real.to_str().ok_or("a path that is not UTF-8")?;
@@ -47,6 +47,12 @@ fn place(dir: &Path) -> Result<Place> {
     let sys = sys.and_then(|s| fs::canonicalize(s).ok());
     let p =
         sys.as_deref().and_then(on_disk).ok_or_else(|| format!("{name} is on {dev}, not on a partition of a disk"))?;
+    Ok((p, fs.into(), on.trim_end_matches('/').into()))
+}
+
+/// `dir`'s place, on a partition of a disk.
+fn place(dir: &Path) -> Result<Place> {
+    let (p, fs, on) = part_of(dir)?;
     let gpt = gpt::table(&p.disk, p.sector).into_iter().find(|e| e.n == p.n).map(|e| e.uuid);
     let partuuid = match gpt {
         Some(uuid) => uuid,
@@ -58,8 +64,7 @@ fn place(dir: &Path) -> Result<Place> {
         }
     };
     let part = Part::new(&partuuid, p.n, p.start, p.size).ok_or("a bad partition UUID")?;
-    let on = on.trim_end_matches('/').to_string();
-    Ok(Place { dir: dir.into(), disk: p.disk, sector: p.sector, part, partuuid, fs: fs.into(), on })
+    Ok(Place { dir: dir.into(), disk: p.disk, sector: p.sector, part, partuuid, fs, on })
 }
 
 /// The place on `dir` that its disk's MBR starts psboot from.
@@ -296,7 +301,7 @@ impl Place {
         Ok(())
     }
 
-    /// The boot code from before psboot in [`BEFORE`], for `remove`.
+    /// The boot code from before psboot in [`SECTOR_BEFORE`], for `remove`.
     fn keep(&self, disk: &File, len: usize) -> Result {
         let old = self.dir.join(SECTOR_BEFORE);
         let Some(b) = boot::installed(disk).map_err(|e| self.at(e))? else {
@@ -453,16 +458,20 @@ pub fn undo(dir: &Path, force: bool) -> Result {
     Ok(())
 }
 
-/// What `status` says of the disk `dir` is on.
-pub fn status(dir: &Path) -> Result<Option<String>> {
+/// What `status` says of the disk `dir` is on, and whether that is of the psboot in `dir`. Nothing where `install`
+/// puts none.
+pub fn status(dir: &Path) -> Result<Option<(bool, String)>> {
+    if part_of(dir).is_err() {
+        return Ok(None);
+    }
     let p = place(dir)?;
-    let Some(have) = p.installed() else { return Ok(p.elsewhere()) };
+    let Some(have) = p.installed() else { return Ok(p.elsewhere().map(|l| (false, l))) };
     let how = match p.code(&have, &p.file()) {
         Ok((code, how)) if same(&have, &code) => how,
         Ok(_) => "but not as it is there now: psboot-bios update".into(),
         Err(e) => e,
     };
-    Ok(Some(p.says(&how)))
+    Ok(Some((true, p.says(&how))))
 }
 
 /// The devices of the btrfs on the partition `n` of `disk`.
@@ -498,7 +507,7 @@ fn fibmap(f: &File, len: usize) -> std::io::Result<(u32, Vec<u64>)> {
 
 /// The immutable flag on psboot.efi, so that neither a defragmenter nor a copy over it moves or changes the blocks
 /// the MBR knows; as extlinux does with ldlinux.sys. Not all file systems have it.
-pub fn pin(p: &Path, on: bool) {
+fn pin(p: &Path, on: bool) {
     const GET: u32 = 0x8008_6601;
     const SET: u32 = 0x4008_6602;
     const IMMUTABLE: libc::c_int = 0x10;
@@ -540,6 +549,11 @@ mod tests {
         fs::create_dir_all(sys.join("slaves/sdb1/partition")).unwrap();
         assert!(!starts_a_disk(&sys), "of partitions");
         fs::remove_dir_all(&sys).unwrap();
+    }
+
+    #[test]
+    fn status_has_nothing_to_say_of_what_is_on_no_partition() {
+        assert_eq!(status(Path::new("/proc")), Ok(None));
     }
 
     #[test]
@@ -663,7 +677,7 @@ mod tests {
         let sub = d.at.join("sub");
         fs::create_dir(&sub).unwrap();
         place(&sub).unwrap().next(&v1, &shim).unwrap().put().unwrap();
-        assert!(started(&d.at).is_none() && status(&d.at).unwrap().unwrap().ends_with(":/sub/psboot"));
+        assert!(started(&d.at).is_none() && status(&d.at).unwrap().unwrap().1.ends_with(":/sub/psboot"));
         undo(&sub, false).unwrap();
         assert!(d.start() == before);
     }
