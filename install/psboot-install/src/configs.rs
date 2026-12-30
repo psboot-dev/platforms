@@ -5,7 +5,6 @@ use psboot_mklive::read_layers;
 use psboot_squashfs::layer;
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::atomic::Ordering;
 
 /// The most of an image's kernel configurations read: each is a few hundred KiB.
 const CONFIGS_MAX: u64 = 16 << 20;
@@ -39,10 +38,7 @@ impl layer::Keep for Configs {
     }
 
     fn room(&mut self) -> Result<(), String> {
-        if psboot_registry::CANCEL.load(Ordering::Relaxed) {
-            return Err("cancelled".into());
-        }
-        Ok(())
+        crate::auto::downloads_cancelled()
     }
 }
 

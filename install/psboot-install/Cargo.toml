@@ -14,8 +14,7 @@ test-hooks = ["psboot-registry/test-hooks"]
 bundle-format.workspace = true
 install-pins.workspace = true
 libc.workspace = true
-# write: the table target=free adds a partition to. Built apart from psboot, which writes none.
-psboot-blk = { workspace = true }
+psboot-blk.workspace = true
 psboot-bootc-layout.workspace = true
 psboot-clock.workspace = true
 psboot-core.workspace = true

@@ -183,20 +183,6 @@ mod tests {
     use super::*;
     use std::fs;
 
-    /// image_root as it was before psboot-bootc-layout listed the deployments.
-    fn old_image_root(dir: &Path) -> Option<PathBuf> {
-        if !dir.join("ostree").is_dir() {
-            return Some(dir.to_path_buf());
-        }
-        fs::read_dir(dir.join("ostree/deploy"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .flat_map(|os| fs::read_dir(os.path().join("deploy")).into_iter().flatten().flatten())
-            .map(|d| d.path())
-            .find(|p| p.is_dir())
-    }
-
     /// The kernel bundle before anything is written: for an image from a store, looked up only when its layers say
     /// it needs it and no store has it, and refused then when the lookup fails; for one from the registry, looked up
     /// as before.
@@ -270,12 +256,9 @@ mod tests {
     }
 
     #[test]
-    fn image_root_as_before() {
+    fn the_image_root_is_the_deployment() {
         let t = std::env::temp_dir().join(format!("psboot-install-image-root-{}", std::process::id()));
-        let same = |want: Option<PathBuf>| {
-            assert_eq!(image_root(&t).ok(), old_image_root(&t));
-            assert_eq!(image_root(&t).ok(), want);
-        };
+        let same = |want: Option<PathBuf>| assert_eq!(image_root(&t).ok(), want);
         fs::create_dir_all(&t).unwrap();
         same(Some(t.clone()));
         fs::create_dir_all(t.join("ostree/deploy/default/deploy")).unwrap();

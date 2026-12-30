@@ -196,10 +196,9 @@ pub fn main_with(platform: &'static dyn Platform, program: &'static dyn Program)
             Some(to) => store::command(image, to, a.live),
             None => usage_error("store needs --to DRIVE"),
         },
-        _ if as_root().is_err() => as_root(),
-        ["method", ref args @ ..] if !args.is_empty() => method::run(args),
-        ["auto", root] => auto::run(root),
-        ["clock"] => crate::clock::command(),
+        ["method", ref args @ ..] if !args.is_empty() => as_root().and_then(|()| method::run(args)),
+        ["auto", root] => as_root().and_then(|()| auto::run(root)),
+        ["clock"] => as_root().and_then(|()| crate::clock::command()),
         [] => usage_error("no command"),
         _ => usage_error(&format!("unknown command: {}", a.words.join(" "))),
     });

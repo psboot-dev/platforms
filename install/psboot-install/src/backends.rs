@@ -10,7 +10,6 @@ use psboot_squashfs::layer::{self, Read};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 
 /// Before a need's path: in the image's initramfs.
 const INITRAMFS: &str = "initramfs:";
@@ -61,20 +60,22 @@ pub fn check(runtime: &Runtime, image: &str, r: &Root) -> Res {
         return Ok(());
     };
     log(&format!("looking in {image} for what {name} needs"));
-    match lacks(&l.dir, &l.image, needs) {
-        Ok(None) => Ok(()),
-        Ok(Some(n)) => Err(refusal(&all, image, name, n)),
-        Err(e) => {
-            log(&format!("{e}: whether {image} has what {name} needs is not known"));
-            Ok(())
-        }
-    }
+    refused(&all, image, name, lacks(&l.dir, &l.image, needs))
 }
 
-fn refusal(all: &[(&str, Vec<Need>)], image: &str, name: &str, n: &Need) -> String {
+/// The refusal of `image` on the backend `name` for the need it `lacks`; one that could not be looked in is taken.
+fn refused(all: &[(&str, Vec<Need>)], image: &str, name: &str, lacks: Res<Option<&Need>>) -> Res {
+    let n = match lacks {
+        Ok(None) => return Ok(()),
+        Ok(Some(n)) => n,
+        Err(e) => {
+            log(&format!("{e}: whether {image} has what {name} needs is not known"));
+            return Ok(());
+        }
+    };
     let other = all.iter().find(|b| b.1.is_empty());
     let other = other.map_or(String::new(), |b| format!("; install it on {}", b.0));
-    format!("{image} cannot be installed on {name}: it has no {} ({}){other}", n.what, n.path)
+    Err(format!("{image} cannot be installed on {name}: it has no {} ({}){other}", n.what, n.path))
 }
 
 /// [`check`] for a registry's image, in the tree the method installed from it, before the root counts as installed.
@@ -85,14 +86,7 @@ pub fn check_tree(runtime: &Runtime, image: &str, tree: &Path, r: &Root) -> Res 
     let text = runtime.backends()?;
     let (all, name) = (parse(&text), r.backend.name());
     let needs = all.iter().find(|b| b.0 == name).map_or(&[][..], |b| &b.1);
-    match tree_lacks(tree, needs) {
-        Ok(None) => Ok(()),
-        Ok(Some(n)) => Err(refusal(&all, image, name, n)),
-        Err(e) => {
-            log(&format!("{e}: whether {image} has what {name} needs is not known"));
-            Ok(())
-        }
-    }
+    refused(&all, image, name, tree_lacks(tree, needs))
 }
 
 /// The first of `needs` that an installed `tree` does not have.
@@ -183,7 +177,7 @@ impl layer::Keep for Files<'_> {
     }
 
     fn room(&mut self) -> Result<(), String> {
-        if psboot_registry::CANCEL.load(Ordering::Relaxed) { Err("cancelled".into()) } else { Ok(()) }
+        crate::auto::downloads_cancelled()
     }
 }
 
