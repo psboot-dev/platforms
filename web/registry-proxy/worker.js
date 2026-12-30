@@ -1,5 +1,5 @@
 // A Cloudflare Worker that lets the page read public container images:
-// registries send no CORS headers. GET and HEAD of /<registry>/v2/<name>/
+// registries send no CORS headers. GET of /<registry>/v2/<name>/
 // (manifests|blobs)/... only, for the registries below; it takes the
 // anonymous token itself and follows blob redirects. Nothing the client sends
 // but Accept and Range reaches the registry, and only PASSED of its headers
@@ -46,10 +46,10 @@ export default {
     if (preflight) {
       return new Response(null, {
         status: 204,
-        headers: { ...cors, "access-control-allow-methods": "GET, HEAD", "access-control-allow-headers": "accept, range", "access-control-max-age": "86400" },
+        headers: { ...cors, "access-control-allow-methods": "GET", "access-control-allow-headers": "accept, range", "access-control-max-age": "86400" },
       });
     }
-    if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET or HEAD\n", { status: 405, headers: cors });
+    if (req.method !== "GET") return new Response("GET only\n", { status: 405, headers: cors });
     const url = new URL(req.url);
     const [, name, ...rest] = url.pathname.split("/");
     const host = REGISTRIES.get(name);
@@ -67,7 +67,7 @@ export default {
     // The body is decoded if the registry compressed it: its length is not the one the registry sent.
     const decoded = res.headers.has("content-encoding");
     for (const h of PASSED) if (res.headers.has(h) && !(decoded && h === "content-length")) headers.set(h, res.headers.get(h));
-    return new Response(req.method === "HEAD" ? null : res.body, { status: res.status, headers });
+    return new Response(res.body, { status: res.status, headers });
   },
 };
 
@@ -76,7 +76,7 @@ export default {
 async function registry(req, target) {
   const headers = {};
   for (const h of ["accept", "range"]) if (req.headers.has(h)) headers[h] = req.headers.get(h);
-  const send = (auth) => fetch(target, { method: req.method, headers: { ...headers, ...auth }, redirect: "manual" });
+  const send = (auth) => fetch(target, { headers: { ...headers, ...auth }, redirect: "manual" });
   let res = await send(cached(target));
   if (res.status === 401) {
     const auth = await token(target, res.headers.get("www-authenticate") ?? "");
@@ -87,7 +87,7 @@ async function registry(req, target) {
     if (!location) break;
     const next = new URL(location, target);
     if (next.protocol !== "https:") break;
-    res = await fetch(next, { method: req.method, headers, redirect: "manual" });
+    res = await fetch(next, { headers, redirect: "manual" });
   }
   return res;
 }

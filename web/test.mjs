@@ -17,6 +17,7 @@ import { boot, flatten, within } from "./host.mjs";
 import { judge } from "./prompt.mjs";
 
 const w = mkdtempSync(join(tmpdir(), "psboot-unkernel-"));
+process.on("exit", () => rmSync(w, { recursive: true, force: true }));
 const cat = (...parts) => Buffer.concat(parts);
 
 const wasm = readFileSync(fileURLToPath(import.meta.resolve("unkernel/unkernel.wasm")));
@@ -159,7 +160,6 @@ check(ends("login", "Welcome\n", "alpine login: ") === "ok" && ends("shell", "~ 
 check(ends("shell", "psboot: dropping to a shell\n", "/ # ") === "failed" && ends("login", "Entering emergency mode.\n", "x".repeat(400), "sh-5.2# ") === "failed",
   "and never at a shell after the boot said it failed");
 
-rmSync(w, { recursive: true, force: true });
 if (fails.length) {
   console.log(`\nFAILED: ${fails.join("; ")}`);
   process.exit(1);
