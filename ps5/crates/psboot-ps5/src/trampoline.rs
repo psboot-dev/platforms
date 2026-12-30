@@ -251,8 +251,8 @@ mod tests {
 
     #[test]
     fn next_command_line() {
-        let a = args("console=tty0 psboot.root=LABEL=ps5root-m2 idle=halt", "LABEL=ps5root-m2", "c0ffee.0");
-        assert_eq!(a, "console=tty0 idle=halt psboot.root=LABEL=ps5root-m2 psboot.entry=c0ffee.0 psboot.ps5.chained=1");
+        let a = args("console=tty0 psboot.root=LABEL=ps5linux idle=halt", "LABEL=ps5linux", "c0ffee.0");
+        assert_eq!(a, "console=tty0 idle=halt psboot.root=LABEL=ps5linux psboot.entry=c0ffee.0 psboot.ps5.chained=1");
         let a = args(DEFAULT_CMDLINE, "/dev/nvme0n1p3", "ostree-1");
         assert!(a.starts_with(DEFAULT_CMDLINE) && a.contains(" psboot.root=/dev/nvme0n1p3 "), "{a}");
     }

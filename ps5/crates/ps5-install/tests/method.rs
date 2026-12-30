@@ -39,7 +39,7 @@ fn method() {
 
     let (ok, out) = output(BIN, &w, &env, &["method", "convert", "--target", "m2", "-y"]);
     assert!(!ok && out.contains("failed (exit status: 3)"), "the method's exit status is ps5-install's failure");
-    let want = format!("args: convert --root {root} --esp {esp} --label ps5root-m2 --format-esp -y");
+    let want = format!("args: convert --root {root} --esp {esp} --label ps5linux --format-esp -y");
     assert!(out.lines().any(|l| l == want), "{want}");
     assert!(out.contains("\ncommand: sudo ps5-install method convert --target m2\n"));
     assert!(out.contains("\nenv: []\n"), "{out}");
@@ -85,7 +85,7 @@ fn method_on_a_divided_ssd() {
     let convert = || output(BIN, &w, &env, &["method", "convert", "--target", "m2", "-y"]).1;
 
     let out = convert();
-    let want = format!("args: convert --root {} --esp {} --label ps5root-m2 --format-esp -y", ssd.part(1), ssd.part(2));
+    let want = format!("args: convert --root {} --esp {} --label ps5linux --format-esp -y", ssd.part(1), ssd.part(2));
     assert!(out.lines().any(|l| l == want), "{want}");
     let third = Entry {
         n: 3,

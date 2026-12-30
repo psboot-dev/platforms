@@ -261,7 +261,7 @@ fn nothing_written_before_the_image_is_found() {
     unchanged();
 
     eprintln!("=== the M.2 SSD without Linux: not erased, no countdown ===");
-    let (code, out) = auto("target=m2", "LABEL=ps5root-m2", true);
+    let (code, out) = auto("target=m2", "LABEL=ps5linux", true);
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("it is erased once the image and the runtime are found"), "{out}");
     assert!(out.contains(", in no image store: ") && !out.contains("erasing in"), "{out}");

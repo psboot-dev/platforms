@@ -4,7 +4,7 @@ pub use psboot_blk::root::*;
 /// The root of a USB drive: its partition's name, and its label unless the settings name one.
 pub const USB_ROOT: &str = "ps5root";
 /// The M.2 SSD's.
-pub const M2_ROOT: &str = "ps5root-m2";
+pub const M2_ROOT: &str = "ps5linux";
 /// The M.2 SSD's ESP: psboot's boot files, and the composefs backend's kernels and entries.
 pub const M2_ESP: &str = "ps5esp-m2";
 /// The FAT partition's GPT name on a USB drive.

@@ -7,7 +7,7 @@ use psboot_images::settings::{self as conf, TARGET, USB_SIZE};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// The M.2 SSD's root: label= in the settings, else ps5root-m2.
+/// The M.2 SSD's root: label= in the settings, else ps5linux.
 fn root() -> String {
     format!("LABEL={}", conf::get(&conf(), conf::LABEL).unwrap_or(M2_ROOT))
 }

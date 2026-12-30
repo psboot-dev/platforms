@@ -60,7 +60,7 @@ fn check_gpt(img: &Path) -> (u64, u64) {
         entries[..16],
         [0xe3, 0xbc, 0x68, 0x4f, 0xcd, 0xe8, 0xb1, 0x4d, 0x96, 0xe7, 0xfb, 0xca, 0xf9, 0x84, 0xb7, 0x09]
     );
-    assert_eq!(String::from_utf16(&name).unwrap(), "ps5root-m2");
+    assert_eq!(String::from_utf16(&name).unwrap(), "ps5linux");
     assert!(s % 2048 == 0 && (e + 1) % 2048 == 0 && first <= s && s < e && e <= lastu);
     // Then the ESP, 1 GiB, up to the end.
     let (s2, e2) = (le(&entries, 128 + 32, 8), le(&entries, 128 + 40, 8));
@@ -108,7 +108,7 @@ fn m2() {
     assert!(b == tail);
     eprintln!("partition 1: {:?}", check_gpt(&p("ssd.img")));
     let t = gpt::table(Path::new(&shown(&w, "ssd.img").0), 512);
-    assert_eq!((t.len(), t[0].n, t[0].kind.as_str(), t[0].name.as_str()), (2, 1, gpt::ROOT_X86_64, "ps5root-m2"));
+    assert_eq!((t.len(), t[0].n, t[0].kind.as_str(), t[0].name.as_str()), (2, 1, gpt::ROOT_X86_64, "ps5linux"));
     assert_eq!((t[1].n, t[1].kind.as_str(), t[1].name.as_str()), (2, gpt::ESP, "ps5esp-m2"));
 
     eprintln!("=== install: ext4 on ostree too through the runtime's method ===");
@@ -120,7 +120,7 @@ fn m2() {
     fs::write(p("tree/usr/lib/psboot/uboot-shim"), "new-shim\n").unwrap();
     let reg = Registry::start(runtime(&w), None);
     sized(&p("part.img"), 200 << 20);
-    pipe(&w.0, "sfdisk", &["--quiet", "part.img"], b"label: gpt\ntype=linux, name=ps5root-m2\n");
+    pipe(&w.0, "sfdisk", &["--quiet", "part.img"], b"label: gpt\ntype=linux, name=ps5linux\n");
     let dev = Loop::partitioned(&w, "part.img");
     let part = dev.part(1);
     fs::create_dir_all(p("efi")).unwrap();
@@ -138,16 +138,16 @@ fn m2() {
     let (ok, out) = output(BIN, &w, &env("efi"), &["install", image, "--yes"]);
     assert!(ok);
     let args =
-        format!("method: install --image {image} --part {part} --filesystem ext4 --backend ostree --label ps5root-m2");
+        format!("method: install --image {image} --part {part} --filesystem ext4 --backend ostree --label ps5linux");
     assert!(out.lines().any(|l| l == args), "{args}");
     assert!(!reg.with(|s| s.cut), "the download was not cut");
-    assert_eq!(blkid(&w, "LABEL", &part), "ps5root-m2");
+    assert_eq!(blkid(&w, "LABEL", &part), "ps5linux");
     assert!(pipe(&w.0, "debugfs", &["-R", "cat /data", &part], b"") == data);
     assert_eq!(fs::read_to_string(p("efi/psboot/uboot-shim")).unwrap(), "new-shim\n");
     assert_eq!(fs::read_to_string(p("efi").join(UKI)).unwrap(), "new-psboot\n");
     assert_eq!(
         fs::read_to_string(p("efi/cmdline.txt")).unwrap(),
-        "root=LABEL=ps5root rw console=tty0 psboot.root=LABEL=ps5root-m2\n"
+        "root=LABEL=ps5root rw console=tty0 psboot.root=LABEL=ps5linux\n"
     );
     assert!(!Path::new("/run/psboot-install-runtime").exists());
 
@@ -316,7 +316,7 @@ fn m2_erased_by_auto() {
         ("PSBOOT_INSTALL_PART", root.as_str()),
         ("PSBOOT_INSTALL_EFI", "none"),
     ];
-    let (ok, out) = output(BIN, &w, &env, &["auto", "LABEL=ps5root-m2"]);
+    let (ok, out) = output(BIN, &w, &env, &["auto", "LABEL=ps5linux"]);
     assert!(ok, "{out}");
     assert!(out.contains(&format!("It will be ERASED for {image}")), "{out}");
     for left in [30, 25, 20, 15, 10, 5] {
@@ -330,7 +330,7 @@ fn m2_erased_by_auto() {
     assert!(h == head && t == tail, "PS5 OS's sectors kept");
 
     eprintln!("=== Linux on it now: not erased again ===");
-    let (ok, out) = output(BIN, &w, &env, &["auto", "LABEL=ps5root-m2"]);
+    let (ok, out) = output(BIN, &w, &env, &["auto", "LABEL=ps5linux"]);
     assert!(!ok && out.contains("not read yet: restart first") && !out.contains("ERASED"), "{out}");
 }
 
