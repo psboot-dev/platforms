@@ -170,7 +170,7 @@ impl Ps5 {
         c.env("PSBOOT_FS", self.p("fs")).env("PSBOOT_PORT", "0");
         c.envs(env.iter().copied()).stdout(out.try_clone().unwrap()).stderr(out);
         match registry {
-            Some(r) => c.env("PSBOOT_REGISTRY", r).env("PSBOOT_SITE", r),
+            Some(r) => c.env("PSBOOT_REGISTRY", r),
             None => c.env_remove("PSBOOT_REGISTRY"),
         };
         Payload { child: c.spawn().unwrap(), port: 0, log }
@@ -511,8 +511,7 @@ fn drive(ps5: &Ps5, n: u32, size: u64) -> PathBuf {
 fn a_usb_drive_without_linux() {
     let ps5 = Ps5::new("psboot-blank-usb");
     let p = |rel: &str| ps5.p(rel);
-    let (elf, _) = loaders();
-    ps5.reg.with(|s| s.loader = elf.clone());
+    let (elf, file) = loader_file(&ps5);
     let loader = TcpListener::bind("127.0.0.1:0").unwrap();
     let at = loader.local_addr().unwrap().to_string();
     // da0 with something on it, but no Linux; da1 with a partition named ps5root.
@@ -522,7 +521,7 @@ fn a_usb_drive_without_linux() {
     let linux = drive(&ps5, 1, 64 << 20);
     pipe(&ps5.w.0, "sfdisk", &["--quiet", "fs/dev/da1"], b"label: gpt\nstart=2048, size=4096, name=ps5root\n");
     sized(&p("fs/dev/da1p1"), 2 << 20);
-    let payload = ps5.serve(&[("PSBOOT_LOADER_SHA256", &sum(&elf)), ("PSBOOT_ELF_LOADER", &at)]);
+    let payload = ps5.serve(&[("PSBOOT_LOADER", &file), ("PSBOOT_ELF_LOADER", &at)]);
     payload.post("settings", r#"{"usb_data_gib":"64","boot":"pr-7"}"#);
 
     eprintln!("=== the page lists the USB drives, with their sizes and whether they have Linux ===");
@@ -739,7 +738,7 @@ fn data_dir_boot() {
     assert_eq!(payload.json("status")["install"]["dryrun"], true);
     assert!(!payload.job("linux", "{}"));
     assert!(payload.log().contains("installer settings from /data/psboot.conf"));
-    assert!(payload.log().contains("nor its sha256"), "no loader to check a download against");
+    assert!(payload.log().contains("no ps5-linux-loader built in"));
     let conf = ps5.installer_conf(DATA);
     assert!(has(&conf, "dryrun=1") && !conf.contains("wifi_"));
     let ino = || std::os::unix::fs::MetadataExt::ino(&fs::metadata(p(DATA).join(UKI)).unwrap());
@@ -804,17 +803,16 @@ fn boot_files_the_installer_cannot_start_from() {
     assert!(!p(DATA).exists(), "nothing written");
 }
 
-/// A loader as the ELF loader reads it: section headers at the end, none of them. Another one, not built for.
-fn loaders() -> (Vec<u8>, Vec<u8>) {
-    let elf = |body: Vec<u8>| {
-        let mut elf = b"\x7fELF".to_vec();
-        elf.resize(64, 0);
-        elf.extend(body);
-        let end = elf.len() as u64;
-        elf[0x28..0x30].copy_from_slice(&end.to_le_bytes());
-        elf
-    };
-    (elf(random(100)), elf(random(100)))
+/// A loader as the ELF loader reads it: section headers at the end, none of them. With the file a payload has it from.
+fn loader_file(ps5: &Ps5) -> (Vec<u8>, String) {
+    let mut elf = b"\x7fELF".to_vec();
+    elf.resize(64, 0);
+    elf.extend(random(100));
+    let end = elf.len() as u64;
+    elf[0x28..0x30].copy_from_slice(&end.to_le_bytes());
+    let file = ps5.p("in/ps5-linux-loader.elf");
+    fs::write(&file, &elf).unwrap();
+    (elf, file.to_string_lossy().into_owned())
 }
 
 /// What the payload sent after the loader: the kernel arguments, the kernel, the initrd.
@@ -848,20 +846,14 @@ fn handoff(c: &mut impl Read, elf: &[u8]) -> Sent {
     Sent { cmdline, vram: n(2), kernel, initrd }
 }
 
-/// The loader's sha256 as the build that published it would have it built in.
-fn sum(b: &[u8]) -> String {
-    format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(b))
-}
-
 #[test]
 fn start_linux() {
     let ps5 = Ps5::new("psboot-linux");
     let p = |rel: &str| ps5.p(rel);
-    let (elf, old_loader) = loaders();
-    ps5.reg.with(|s| s.loader = elf.clone());
+    let (elf, file) = loader_file(&ps5);
     let loader = TcpListener::bind("127.0.0.1:0").unwrap();
     let at = loader.local_addr().unwrap().to_string();
-    let payload = ps5.serve(&[("PSBOOT_LOADER_SHA256", &sum(&elf)), ("PSBOOT_ELF_LOADER", &at)]);
+    let payload = ps5.serve(&[("PSBOOT_LOADER", &file), ("PSBOOT_ELF_LOADER", &at)]);
 
     eprintln!("=== another folder for the boot files, and the loader looks there ===");
     payload.post("settings", r#"{"data_dir":"/data/linux2"}"#);
@@ -976,23 +968,16 @@ fn start_linux() {
     fs::remove_dir_all(p("fs/mnt/usb0")).unwrap();
     assert!(!payload.job("linux", r#"{"from":"usb"}"#));
     assert!(payload.log().contains("no USB drive with boot files"));
-
-    eprintln!("=== a loader that is not the one built for ===");
-    ps5.reg.with(|s| s.loader = old_loader.clone());
-    assert!(!payload.job("linux", "{}"));
-    assert!(payload.log().contains("not the one this payload was built for"));
 }
 
 /// A busy M.2 SSD is unmounted once more when the loader says it goes to rest mode.
 #[test]
 fn the_m2_ssd_busy_at_the_handoff() {
     let ps5 = Ps5::new("psboot-m2-busy");
-    let (elf, _) = loaders();
-    ps5.reg.with(|s| s.loader = elf.clone());
+    let (elf, file) = loader_file(&ps5);
     let loader = TcpListener::bind("127.0.0.1:0").unwrap();
     let at = loader.local_addr().unwrap().to_string();
-    let payload =
-        ps5.serve(&[("PSBOOT_LOADER_SHA256", &sum(&elf)), ("PSBOOT_ELF_LOADER", &at), ("PSBOOT_M2_BUSY", "1")]);
+    let payload = ps5.serve(&[("PSBOOT_LOADER", &file), ("PSBOOT_ELF_LOADER", &at), ("PSBOOT_M2_BUSY", "1")]);
     assert!(payload.job("data-dir-boot", "{}"));
     let tries = || payload.log().matches("M.2 SSD: stays mounted").count();
     std::thread::scope(|t| {
@@ -1012,11 +997,10 @@ fn the_m2_ssd_busy_at_the_handoff() {
 #[test]
 fn the_loader_ends() {
     let ps5 = Ps5::new("psboot-loader-ends");
-    let (elf, _) = loaders();
-    ps5.reg.with(|s| s.loader = elf.clone());
+    let (elf, file) = loader_file(&ps5);
     let loader = TcpListener::bind("127.0.0.1:0").unwrap();
     let at = loader.local_addr().unwrap().to_string();
-    let payload = ps5.serve(&[("PSBOOT_LOADER_SHA256", &sum(&elf)), ("PSBOOT_ELF_LOADER", &at)]);
+    let payload = ps5.serve(&[("PSBOOT_LOADER", &file), ("PSBOOT_ELF_LOADER", &at)]);
     assert!(payload.job("data-dir-boot", "{}"));
 
     eprintln!("=== the loader has the boot files and still runs: so does the job, and no other starts ===");
@@ -1062,12 +1046,11 @@ fn the_loader_ends() {
 #[test]
 fn a_new_payload_takes_over() {
     let ps5 = Ps5::new("psboot-takeover");
-    let (elf, _) = loaders();
-    ps5.reg.with(|s| s.loader = elf.clone());
+    let (_, file) = loader_file(&ps5);
     // An ELF loader that never takes the connection: the start of Linux waits on it.
     let loader = TcpListener::bind("127.0.0.1:0").unwrap();
     let at = loader.local_addr().unwrap().to_string();
-    let mut first = ps5.serve(&[("PSBOOT_LOADER_SHA256", &sum(&elf)), ("PSBOOT_ELF_LOADER", &at)]);
+    let mut first = ps5.serve(&[("PSBOOT_LOADER", &file), ("PSBOOT_ELF_LOADER", &at)]);
     assert!(first.job("data-dir-boot", "{}"));
     // More than the connection holds unread.
     fs::write(ps5.p(DATA).join(UKI), random(64 * MIB)).unwrap();
@@ -1111,7 +1094,7 @@ fn updating_the_boot_files() {
     fs::copy(p(DATA).join(UKI), p(USB).join("initrd.img")).unwrap();
     assert!(payload.job("boot-files", r#"{"ref":"pr-7"}"#));
     assert!(ps5.manifest("pr-7"));
-    for (f, to) in [("uboot-shim", SHIM), ("psboot.efi", UKI), ("install.img", "install.img")] {
+    for (f, to) in [("uboot-shim", SHIM), ("psboot.efi", UKI)] {
         assert!(read(&p(&format!("boot/{f}"))) == read(&p(USB).join(to)), "{f}");
     }
     assert!(read(&p(USB).join("initrd.img")).starts_with(b"070701"), "left as it was");

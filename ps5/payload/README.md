@@ -53,7 +53,6 @@ the drive is FAT or exFAT, so a file over 4 GiB is refused before anything is do
 
 Build (Rust nightly, [ps5-rust](https://github.com/neokuze/ps5-rust) pinned by `deps.sh`, ps5-payload-sdk):
 `PSBOOT_BOOT_FILES=… ./build.sh` (or `PSBOOT_BOOT_TAG=<tag>`) builds ps5-linux-loader at `loader/upstream`'s commit with
-`loader/*.patch`, and the payload with it built in. A payload built without `PSBOOT_LOADER` downloads the loader from
-Pages and runs it only if its sha256 is `PSBOOT_LOADER_SHA256` at build time.
+`loader/*.patch`, and the payload with it built in.
 
 Test on a Linux host: `./deps.sh && cargo test --features test-hooks` (needs `cpio`, `zstd`, `mke2fs`, `sfdisk`).

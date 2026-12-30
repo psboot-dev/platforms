@@ -37,31 +37,19 @@ const VERSION: &str = match option_env!("PSBOOT_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
-/// owner/name on GitHub: PSBOOT_REPO at build time (CI sets it, so a fork uses its own), else Cargo.toml's
-/// repository.
-pub fn repo() -> (String, String) {
+/// The owner on GitHub: of PSBOOT_REPO (owner/name) at build time (CI sets it, so a fork uses its own), else of
+/// Cargo.toml's repository.
+pub fn owner() -> String {
     let r =
         option_env!("PSBOOT_REPO").unwrap_or(env!("CARGO_PKG_REPOSITORY").trim_start_matches("https://github.com/"));
-    let (owner, name) = r.split_once('/').unwrap_or((r, ""));
-    (owner.to_lowercase(), name.to_string())
+    r.split_once('/').map_or(r, |(owner, _)| owner).to_lowercase()
 }
 
 /// The boot files, ghcr.io/<owner>/psboot-ps5 (ps5.yml): at `tag`, else PSBOOT_BOOT_TAG at build time (a pull
 /// request's), else latest (a build for this machine: build.rs).
 pub fn psboot_ps5(tag: Option<&str>) -> String {
     let tag = tag.unwrap_or(option_env!("PSBOOT_BOOT_TAG").filter(|t| !t.is_empty()).unwrap_or("latest"));
-    format!("ghcr.io/{}/psboot-ps5:{tag}", repo().0)
-}
-
-/// A file in the Pages site's ps5/: PSBOOT_SITE (tests), else PSBOOT_SITE at build time (ps5-payload.yml's, a custom domain
-/// where Pages has one), else <owner>.github.io/<repo>/ps5.
-pub fn site(file: &str) -> String {
-    let built = option_env!("PSBOOT_SITE").filter(|s| !s.is_empty()).map(String::from);
-    let base = registry::test_hook("PSBOOT_SITE").or(built).unwrap_or_else(|| {
-        let (owner, name) = repo();
-        format!("https://{owner}.github.io/{name}/ps5")
-    });
-    format!("{}/{file}", base.trim_end_matches('/'))
+    format!("ghcr.io/{}/psboot-ps5:{tag}", owner())
 }
 
 /// The log the page shows: its last LOG_BYTES, lines numbered from the first.

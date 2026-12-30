@@ -154,7 +154,7 @@ jobs:
           boot_tag=
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then boot_tag="pr-$PR"; fi
           # The loader at ps5/payload/loader/upstream's commit with the patches, built in; its source tarball below.
-          PSBOOT_REPO="$GITHUB_REPOSITORY" PSBOOT_VERSION="$RVERSION" PSBOOT_SITE="$SITE" \
+          PSBOOT_REPO="$GITHUB_REPOSITORY" PSBOOT_VERSION="$RVERSION" \
             PSBOOT_BOOT_FILES="$BOOT" PSBOOT_BOOT_TAG="$boot_tag" self/ps5/payload/build.sh
           mkdir site
           # Versioned for the payload manager (no stale CDN cache), fixed name for socat.

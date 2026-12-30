@@ -29,7 +29,7 @@ pub fn boot_files() -> Option<String> {
 
 /// The platform kernel's bundle, which ps5-install puts beside an image without a PS5 kernel.
 pub fn bundle() -> String {
-    ps5_platform::bundle(&crate::repo().0)
+    ps5_platform::bundle(&crate::owner())
 }
 
 /// bazzite, owner/bazzite or ghcr.io/owner/bazzite, with or without a tag. A name alone is a known image's, at the tag
