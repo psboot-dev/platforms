@@ -138,7 +138,7 @@ not have it.
 `./build.sh <site> <esp>` writes what the installer reads (`installer_data.json`, `os/psboot-<time>.zip`, `install.sh`),
 `latest.zip` (that ESP's files alone) and `update-m1n1/`, with `SHA256SUMS` of them, and into `<esp>` that ESP's files: m1n1 at `m1n1.rev`, the device trees and kernel at `linux.rev` (its own release, not tied to
 psboot's kernel version), Asahi's U-Boot at `u-boot.rev` and psboot at `../psboot.rev`, whose version gets this
-repository's commit after it (`<psboot's version>+<time>g<hash>`). It runs on arm64 Linux with
+repository's commit after it (`<psboot's version>^<time>g<hash>`). It runs on arm64 Linux with
 psboot's build needs (see its `qemu-arm` job), musl-gcc (`musl-tools`) for psboot-install, Rust with
 `aarch64-unknown-none-softfloat` for m1n1, ImageMagick and zip; `KEPT=<dir>` keeps the kernel, hostap and U-Boot builds
 between runs. The `asahi` workflow builds it on main and publishes it as the site's `asahi/`, and `update-m1n1/`'s files with
