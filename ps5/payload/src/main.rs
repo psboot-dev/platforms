@@ -162,6 +162,7 @@ fn first_lan(interfaces: &[(u32, std::net::Ipv4Addr)]) -> Option<std::net::Ipv4A
 }
 
 fn main() {
+    ps5os::name_process();
     std::panic::set_hook(Box::new(|info| toast(&format!("panic: {info}"))));
     uptime();
     registry::set_hooks(registry::Hooks { log, progress, tick: power_tick });

@@ -2,6 +2,7 @@
 pub fn toast(msg: &str) {
     eprintln!("toast: {msg}");
 }
+pub fn name_process() {}
 pub fn power_tick() {}
 pub fn random(buf: &mut [u8]) {
     use std::io::Read;
