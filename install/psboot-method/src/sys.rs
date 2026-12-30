@@ -3,7 +3,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub type Res<T = ()> = Result<T, String>;
@@ -101,6 +101,14 @@ fn parse_probe(dev: &str, text: &str) -> Res<(String, String)> {
     match tag("UUID") {
         Some(u) if !u.is_empty() && u.chars().all(|c| c.is_ascii_hexdigit() || c == '-') => Ok((kind, u)),
         _ => Err(format!("{dev}: its {kind} has no UUID")),
+    }
+}
+
+/// What is in `dir`; nothing where it is not there.
+pub fn listed(dir: &Path) -> Res<Vec<PathBuf>> {
+    match fs::read_dir(dir).and_then(|d| d.map(|e| Ok(e?.path())).collect()) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        r => r.map_err(|e| format!("{}: {e}", dir.display())),
     }
 }
 

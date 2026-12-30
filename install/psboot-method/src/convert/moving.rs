@@ -3,7 +3,7 @@ use super::etc::ETC_CARRIED;
 use super::old::old_install;
 use super::{SAVED, err, other};
 use crate::bootc::{Backend, has_entry};
-use crate::sys::{Res, log, syncfs};
+use crate::sys::{Res, listed, log, syncfs};
 use std::fs::{self, File};
 use std::io;
 use std::os::fd::AsRawFd;
@@ -118,7 +118,7 @@ pub(super) fn install_once(
     install: impl FnOnce() -> Res,
 ) -> Res<PathBuf> {
     if installed(old_root, old_var) {
-        return deployment(t, to).ok_or_else(|| {
+        return deployment(t, to)?.ok_or_else(|| {
             format!("the {} install has no deployment with an /etc: --rollback goes back to the old one", to.name())
         });
     }
@@ -128,7 +128,7 @@ pub(super) fn install_once(
         remove(&e)?;
     }
     install()?;
-    let dep = deployment(t, to).ok_or("bootc made no deployment")?;
+    let dep = deployment(t, to)?.ok_or("bootc made no deployment")?;
     if to == Backend::Ostree {
         has_entry(t)?;
     }
@@ -200,7 +200,7 @@ pub(super) fn put_back(m: &Path, (aside, at): (Aside, At), boot: impl FnOnce() -
     if at != At::Back {
         let (old, to) = (old_install(&old_root, aside.backend, &[])?, other(aside.backend));
         let old_var = old_root.join(&old.var);
-        if let Some(new_var) = new_var(m, to).filter(|_| !old_var.exists()) {
+        if let Some(new_var) = new_var(m, to)?.filter(|_| !old_var.exists()) {
             rename(&new_var, &old_var)?;
         }
         // From here on the new install is not whole: a convert after a cut installs it again.
@@ -250,40 +250,44 @@ pub(super) fn remove(p: &Path) -> Res {
     if m.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) }.map_err(err(p))
 }
 
-fn subdirs(d: PathBuf) -> impl Iterator<Item = PathBuf> {
-    fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir())
+fn subdirs(d: PathBuf) -> Res<Vec<PathBuf>> {
+    let mut v = listed(&d)?;
+    v.retain(|p| p.is_dir());
+    Ok(v)
 }
 
 /// root's ostree/deploy/<stateroot>/deploy/<deployment>.
-pub(super) fn ostree_deployments(root: &Path) -> impl Iterator<Item = PathBuf> {
-    subdirs(root.join("ostree/deploy")).flat_map(|s| subdirs(s.join("deploy")))
+pub(super) fn ostree_deployments(root: &Path) -> Res<Vec<PathBuf>> {
+    let roots = subdirs(root.join("ostree/deploy"))?;
+    Ok(roots.iter().map(|s| subdirs(s.join("deploy"))).collect::<Res<Vec<_>>>()?.concat())
 }
 
 /// chattr -i on root and its ostree deployments, which ostree makes immutable.
 pub(super) fn unlock_ostree(root: &Path) -> Res {
     mutable(root)?;
-    ostree_deployments(root).try_for_each(|d| mutable(&d))
+    ostree_deployments(root)?.iter().try_for_each(|d| mutable(d))
 }
 
 /// The new install's deployments: in state/deploy, or ostree/deploy/<stateroot>/deploy.
-pub(super) fn deployments(root: &Path, b: Backend) -> Vec<PathBuf> {
+pub(super) fn deployments(root: &Path, b: Backend) -> Res<Vec<PathBuf>> {
     match b {
-        Backend::Composefs => subdirs(root.join("state/deploy")).collect(),
-        Backend::Ostree => ostree_deployments(root).collect(),
+        Backend::Composefs => subdirs(root.join("state/deploy")),
+        Backend::Ostree => ostree_deployments(root),
     }
 }
 
 /// A deployment of the new install with an /etc: an update that was cut short leaves one without.
-pub(super) fn deployment(root: &Path, b: Backend) -> Option<PathBuf> {
-    deployments(root, b).into_iter().find(|d| d.join("etc").is_dir())
+pub(super) fn deployment(root: &Path, b: Backend) -> Res<Option<PathBuf>> {
+    Ok(deployments(root, b)?.into_iter().find(|d| d.join("etc").is_dir()))
 }
 
 /// The new install's /var, whatever its deployments are like.
-fn new_var(root: &Path, b: Backend) -> Option<PathBuf> {
-    match b {
-        Backend::Composefs => Some(root.join("state/os/default/var")).filter(|v| v.is_dir()),
-        Backend::Ostree => subdirs(root.join("ostree/deploy")).map(|s| s.join("var")).find(|v| v.is_dir()),
-    }
+fn new_var(root: &Path, b: Backend) -> Res<Option<PathBuf>> {
+    let vars = match b {
+        Backend::Composefs => vec![root.join("state/os/default/var")],
+        Backend::Ostree => subdirs(root.join("ostree/deploy"))?.iter().map(|s| s.join("var")).collect(),
+    };
+    Ok(vars.into_iter().find(|v| v.is_dir()))
 }
 
 /// The new install's /var, beside its deployment dep.
@@ -579,7 +583,7 @@ mod tests {
                 let again = || install_once(&m, &old, old_var(aside.backend), to, || Err("installed again".into()));
                 assert!(again().unwrap().join("etc/of").is_file());
                 // No deployment has an /etc: refused, and a rollback still brings /var back.
-                let whole = deployment(&m, to).unwrap();
+                let whole = deployment(&m, to).unwrap().unwrap();
                 fs::rename(whole.join("etc"), m.join("lost")).unwrap();
                 assert!(again().unwrap_err().contains("--rollback"));
                 fs::rename(m.join("lost"), whole.join("etc")).unwrap();

@@ -2,7 +2,7 @@
 //! (psboot's, on a Mac) and keeps that loader. The ESP is never formatted, and bootc's `bootctl install` writes nothing
 //! there ([`Bootctl`]). Every file that was on it before bootc ran is there after it, the same, or the install fails;
 //! a file that bootc changed is put back from a copy, where there is one ([`COPIES`]).
-use crate::sys::{Res, log, output, probe, with_mounted_as};
+use crate::sys::{Res, listed, log, output, probe, with_mounted_as};
 use std::ffi::CString;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
@@ -90,8 +90,8 @@ pub fn takes_one(esp: &str, again: bool, ours: impl Fn(&Path) -> Res<(Vec<PathBu
 /// Why an ESP mounted at `top` with `free` bytes free takes no composefs system. The entries `ours` are no other
 /// system's, and with `again` a loader.conf is none's.
 fn refused(top: &Path, free: u64, ours: &[PathBuf], again: bool) -> Res {
-    let others = |dir: &str| confs(&top.join(dir)).any(|p| !ours.contains(&p));
-    if others(ENTRIES) || others(STAGED) || (ours.is_empty() && top.join(STAGED).exists()) {
+    let others = |dir: &str| confs(&top.join(dir)).map(|v| v.iter().any(|p| !ours.contains(p)));
+    if others(ENTRIES)? || others(STAGED)? || (ours.is_empty() && top.join(STAGED).exists()) {
         return Err(format!(
             "another system's boot entries are in {ENTRIES}, which a composefs system owns: one composefs system per ESP"
         ));
@@ -109,7 +109,7 @@ fn conf_removed(esp: &str) -> String {
     format!("{esp}: the image's {LOADER_CONF} removed: it would be the loader's for every system there")
 }
 
-/// Removes the loader.conf that bootc put on `esp`, which had none ([`refused`]), for a conversion.
+/// Removes the loader.conf that bootc put on `esp`, which had none ([`refused`]), for a conversion or its rollback.
 pub fn drop_loader_conf(esp: &str) -> Res {
     with_mounted_as(esp, RW, |top| match fs::remove_file(top.join(LOADER_CONF)) {
         Ok(()) => {
@@ -122,9 +122,10 @@ pub fn drop_loader_conf(esp: &str) -> Res {
 }
 
 /// The `.conf` files in dir.
-fn confs(dir: &Path) -> impl Iterator<Item = PathBuf> {
-    let files = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
-    files.filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("conf")))
+pub fn confs(dir: &Path) -> Res<Vec<PathBuf>> {
+    let mut files = listed(dir)?;
+    files.retain(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("conf")));
+    Ok(files)
 }
 
 fn free(top: &Path) -> Res<u64> {
@@ -236,11 +237,11 @@ impl Kept {
 
     fn as_it_was(&self, done: bool) -> Res {
         let esp = self.esp.as_str();
-        let (mut changed, mut conf, mut entries, mut left_free) = (vec![], false, false, 0);
+        let (mut changed, mut conf, mut entries, mut left_free) = (vec![], false, Ok(vec![]), 0);
         let mut look = |top: &Path| {
             changed = self::changed(top, &self.files);
             conf = top.join(LOADER_CONF).exists();
-            entries = confs(&top.join(ENTRIES)).next().is_some();
+            entries = confs(&top.join(ENTRIES));
             left_free = free(top)?;
             Ok(())
         };
@@ -277,7 +278,7 @@ impl Kept {
         if !done {
             return Ok(());
         }
-        if !entries {
+        if entries?.is_empty() {
             return Err(format!("bootc wrote no boot entry in {ENTRIES} on {esp}"));
         }
         if let Some(w) = no_update(self.free, left_free) {

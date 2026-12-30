@@ -113,7 +113,7 @@ pub fn start(d: &Drive, w: &Want, yes: bool) -> Res {
         return Err("--source: only another backend installs an image".into());
     }
     let entries = match backend_now {
-        Backend::Composefs if p.backend.is_some() => esp_entries(&d.esp),
+        Backend::Composefs if p.backend.is_some() => esp_entries(&d.esp)?,
         _ => vec![],
     };
     if let Some(to) = p.backend {
@@ -127,7 +127,7 @@ pub fn start(d: &Drive, w: &Want, yes: bool) -> Res {
             with_mounted_as(root, &["-o", "ro"], |m| {
                 let at = if half.is_some() { m.join(aside.dir) } else { m.to_path_buf() };
                 let o = old_install(&at, backend_now, &entries)?;
-                there = (half.is_some() && installed(&at, &o.var)).then(|| images(m, to));
+                there = (half.is_some() && installed(&at, &o.var)).then(|| images(m, to)).transpose()?;
                 old = Some(o);
                 Ok(())
             })?;
@@ -248,13 +248,13 @@ struct Beside<'a> {
 }
 
 /// The images that the deployments of `b` on `m` follow.
-fn images(m: &Path, b: Backend) -> Vec<String> {
+fn images(m: &Path, b: Backend) -> Res<Vec<String>> {
     let origin = |d: &PathBuf| {
         let beside = d.with_file_name(format!("{}.origin", d.file_name()?.to_string_lossy()));
         let file = if b == Backend::Ostree { beside } else { d.join(beside.file_name()?) };
         bootc::image_ref(&fs::read_to_string(file).ok()?)
     };
-    deployments(m, b).iter().filter_map(origin).collect()
+    Ok(deployments(m, b)?.iter().filter_map(origin).collect())
 }
 
 /// Refuses to convert to `asked` where bootc's install is done, of `there`.
@@ -372,13 +372,13 @@ mod tests {
             fs::create_dir_all(dep).unwrap();
         }
         let origin = "[origin]\ncontainer-image-reference = ostree-unverified-image:docker://ghcr.io/a/b:1\n";
-        assert!(images(&d, Backend::Ostree).is_empty());
+        assert_eq!(images(&d, Backend::Ostree), Ok(vec![]));
         fs::write(ostree.join("1.0.origin"), origin).unwrap();
         fs::write(composefs.join("ab/ab.origin"), origin).unwrap();
         for b in Backend::ALL {
-            assert_eq!(images(&d, b), ["ghcr.io/a/b:1"]);
+            assert_eq!(images(&d, b), Ok(vec!["ghcr.io/a/b:1".into()]));
         }
-        let there = images(&d, Backend::Ostree);
+        let there = images(&d, Backend::Ostree).unwrap();
         assert_eq!(same_image("ghcr.io/a/b:1", &there), Ok(()));
         assert!(same_image("ghcr.io/a/c:1", &there).unwrap_err().contains("of ghcr.io/a/b:1, not of ghcr.io/a/c:1"));
         assert!(same_image("ghcr.io/a/c:1", &[]).is_err());
