@@ -40,6 +40,7 @@ const timer = setTimeout(() => {
 }, minutes * 60000);
 
 let disk, made;
+process.on("exit", () => made && rmSync(made, { recursive: true, force: true }));
 if (existsSync(what)) disk = await openDisk(what, { readOnly: false });
 else {
   // The proxy answers pages: a browser would send the Origin.
@@ -108,6 +109,5 @@ const end = await boot({
 });
 clearTimeout(timer);
 timers.forEach(clearTimeout);
-if (made) rmSync(made, { recursive: true });
 console.error(`[login] ${JSON.stringify(end)} at ${s()} s`);
 process.exitCode = ok ? 0 : 1;

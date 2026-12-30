@@ -4,16 +4,18 @@ import { nextLabel, pulledImages } from "./pulled.mjs";
 
 const stored = new Map();
 const storage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v) };
-// Exclusive locks: one asked for with ifAvailable is not waited for.
+// Exclusive locks: one asked for with ifAvailable is not waited for, and is answered later than it is asked, as a
+// browser does: once `answered` is.
 const taken = new Map();
+let answered, letGo;
 const locks = {
   async request(name, ...rest) {
     const does = rest.pop();
-    if (rest[0]?.ifAvailable && taken.has(name)) return does(null);
+    if (rest[0]?.ifAvailable && (await answered, taken.has(name))) return does(null);
     while (taken.has(name)) await taken.get(name);
     const run = Promise.resolve(does({ name }));
     taken.set(name, run.catch(() => {}));
-    return run.finally(() => taken.delete(name));
+    return run.finally(() => (taken.delete(name), letGo?.()));
   },
 };
 let deleted = [];
@@ -29,13 +31,18 @@ const one = await nextLabel("alpine");
 const two = await nextLabel("alpine", one);
 check(one !== two && (await nextLabel("alpine", two)) === one, "an image has two labels, which take turns");
 
-let during;
+let during, late;
 await a.pull({ ref: "alpine", label: one, title: "Alpine" }, async () => {
   deleted = [];
   await b.clean();
   during = [a.finished().length, deleted.length];
+  // A clean-up that read the list now, answered as this pull's lock is let go.
+  answered = new Promise((ok) => (letGo = ok));
+  late = b.clean();
 });
 check(during.join() === "0,0", "a pull that runs is not listed, and another tab leaves its disk");
+await late;
+check(a.finished().length === 1 && !deleted.length, "nor does a clean-up that is answered as the pull ends");
 await b.clean();
 check(labels() === one && !deleted.length, "one that is done is listed and stays");
 
