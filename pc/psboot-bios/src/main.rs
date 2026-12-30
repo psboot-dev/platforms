@@ -6,6 +6,7 @@ mod place;
 use psboot_core::{config, uki, version};
 use psboot_formats::pe;
 use psboot_formats::uki::{LINUX, program};
+use std::collections::HashSet;
 use std::fs;
 use std::io::Cursor;
 use std::os::unix::ffi::OsStrExt;
@@ -101,9 +102,14 @@ fn put(p: &Path, data: &[u8]) -> Result {
     config::replace(p, data).map_err(at)
 }
 
-/// Where psboot may be: --esp's alone, else on the ESP and in /boot, on any file system.
+/// The directory the user named.
+fn named(o: &Opts) -> Option<PathBuf> {
+    o.esp.clone().or_else(|| std::env::var_os("SYSTEMD_ESP_PATH").map(PathBuf::from))
+}
+
+/// Where psboot may be: [`named`]'s alone, else on the ESP and in /boot, on any file system.
 fn places(o: &Opts) -> Vec<PathBuf> {
-    if let Some(e) = o.esp.clone().or_else(|| std::env::var_os("SYSTEMD_ESP_PATH").map(PathBuf::from)) {
+    if let Some(e) = named(o) {
         return vec![e];
     }
     let fat = |d: &Path| {
@@ -263,10 +269,20 @@ fn remove(o: &Opts) -> Result {
     Ok(())
 }
 
+/// Of [`place::status`]'s, one line a disk: its own psboot's first, which another place on the disk calls another.
+fn by_disk(mut all: Vec<(bool, PathBuf, String)>) -> Vec<String> {
+    let mut disks = HashSet::new();
+    all.sort_by_key(|(own, ..)| !own);
+    all.into_iter().filter(|(_, disk, _)| disks.insert(disk.clone())).map(|(.., line)| line).collect()
+}
+
 fn status(o: &Opts) -> Result {
+    if unsafe { libc::geteuid() } != 0 {
+        return Err("run as root: it reads the disks' first sectors".into());
+    }
     let (mut all, mut why) = (vec![], vec![]);
     for d in places(o) {
-        match place::status(&d) {
+        match place::status(&d, named(o).is_some()) {
             Ok(l) => all.extend(l),
             Err(e) => why.push(e),
         }
@@ -277,9 +293,7 @@ fn status(o: &Opts) -> Result {
         }
         println!("no disk's MBR starts psboot");
     }
-    // A place on the disk of the one an MBR starts would call that psboot another.
-    let own = all.iter().any(|(own, _)| *own);
-    all.iter().filter(|(o, _)| *o == own).for_each(|(_, l)| println!("{l}"));
+    by_disk(all).iter().for_each(|l| println!("{l}"));
     Ok(())
 }
 
@@ -324,6 +338,14 @@ mod tests {
         }
         let parts: Vec<_> = parts.iter().map(|(n, b)| (*n, b.as_bytes())).collect();
         pe::build(&stub, &parts).unwrap()
+    }
+
+    #[test]
+    fn one_line_a_disk() {
+        let of = |own, disk: &str, line: &str| (own, PathBuf::from(disk), String::from(line));
+        let all =
+            vec![of(false, "sda", "another"), of(true, "sda", "own"), of(false, "sdb", "b"), of(false, "sdb", "b")];
+        assert_eq!(by_disk(all), ["own", "b"]);
     }
 
     #[test]

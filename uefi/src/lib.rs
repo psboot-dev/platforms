@@ -336,9 +336,8 @@ unsafe fn cr3(t: &Tables) -> u64 {
     if cr4 & 1 << 12 != 0 { pml5 } else { pml4 }
 }
 
-#[allow(unused_unsafe)] // __cpuid is safe in newer Rust, unsafe down to 1.92
 fn gib_pages() -> bool {
-    unsafe { __cpuid(0x8000_0001) }.edx & 1 << 26 != 0
+    __cpuid(0x8000_0001).edx & 1 << 26 != 0
 }
 
 /// PAT entry 1 is write-combining, as Linux sets it: for the framebuffer, as Linux maps one. In RAM (a GPU's

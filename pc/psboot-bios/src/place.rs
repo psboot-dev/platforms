@@ -153,8 +153,11 @@ impl Place {
         self.installed().is_some()
     }
 
-    /// Before anything is written: whether `shim` has a place.
+    /// Before anything is written: whether `shim` has a place, and the command line one for the directory.
     pub fn check(&self, shim: &[u8]) -> Result {
+        if self.on.contains(char::is_whitespace) {
+            return Err(format!("{}: a space in its path", self.dir.display()));
+        }
         boot::fits(&self.open(false)?, self.sector, shim.len()).map_err(|e| self.at(e))?;
         if !["vfat", "ext4", "xfs"].contains(&&*self.fs) {
             self.by_path()?;
@@ -418,7 +421,6 @@ pub fn next(p: Place, data: &[u8], shim: &[u8]) -> Result<Next> {
 /// The boot code of the disk `dir` is on, where the blocks of the psboot.efi there changed, or the shim, now `shim`.
 pub fn refresh(dir: &Path, shim: &[u8]) -> Result {
     let Ok(p) = place(dir) else { return Ok(()) };
-    p.elsewhere().iter().for_each(|l| println!("{l}"));
     let Some(have) = p.installed().filter(|_| p.file().is_file()) else { return Ok(()) };
     let shim = p.newer_shim(shim, have.clone())?;
     let (code, how) = p.code(&shim, &p.file())?;
@@ -458,20 +460,21 @@ pub fn undo(dir: &Path, force: bool) -> Result {
     Ok(())
 }
 
-/// What `status` says of the disk `dir` is on, and whether that is of the psboot in `dir`. Nothing where `install`
-/// puts none.
-pub fn status(dir: &Path) -> Result<Option<(bool, String)>> {
-    if part_of(dir).is_err() {
+/// What `status` says of the disk `dir` is on: whether that is of the psboot in `dir`, the disk, the line. Nothing
+/// where `install` puts none, an error if the user `named` it.
+pub fn status(dir: &Path, named: bool) -> Result<Option<(bool, PathBuf, String)>> {
+    if !named && part_of(dir).is_err() {
         return Ok(None);
     }
     let p = place(dir)?;
-    let Some(have) = p.installed() else { return Ok(p.elsewhere().map(|l| (false, l))) };
+    let Some(have) = p.installed() else { return Ok(p.elsewhere().map(|l| (false, p.disk, l))) };
     let how = match p.code(&have, &p.file()) {
         Ok((code, how)) if same(&have, &code) => how,
         Ok(_) => "but not as it is there now: psboot-bios update".into(),
         Err(e) => e,
     };
-    Ok(Some((true, p.says(&how))))
+    let line = p.says(&how);
+    Ok(Some((true, p.disk, line)))
 }
 
 /// The devices of the btrfs on the partition `n` of `disk`.
@@ -553,7 +556,8 @@ mod tests {
 
     #[test]
     fn status_has_nothing_to_say_of_what_is_on_no_partition() {
-        assert_eq!(status(Path::new("/proc")), Ok(None));
+        assert_eq!(status(Path::new("/proc"), false), Ok(None));
+        assert!(status(Path::new("/proc"), true).unwrap_err().contains("not on a partition"));
     }
 
     #[test]
@@ -674,10 +678,13 @@ mod tests {
         File::options().write(true).open(&d.dev).unwrap().write_all_at(&[b'G'; 0x1b8], 0).unwrap();
         place(&d.at).unwrap().next(&v3, &shim).unwrap().put().unwrap();
         // Then in another directory, whose removal brings back what was there before both.
-        let sub = d.at.join("sub");
+        let (sub, space) = (d.at.join("sub"), d.at.join("my sub"));
+        fs::create_dir(&space).unwrap();
+        assert!(place(&space).unwrap().check(&shim).unwrap_err().ends_with("my sub: a space in its path"));
+        fs::remove_dir(&space).unwrap();
         fs::create_dir(&sub).unwrap();
         place(&sub).unwrap().next(&v1, &shim).unwrap().put().unwrap();
-        assert!(started(&d.at).is_none() && status(&d.at).unwrap().unwrap().1.ends_with(":/sub/psboot"));
+        assert!(started(&d.at).is_none() && status(&d.at, true).unwrap().unwrap().2.ends_with(":/sub/psboot"));
         undo(&sub, false).unwrap();
         assert!(d.start() == before);
     }
