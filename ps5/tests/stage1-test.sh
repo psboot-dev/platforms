@@ -305,9 +305,9 @@ else
 fi
 
 # No psboot.root=: the M.2 SSD's root after 10 s.
-e2label "$LOOP" ps5root-m2
+e2label "$LOOP" ps5linux
 run "psboot.wait=12"
-expect "no psboot.root=: falls back to ps5root-m2" "/mnt/boot/ostree/default-new/vmlinuz-7.3.3"
+expect "no psboot.root=: falls back to ps5linux" "/mnt/boot/ostree/default-new/vmlinuz-7.3.3"
 e2label "$LOOP" "$LABEL"
 
 # A GPT disk: the same root, unlabelled, in a root-x86-64 partition, and
@@ -480,7 +480,7 @@ fi
 # target=usb: the USB drive's root, whatever psboot.root= says.
 printf 'image=ghcr.io/test/ps5-test:latest\ntarget=usb\n' > "$W/usb.conf"
 rm -f "$W/installer.log"
-run "psboot.root=LABEL=ps5root-m2 psboot.wait=1" -v "$W/installer:/usr/bin/ps5-install:ro" -v "$W/usb.conf:/ps5-install.conf:ro"
+run "psboot.root=LABEL=ps5linux psboot.wait=1" -v "$W/installer:/usr/bin/ps5-install:ro" -v "$W/usb.conf:/ps5-install.conf:ro"
 if [ "$(cat "$W/installer.log" 2>/dev/null)" = "auto LABEL=ps5root" ]; then
     echo "ok   target=usb: installer for LABEL=ps5root"
 else
@@ -489,7 +489,7 @@ fi
 # label=: the root it installs, on either target.
 printf 'image=ghcr.io/test/ps5-test:latest\nlabel=ps5games\n' > "$W/label.conf"
 rm -f "$W/installer.log"
-run "psboot.root=LABEL=ps5root-m2 psboot.wait=1" -v "$W/installer:/usr/bin/ps5-install:ro" -v "$W/label.conf:/ps5-install.conf:ro"
+run "psboot.root=LABEL=ps5linux psboot.wait=1" -v "$W/installer:/usr/bin/ps5-install:ro" -v "$W/label.conf:/ps5-install.conf:ro"
 if [ "$(cat "$W/installer.log" 2>/dev/null)" = "auto LABEL=ps5games" ]; then
     echo "ok   label=: installer for LABEL=ps5games"
 else

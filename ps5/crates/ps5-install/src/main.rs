@@ -40,7 +40,7 @@ Options:
   --disk DEV                    the SSD (on a PS5, /dev/nvme0n1)
   --dry-run                     install: only look IMAGE and the runtime up in their registries
   --filesystem ext4|btrfs|xfs   install: the root's file system (default ext4)
-  --label NAME                  install: the root's label (default ps5root-m2)
+  --label NAME                  install: the root's label (default ps5linux)
   --backend ostree|composefs    install: bootc's backend (default ostree); composefs needs the ESP init makes
   --to DRIVE                    store: where the image store is
   --live                        store: and IMAGE's live files beside it, for psboot's \"Try without installing\" to

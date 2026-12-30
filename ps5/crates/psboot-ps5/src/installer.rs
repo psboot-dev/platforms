@@ -294,7 +294,7 @@ mod tests {
             ]
         );
         assert!(t.iter().all(|t| !t.running));
-        assert_eq!(installs(&format!("image=x\n{}", t[0].settings)), "LABEL=ps5root-m2");
+        assert_eq!(installs(&format!("image=x\n{}", t[0].settings)), "LABEL=ps5linux");
         assert_eq!(installs(&format!("image=x\n{}", t[1].settings)), "LABEL=ps5root");
         assert_eq!(installs("target=usb\nlabel=mine\n"), "LABEL=mine");
         assert_eq!(installs("target=m2\nlabel=mine\n"), "LABEL=mine");
@@ -336,9 +336,9 @@ mod tests {
         let empty = by_hand(&ssd, &img).unwrap();
         assert!(empty.erases.is_none() && empty.parts.is_empty());
         assert_eq!(empty.esp.as_deref(), Some("/dev/nvme0n1p2"));
-        gpt::write(&f, &l, &[entry(1, gpt::ROOT_X86_64, 2048, 14_645_247, "ps5root-m2"), esp]).unwrap();
+        gpt::write(&f, &l, &[entry(1, gpt::ROOT_X86_64, 2048, 14_645_247, "ps5linux"), esp]).unwrap();
         let hand = by_hand(&ssd, &img).unwrap();
-        assert_eq!(hand.parts.iter().map(|p| (p.n, p.name.as_str())).collect::<Vec<_>>(), [(1, "ps5root-m2")]);
+        assert_eq!(hand.parts.iter().map(|p| (p.n, p.name.as_str())).collect::<Vec<_>>(), [(1, "ps5linux")]);
         assert_eq!(hand.settings, "target=part\ndrive=nvme0n1\ndrive_size=8589934592\n");
         let _ = fs::remove_file(&img);
     }
@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn the_root_wanted() {
-        let (usb, m2) = ("LABEL=ps5root".to_string(), "LABEL=ps5root-m2".to_string());
+        let (usb, m2) = ("LABEL=ps5root".to_string(), "LABEL=ps5linux".to_string());
         assert_eq!(wanted(None, None), (usb.clone(), Some(m2.clone())));
         assert_eq!(wanted(Some("UUID=a"), None), ("UUID=a".into(), None));
         assert_eq!(wanted(None, Some("target=m2\n")), (m2.clone(), None));

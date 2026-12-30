@@ -672,14 +672,14 @@ fn cmdline_files() {
 
     eprintln!("=== saving /data's cmdline.txt without a root adds the M.2's ===");
     p.post("file?name=data_dir/cmdline.txt", &text("quiet"));
-    assert_eq!(ps5.data_cmdline().trim_end(), "quiet psboot.root=LABEL=ps5root-m2");
+    assert_eq!(ps5.data_cmdline().trim_end(), "quiet psboot.root=LABEL=ps5linux");
     eprintln!("=== a word on a second line joins the first: the loader reads one ===");
     p.post("file?name=data_dir/cmdline.txt", &text("quiet\npsboot.unbind\n"));
-    assert_eq!(ps5.data_cmdline(), "quiet psboot.unbind psboot.root=LABEL=ps5root-m2\n");
+    assert_eq!(ps5.data_cmdline(), "quiet psboot.unbind psboot.root=LABEL=ps5linux\n");
 
     eprintln!("=== nothing saved: the default arguments ===");
     p.post("file?name=data_dir/cmdline.txt", &text(" \n"));
-    let default = format!("{} psboot.root=LABEL=ps5root-m2\n", ps5_platform::DEFAULT_CMDLINE);
+    let default = format!("{} psboot.root=LABEL=ps5linux\n", ps5_platform::DEFAULT_CMDLINE);
     assert_eq!(ps5.data_cmdline(), default);
     p.post("file?name=usb/cmdline.txt", &text(""));
     let usb = fs::read_to_string(ps5.p("fs/mnt/usb0/cmdline.txt")).unwrap();
@@ -747,7 +747,7 @@ fn data_dir_boot() {
     assert!(!conf.contains("wifi_") && !holds(&read(&p(DATA).join(UKI)), b"secret"));
     assert!(!conf.contains("x/old"));
     assert!(!conf.lines().any(|l| l.starts_with("time=")), "the time goes to Linux in memory");
-    assert_eq!(ps5.data_cmdline().trim_end(), "console=tty0 idle=halt preempt=full psboot.root=LABEL=ps5root-m2");
+    assert_eq!(ps5.data_cmdline().trim_end(), "console=tty0 idle=halt preempt=full psboot.root=LABEL=ps5linux");
     assert!(ps5.manifest("latest"));
 
     eprintln!("=== kept: cmdline.txt with a root, vram.txt ===");

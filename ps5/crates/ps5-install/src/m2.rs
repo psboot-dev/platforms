@@ -446,7 +446,7 @@ mod tests {
         for line in [
             "root=UUID=1 ro rootflags=subvol=root boot=UUID=2 rhgb quiet",
             "BOOT_IMAGE=/boot/vmlinuz-7.0.0-14-generic root=UUID=1 ro quiet splash crashkernel=2G-4G:320M",
-            "root=LABEL=ps5root-m2 rw ostree=/ostree/boot.1/default/0/0 psboot.counted=x",
+            "root=LABEL=ps5linux rw ostree=/ostree/boot.1/default/0/0 psboot.counted=x",
             "root=UUID=1 rw composefs=0123",
             include_str!("../../../platform/cmdline"),
         ] {
