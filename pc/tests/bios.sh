@@ -43,7 +43,7 @@ for n in esp xfs btrfs ext4; do truncate -s 320M "$W/$n.part"; done
 {
     mkfs.vfat -F 32 "$W/esp.part"
     mkfs.xfs -q "$W/xfs.part"
-    mkfs.btrfs -q --rootdir "$W/tree" --subvol root "$W/btrfs.part"
+    mkfs.btrfs -q --rootdir "$W/tree" --subvol default:root "$W/btrfs.part"
     mkfs.ext4 -q "$W/ext4.part"
 } > /dev/null
 disk esp "$ESP"

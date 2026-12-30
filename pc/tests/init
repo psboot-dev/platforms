@@ -46,7 +46,7 @@ installed /dev/vdb "by its blocks only"
 psbootctl config set test.config=1 || failed "xfs: config"
 umount /boot
 
-# On btrfs, where U-Boot looks it up.
+# On btrfs, where U-Boot looks it up from the top level, not from the default subvolume (bios.sh).
 mount -t btrfs -o subvol=root /dev/vdc2 /m && mount --bind /m/boot /boot && entry /boot btrfs /boot || failed btrfs
 psboot-bios install $efi /dev/vdc || failed "btrfs: install"
 installed /dev/vdc "by U-Boot only"
