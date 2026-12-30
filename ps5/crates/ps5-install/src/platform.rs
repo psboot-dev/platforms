@@ -33,15 +33,6 @@ fn ogc_bundle() -> String {
     kernel_bundle() + "-ogc"
 }
 
-/// psboot-install's variable that names the bundle, in place of any other.
-pub const ENV: &str = "PSBOOT_KERNEL_BUNDLE";
-
-/// The bundle of this repository's that [`ENV`]'s value `named` names, else the platform's: the one whose signature
-/// `ps5-install kernel` asks for.
-pub fn ours(named: Option<&str>) -> String {
-    Some(ogc_bundle()).filter(|o| named.map(str::trim) == Some(o)).unwrap_or_else(kernel_bundle)
-}
-
 /// The kernel config symbol of an image with OGC's kernel, which has it and Linux does not.
 const OGC: &str = "CONFIG_DRM_AMD_COLOR_STEAMDECK";
 
@@ -154,10 +145,6 @@ mod tests {
             kernel_signer(),
             "https://github.com/psboot-dev/platforms/.github/workflows/ps5.yml@refs/heads/main"
         );
-        assert_eq!(ours(Some("ghcr.io/psboot-dev/psboot-ps5-platform:latest-ogc")), ogc_bundle());
-        for named in [None, Some(""), Some("ghcr.io/psboot-dev/psboot-ps5-platform:pr-1-ogc")] {
-            assert_eq!(ours(named), kernel_bundle());
-        }
         assert_eq!(bundle_of("https://github.com/Someone/platforms/"), "ghcr.io/someone/psboot-ps5-platform:latest");
     }
 
