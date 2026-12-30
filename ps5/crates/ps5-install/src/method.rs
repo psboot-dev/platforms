@@ -1,14 +1,11 @@
 //! The PS5's part of `ps5-install method ARGS` (psboot_install::method): `--target m2|usb` names a drive, which the
 //! method gets as devices.
 use crate::m2::{self, disk_path, layout, open_disk, part};
-use crate::{keep_cmdline, own_kernel, shipped_boot_files, usb};
-use ps5_platform::boot_files;
+use crate::{fat_psboot, keep_cmdline, own_kernel, usb};
 use ps5_platform::gpt::{self, Entry};
 use ps5_platform::probe::probe;
 use ps5_platform::root::{M2_ESP, M2_ROOT, USB_ROOT};
-use psboot_install::Drive;
-use psboot_install::image_psboot;
-use psboot_install::{Res, log, with_mounted};
+use psboot_install::{Drive, Res, with_mounted};
 use std::path::Path;
 
 /// What `--target` stands for: the method's arguments; for the USB drive, its FAT, which gets the new install's psboot
@@ -20,21 +17,14 @@ pub fn drive(target: &str) -> Res<Drive> {
             let (root, fat) = usb::partitioned(0)?;
             let args = ["--root", &root, "--esp", &fat, "--label", USB_ROOT].map(String::from).to_vec();
             let parts = vec![root, fat.clone()];
-            // The method leaves the FAT's psboot, which is the loader's, as it is: the new install's goes over it; an
-            // image that boots the platform kernel has none, and the one there stays, with the default cmdline.txt.
-            let done = |m: &Path| keep_cmdline(m).map(|()| own_kernel(m));
-            let then = move |tree: &Path| match image_psboot(tree) {
-                Ok(efi) => {
-                    log("FAT partition: the new install's psboot");
-                    with_mounted(&fat, |m| shipped_boot_files(m, &efi).and_then(|()| done(m)))
-                }
-                Err(e) => with_mounted(&fat, |m| {
-                    if boot_files(m).is_none() {
-                        return Err(e);
-                    }
-                    log(&format!("FAT partition: its psboot from before the install ({e})"));
-                    done(m)
-                }),
+            // The method leaves the FAT's psboot, which is the loader's, as it is.
+            let then = move |tree: &Path| {
+                with_mounted(&fat, |m| {
+                    fat_psboot(m, tree)?;
+                    keep_cmdline(m)?;
+                    own_kernel(m);
+                    Ok(())
+                })
             };
             Ok(Drive { args, parts, then: Some(Box::new(then)) })
         }

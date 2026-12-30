@@ -1,8 +1,8 @@
 //! The M.2 SSD: its partition table (init) and an install onto it.
-use crate::{DEVICE_WAIT, ROOT_MIN, keep_cmdline, own_kernel, set_root_arg, shipped_boot_files};
+use crate::{DEVICE_WAIT, ROOT_MIN, fat_psboot, keep_cmdline, own_kernel, set_root_arg, shipped_boot_files};
 use ps5_platform::gpt::{self, Entry, Layout, PS5_START, PS5_TAIL};
 use ps5_platform::root::{M2_DISK, M2_ESP, M2_ROOT, disk_of, is_m2};
-use ps5_platform::{boot_files, cmdline, fat_dir, is_ps5};
+use ps5_platform::{cmdline, fat_dir, is_ps5};
 use psboot_install::cancel_point;
 use psboot_install::{
     BLKRRPART, Dev, Res, confirm, dev_name, guid, log, mounted, open, part_path, sysfs, wait_for, with_mounted,
@@ -285,17 +285,9 @@ fn unfinished_root(part: &str) -> Res {
     }
 }
 
-/// The image's psboot onto the FAT partition, and the root in its cmdline.txt; returns that line. An image without
-/// psboot (one that boots the platform kernel) keeps the FAT's.
+/// The image's psboot onto the FAT partition, and the root in its cmdline.txt; returns that line.
 fn fat_files(efi: &Path, dir: &Path, root: &Root) -> Res<String> {
-    match image_psboot(dir) {
-        Ok(psboot) => {
-            log(&format!("FAT partition: the image's psboot, {}=LABEL={}", cmdline::ROOT, root.label));
-            shipped_boot_files(efi, &psboot)?;
-        }
-        Err(e) if boot_files(efi).is_some() => log(&format!("FAT partition: its own psboot stays ({e})")),
-        Err(e) => return Err(e),
-    }
+    fat_psboot(efi, dir)?;
     set_root_arg(efi, &root.label)
 }
 
