@@ -45,14 +45,12 @@ pub(crate) fn mount_points_read() -> Result<Vec<PathBuf>, String> {
 }
 
 /// Mounted file systems: (device, mount point, type).
-pub(crate) fn table() -> Vec<(String, PathBuf, String)> {
-    let text = read().unwrap_or_default();
-    text.lines()
-        .filter_map(|l| {
-            let w: Vec<&str> = l.split(' ').collect();
-            Some((w.first()?.to_string(), decode(w.get(1)?), w.get(2)?.to_string()))
-        })
-        .collect()
+pub(crate) fn table() -> Result<Vec<(String, PathBuf, String)>, String> {
+    let row = |l: &str| {
+        let w: Vec<&str> = l.split(' ').collect();
+        Some((w.first()?.to_string(), decode(w.get(1)?), w.get(2)?.to_string()))
+    };
+    Ok(read()?.lines().filter_map(row).collect())
 }
 
 /// The lines of `text` whose source is the block device `dev`, a bind mount of it too.
@@ -63,13 +61,13 @@ fn lines_of<'a>(text: &'a str, dev: &str) -> impl Iterator<Item = &'a str> {
 }
 
 /// Where the block device `dev` is mounted (a bind mount of it too), in mount order.
-pub fn of(dev: &str) -> Vec<PathBuf> {
-    lines_of(&read().unwrap_or_default(), dev).flat_map(parse).collect()
+pub fn of(dev: &str) -> Result<Vec<PathBuf>, String> {
+    Ok(lines_of(&read()?, dev).flat_map(parse).collect())
 }
 
 /// Where `dev` is mounted writable, first.
-pub(crate) fn writable(dev: &str) -> Option<PathBuf> {
-    writable_in(&read().unwrap_or_default(), dev)
+pub(crate) fn writable(dev: &str) -> Result<Option<PathBuf>, String> {
+    Ok(writable_in(&read()?, dev))
 }
 
 fn writable_in(text: &str, dev: &str) -> Option<PathBuf> {

@@ -43,15 +43,16 @@ pub fn found(esp: &str, disk: &str, table: &[Entry]) -> Res<(SharedEsp, Vec<Stri
         esp: table.iter().any(|e| kind(&e)),
         fat: probe(Path::new(esp)).is_some_and(|f| f.kind == "vfat"),
         same_drive: n.is_some(),
-        mounted: mounts::of(esp).first().map(|m| m.display().to_string()),
+        mounted: mounts::of(esp)?.first().map(|m| m.display().to_string()),
         ..SharedEsp::default()
     };
     let mut there = vec![];
     if s.esp && s.fat && s.mounted.is_none() {
         (s.entries, s.loader_conf, s.free, there) = mounted(esp, true, |top| {
-            let on = |e| format!("{esp}: {e}");
+            let on = |e: String| format!("{esp}: {e}");
             let (entries, kernels) = (has_entries(top).map_err(on)?, kernels(top).map_err(on)?);
-            Ok((entries, top.join(LOADER_CONF).exists(), free(top)?, kernels))
+            let conf = top.join(LOADER_CONF).try_exists().map_err(|e| on(format!("{LOADER_CONF}: {e}")))?;
+            Ok((entries, conf, free(top)?, kernels))
         })?;
     }
     Ok((s, there))
@@ -104,18 +105,24 @@ fn same(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
 
-/// The entry files in `dir` under `top`: their paths and, where they read as one, the entries.
+/// The entry files in `dir` under `top`: their paths and, where they are one, the entries. An error for one the
+/// drive does not give.
 fn entries_in(top: &Path, dir: &str) -> Res<Vec<(String, Option<bls::Entry>)>> {
-    let mut v: Vec<(String, Option<bls::Entry>)> = listed(top, dir)?
+    let mut v = listed(top, dir)?
         .into_iter()
         .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("conf")))
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .map(|e| {
-            let text = psboot_rt::read_text(e.path(), ENTRY_MAX).ok();
-            let entry = text.and_then(|t| bls::parse(&t).ok().flatten());
-            (format!("{dir}/{}", e.file_name().to_string_lossy()), entry)
+            let path = format!("{dir}/{}", e.file_name().to_string_lossy());
+            let entry = match psboot_rt::read_text(e.path(), ENTRY_MAX) {
+                Ok(text) => bls::parse(&text).ok().flatten(),
+                Err(e) if e.raw_os_error().is_some() => return Err(format!("{path}: {e}")),
+                // Too long, or no text.
+                Err(_) => None,
+            };
+            Ok((path, entry))
         })
-        .collect();
+        .collect::<Res<Vec<_>>>()?;
     v.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(v)
 }
@@ -266,7 +273,7 @@ fn esp_ok(dev: &str, doing: &str) -> Res {
         Some("vfat") => {}
         k => return Err(format!("{dev} is not FAT ({}): not an ESP", k.unwrap_or("no file system"))),
     }
-    match mounts::of(dev).first() {
+    match mounts::of(dev)?.first() {
         Some(m) => Err(format!("{dev} is mounted on {}; not {doing} it while it is", m.display())),
         None => Ok(()),
     }
@@ -565,7 +572,7 @@ mod tests {
             Ok(child)
         })
         .unwrap();
-        assert!(mounts::of(&esp.dev).is_empty());
+        assert!(mounts::of(&esp.dev).unwrap().is_empty());
         let _ = child.kill();
         let _ = child.wait();
     }

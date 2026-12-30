@@ -1,6 +1,6 @@
 //! The kernel's partitions of a disk, told with BLKPG where the kernel does not read the disk's table itself, or
 //! must not read a table of a disk in use again.
-use crate::{Res, dev_name, ok, part_path, wait_for};
+use crate::{Res, dev_name, part_path, udev, wait_for};
 use psboot_blk::root::is_block;
 use std::fs::{self, File};
 use std::io;
@@ -42,7 +42,7 @@ pub fn lock(disk: &str) -> Res<Option<File>> {
     if !is_block(Path::new(disk)) {
         return Ok(None);
     }
-    ok("udevadm", &["settle", "--timeout=10"]);
+    udev::settle();
     let f = File::open(disk).map_err(|e| format!("{disk}: {e}"))?;
     match wait_for(LOCK_WAIT, || f.try_lock().is_ok()) {
         true => Ok(Some(f)),

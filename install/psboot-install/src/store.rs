@@ -41,14 +41,9 @@ impl Drop for Mount {
     }
 }
 
-/// The device's mount point, where it is mounted already.
-fn mounted_at(dev: &str) -> Option<PathBuf> {
-    mounts::of(dev).into_iter().next()
-}
-
 /// dev's file system, where it is mounted already, else mounted on a directory of /run: read-only unless `write`.
 pub fn mount(dev: &str, kind: &str, write: bool) -> Res<Mount> {
-    if let Some(dir) = mounted_at(dev) {
+    if let Some(dir) = mounts::of(dev)?.into_iter().next() {
         return Ok(Mount { dev: dev.into(), dir, ours: false });
     }
     let dir = crate::mount_dir()?;
@@ -369,7 +364,11 @@ fn refused(dev: &str) -> Option<String> {
     if let Some(what) = on.iter().find_map(|d| platform().installs_to(d)) {
         return Some(format!("{dev} is on {what}, which {} installs to", names().words.command));
     }
-    let running = mounts::table()
+    let table = match mounts::table() {
+        Ok(t) => t,
+        Err(e) => return Some(e),
+    };
+    let running = table
         .into_iter()
         .filter(|(d, at, _)| d.starts_with("/dev/") && (at == Path::new("/") || at == Path::new("/sysroot")));
     let mut running = running.flat_map(|(d, _, _)| disks_of(sys, &d));
@@ -401,7 +400,7 @@ fn destination(to: &str) -> Res<(Mount, FileSystem)> {
         let fs = store_fs(&kind).ok_or_else(|| format!("PSBOOT_INSTALL_STORE_FS={kind}"))?;
         return Ok((Mount { dev: to.into(), dir, ours: false }, fs));
     }
-    let (dev, at, kind) = mounts::table()
+    let (dev, at, kind) = mounts::table()?
         .into_iter()
         .filter(|(_, at, _)| dir.starts_with(at))
         .max_by_key(|(_, at, _)| at.as_os_str().len())

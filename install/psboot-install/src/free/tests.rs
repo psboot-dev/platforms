@@ -564,7 +564,7 @@ impl Loop {
         // Some kernels attach it without its partitions: partx adds those the kernel lacks (BLKPG).
         assert!(Command::new("partx").args(["-u", &dev]).status().unwrap().success());
         drop(lock);
-        crate::ok("udevadm", &["settle", "--timeout=10"]);
+        crate::udev::settle();
         Some(Loop { dev, mounted: vec![] })
     }
 
@@ -788,7 +788,7 @@ fn a_failed_install_takes_its_partition_back_on_a_loop_device() {
     fs::create_dir_all(target.join("run")).unwrap();
     assert!(Command::new("mount").args(["-t", "tmpfs", "tmpfs"]).arg(target.join("run")).status().unwrap().success());
     let undone = t.undo(&r);
-    let left = mounts::of(&l.part(5));
+    let left = mounts::of(&l.part(5)).unwrap();
     let _ = runtime::unmount(dir);
     let _ = fs::remove_dir(&target);
     if ours {

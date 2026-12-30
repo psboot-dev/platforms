@@ -53,7 +53,7 @@ pub use target::{Target, fs_on, install, named as named_drive, signature_at, unf
 use mounts::mount_points;
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
-use std::io::{Seek, SeekFrom, Write};
+use std::io::{IsTerminal, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
@@ -115,7 +115,7 @@ const PACE: Duration = Duration::from_secs(3);
 /// the output, not a terminal, and not in the log file; at most five a second.
 pub(crate) fn progress(done: u64, total: Option<u64>) {
     static TERMINAL: OnceLock<bool> = OnceLock::new();
-    if *TERMINAL.get_or_init(|| unsafe { libc::isatty(1) } == 1) {
+    if *TERMINAL.get_or_init(|| std::io::stdout().is_terminal()) {
         return;
     }
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());

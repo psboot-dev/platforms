@@ -175,11 +175,11 @@ pub fn main_with(platform: &'static dyn Platform, program: &'static dyn Program)
             None => kernel::command(root.first().copied(), a.channel.as_deref(), bundle, &variants, signer),
         });
     }
-    if a.channel.is_some() {
-        usage_error("--channel is for kernel and setup");
-    }
-    if a.force {
+    if a.force && words.first() != Some(&"setup") {
         usage_error("--force is for setup");
+    }
+    if a.channel.is_some() && !matches!(words.first(), Some(&("kernel" | "setup"))) {
+        usage_error("--channel is for kernel and setup");
     }
     if let ["signed", dir, image, identity] = words[..] {
         end(kernel::signed(Path::new(dir), image, identity));

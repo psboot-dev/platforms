@@ -205,4 +205,6 @@ fn a_root_set_up() {
     assert!(at.is_file() && root.join("etc/init.d/psboot-kernel").is_file());
     let (ok, out) = output(BIN, &w, &[], &["kernel", "root", "--force"]);
     assert!(!ok && out.contains("--force is for setup"), "{out}");
+    let (ok, out) = output(BIN, &w, &[], &["kernel", "root", "other", "--channel", "beta"]);
+    assert!(!ok && out.contains("unknown command: kernel root other"), "{out}");
 }

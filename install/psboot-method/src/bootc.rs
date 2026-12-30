@@ -1,6 +1,6 @@
 //! `install` makes the file systems and runs `bootc install to-filesystem`. bootc's backends and the file systems a
 //! root can have are here too.
-use crate::shared::{self, Bootctl};
+use crate::shared::{self, Bootctl, confs};
 use crate::sys::{Res, live_env, log, ok, output, platform, probe, run};
 use std::fs;
 use std::path::Path;
@@ -166,10 +166,9 @@ fn root(i: &Install) -> Res {
 /// Checks that bootc wrote a boot entry in the ostree root's /boot. The loader boots the root by that entry.
 pub fn has_entry(root: &Path) -> Res {
     let dir = root.join("boot/loader/entries");
-    let entries = fs::read_dir(&dir).into_iter().flatten().flatten();
-    match entries.filter(|e| e.path().extension().is_some_and(|x| x == "conf")).count() {
-        0 => Err(format!("bootc wrote no boot entry in {}", dir.display())),
-        _ => Ok(()),
+    match confs(&dir)?.is_empty() {
+        true => Err(format!("bootc wrote no boot entry in {}", dir.display())),
+        false => Ok(()),
     }
 }
 
