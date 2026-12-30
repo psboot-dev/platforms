@@ -80,6 +80,7 @@ pack() { # <root> <out>
     mkdir -p "$sets/base"
     : > "$sets/base/set"
     cp -a "$1" "$sets/base/files"
+    # PSBOOT_PLUGINS names a set the initramfs has, so no plugin is made: left empty, every other set would be one.
     PSBOOT_SETS_DIR="$sets" PSBOOT_INITRD_ONLY=1 PSBOOT_WITH=keymap,https,live,files PSBOOT_PLUGINS=keymap \
         PSBOOT_NAME=stage1 PSBOOT_BUSYBOX=/bin/busybox.static \
         PSBOOT_HTTPS=/shim/psboot-https.so PSBOOT_LIVE=/shim/psboot-live \
