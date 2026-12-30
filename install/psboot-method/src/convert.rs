@@ -302,12 +302,15 @@ fn beside(b: &Beside, fresh_esp: bool) -> Res {
             backend: b.to,
             args: b.args,
         };
+        let kept_esp = b.to == Backend::Composefs && !fresh_esp;
+        let keys = if kept_esp { shared::keys(b.esp)? } else { vec![] };
         let d = bootc::deploy(&i);
         for h in &hide {
             let _ = Command::new("umount").arg(h).status();
         }
-        d?;
-        if b.to == Backend::Composefs && !fresh_esp {
+        let k = if kept_esp { shared::keys_back(b.esp, &keys) } else { Ok(()) };
+        d.and(k)?;
+        if kept_esp {
             shared::drop_loader_conf(b.esp)?;
         }
         // bootc leaves the root read-only.

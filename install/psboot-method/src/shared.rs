@@ -21,6 +21,8 @@ const COPIES: u64 = 512 << 20;
 const ENTRIES: &str = "loader/entries";
 const STAGED: &str = "loader/entries.staged";
 const LOADER_CONF: &str = "loader/loader.conf";
+/// Secure Boot keys for the loader to enroll, `<name>/*.auth`, where bootc puts the image's.
+const KEYS: &str = "loader/keys";
 /// How the ESP is mounted here.
 const RO: &[&str] = &["-o", "ro,nodev,nosuid,noexec"];
 const RW: &[&str] = &["-o", "nodev,nosuid,noexec"];
@@ -119,6 +121,70 @@ pub fn drop_loader_conf(esp: &str) -> Res {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(format!("{esp}: {LOADER_CONF}: {e}")),
     })
+}
+
+/// Files by their paths from the ESP's top, and what is in them.
+pub type Keys = Vec<(String, Vec<u8>)>;
+
+/// The files in [`KEYS`] on the ESP mounted at `top`, by their paths from there.
+fn key_files(top: &Path) -> Res<Vec<String>> {
+    let dir = top.join(KEYS);
+    if !dir.is_dir() {
+        return Ok(vec![]);
+    }
+    Ok(files(&dir)?.into_iter().map(|f| format!("{KEYS}/{f}")).collect())
+}
+
+fn read_keys(top: &Path) -> Res<Keys> {
+    let read = |f: String| match fs::read(top.join(&f)) {
+        Ok(b) => Ok((f, b)),
+        Err(e) => Err(format!("{f}: {e}")),
+    };
+    key_files(top)?.into_iter().map(read).collect()
+}
+
+/// The keys on `esp` before a conversion's bootc runs, for [`keys_back`].
+pub fn keys(esp: &str) -> Res<Keys> {
+    let mut keys = vec![];
+    with_mounted_as(esp, RO, |top| {
+        keys = read_keys(top).map_err(|e| format!("{esp}: {e}"))?;
+        Ok(())
+    })?;
+    Ok(keys)
+}
+
+/// Leaves `esp` the keys that it `had`, however its bootc went.
+pub fn keys_back(esp: &str, had: &Keys) -> Res {
+    with_mounted_as(esp, RW, |top| {
+        if read_keys(top).is_ok_and(|now| now == *had) {
+            return Ok(());
+        }
+        drop_keys(top, |f| had.iter().any(|h| h.0 == f)).map_err(|e| format!("{esp}: {e}"))?;
+        for (f, b) in had {
+            let to = top.join(f);
+            to.parent()
+                .map_or(Ok(()), fs::create_dir_all)
+                .and_then(|_| fs::write(&to, b))
+                .map_err(|e| format!("{esp}: {f}: {e}"))?;
+        }
+        log(&keys_removed(esp));
+        Ok(())
+    })
+}
+
+fn keys_removed(esp: &str) -> String {
+    format!("{esp}: the image's Secure Boot keys in {KEYS} removed: the loader would offer them for every system there")
+}
+
+/// Removes the keys on the ESP mounted at `top` that were not there before bootc (`had`), and directories left empty.
+fn drop_keys(top: &Path, had: impl Fn(&str) -> bool) -> Res {
+    for f in key_files(top)?.iter().filter(|f| !had(f)) {
+        fs::remove_file(top.join(f)).map_err(|e| format!("{f}: {e}"))?;
+        for dir in Path::new(f).ancestors().skip(1).take_while(|d| d.starts_with(KEYS)) {
+            let _ = fs::remove_dir(top.join(dir));
+        }
+    }
+    Ok(())
 }
 
 /// The `.conf` files in dir.
@@ -224,9 +290,9 @@ impl Kept {
     }
 
     /// Runs after bootc, however it went (`bootc`). Each file that is not as it was is put back from its copy. A
-    /// loader.conf that bootc put there is removed (there was none before, see [`refused`]) because the platform's
-    /// loader reads it for every system on the ESP. bootc's failure stays the failure, and a bootc that succeeded must
-    /// have left its entries.
+    /// loader.conf (there was none before, see [`refused`]) and the Secure Boot keys that bootc put there are removed
+    /// because the platform's loader reads them for every system on the ESP. bootc's failure stays the failure, and a
+    /// bootc that succeeded must have left its entries.
     pub fn after(&self, bootc: Res) -> Res {
         let ours = self.as_it_was(bootc.is_ok());
         match (bootc, ours) {
@@ -237,10 +303,12 @@ impl Kept {
 
     fn as_it_was(&self, done: bool) -> Res {
         let esp = self.esp.as_str();
-        let (mut changed, mut conf, mut entries, mut left_free) = (vec![], false, Ok(vec![]), 0);
+        let had = |f: &str| self.files.iter().any(|h| h.0 == f);
+        let (mut changed, mut conf, mut keys, mut entries, mut left_free) = (vec![], false, false, Ok(vec![]), 0);
         let mut look = |top: &Path| {
             changed = self::changed(top, &self.files);
             conf = top.join(LOADER_CONF).exists();
+            keys = key_files(top)?.iter().any(|f| !had(f));
             entries = confs(&top.join(ENTRIES));
             left_free = free(top)?;
             Ok(())
@@ -248,13 +316,13 @@ impl Kept {
         // A bootc that failed may have left the ESP mounted writable, and a read-only mount is refused then.
         with_mounted_as(esp, RO, &mut look).or_else(|_| with_mounted_as(esp, RW, &mut look))?;
         let (mut left, mut written) = (changed.clone(), Ok(()));
-        if !changed.is_empty() || conf {
+        if !changed.is_empty() || conf || keys {
             written = with_mounted_as(esp, RW, |top| {
                 left = self.put_back(top, &changed);
-                match conf {
-                    true => fs::remove_file(top.join(LOADER_CONF)).map_err(|e| format!("{esp}: {LOADER_CONF}: {e}")),
-                    false => Ok(()),
+                if conf {
+                    fs::remove_file(top.join(LOADER_CONF)).map_err(|e| format!("{esp}: {LOADER_CONF}: {e}"))?;
                 }
+                drop_keys(top, had).map_err(|e| format!("{esp}: {e}"))
             });
         }
         if !left.is_empty() {
@@ -267,6 +335,9 @@ impl Kept {
         written?;
         if conf {
             log(&conf_removed(esp));
+        }
+        if keys {
+            log(&keys_removed(esp));
         }
         match changed.is_empty() {
             true => log(&format!("{esp}: its {} files are as they were", self.files.len())),
@@ -448,6 +519,24 @@ mod tests {
         assert_eq!(kept.put_back(&esp, &["same".into()]), ["same"]);
         drop(kept);
         assert!(!copy.exists());
+        fs::remove_dir_all(&t).unwrap();
+    }
+
+    #[test]
+    fn the_images_keys() {
+        let t = std::env::temp_dir().join(format!("psboot-method-keys-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        assert_eq!(key_files(&t), Ok(vec![]));
+        for f in ["mine/PK.auth", "mine/db.auth", "image/PK.auth", "image/db.auth"] {
+            fs::create_dir_all(t.join(KEYS).join(f).parent().unwrap()).unwrap();
+            fs::write(t.join(KEYS).join(f), f).unwrap();
+        }
+        let mine = "loader/keys/mine/PK.auth";
+        drop_keys(&t, |f| f == mine).unwrap();
+        assert_eq!(key_files(&t), Ok(vec![mine.into()]));
+        assert!(!t.join(KEYS).join("image").exists());
+        drop_keys(&t, |_| false).unwrap();
+        assert!(!t.join(KEYS).exists() && t.join("loader").is_dir());
         fs::remove_dir_all(&t).unwrap();
     }
 
