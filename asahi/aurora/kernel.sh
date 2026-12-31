@@ -17,7 +17,7 @@ ${PODMAN:-podman} run --rm --arch arm64 -e TAG="$tag" -e COMMIT="$commit" -v "$o
     quay.io/almalinuxorg/almalinux:10-kitten bash -euo pipefail -c '
     dnf -y -q install epel-release dnf-plugins-core >/dev/null
     dnf config-manager --set-enabled crb
-    dnf -y -q install bc bindgen-cli bison clang diffutils dwarves elfutils-devel file findutils flex gcc git kmod lld llvm \
+    dnf -y -q install bc bindgen-cli bison cargo clang diffutils dwarves elfutils-devel file findutils flex gcc git kmod lld llvm \
         make openssl openssl-devel perl python3 rsync rust rust-src tar xz zlib-devel zstd >/dev/null
     git clone -q --depth 1 --branch "$TAG" https://github.com/aurora-silicon/linux /src
     cd /src
@@ -30,6 +30,8 @@ ${PODMAN:-podman} run --rm --arch arm64 -e TAG="$tag" -e COMMIT="$commit" -v "$o
     curl -sSfL --retry 3 -o /tmp/apfs.tar.gz "https://codeload.github.com/aurora-silicon/apfs/tar.gz/$(pin commit)"
     echo "$(pin sha256)  /tmp/apfs.tar.gz" | sha256sum --quiet -c
     mkdir /tmp/apfs && tar -xzf /tmp/apfs.tar.gz -C /tmp/apfs --strip-components=1
+    # First what takes a minute.
+    make -C /tmp/apfs/kmod engine
     AURORA_REVISION=${TAG##*aurora} .github/kernel-dist/build.sh /tmp/obj /tmp/dist /tmp/apfs
     mkdir /tmp/k && cd /tmp/k
     tar -xf /tmp/dist/kernel-dist-*.tar.xz --strip-components=1 --wildcards "*/Image" "*/config" "*/dtb" "*/lib" "*/toolchain"
