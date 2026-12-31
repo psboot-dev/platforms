@@ -1,0 +1,28 @@
+#!/bin/sh
+# Touch ID on an EL 10 system that runs the Aurora bundle: its packages (touchid.sh) into rpm-sysext's layer, their
+# SELinux modules and PAM's fingerprint. It stays off until `sudo touch /etc/aurora-touchid` and a restart: from then on
+# the Secure Enclave writes to storage macOS shares, and nothing undoes that.
+# Usage: sudo /run/psboot-kernel/bin/aurora-touchid
+# To take it off: rm /etc/aurora-touchid; authselect disable-feature with-fingerprint; rpm-sysext override reset --all;
+# semodule -r aurora_sep aurora_fprintd_lid
+set -eu
+from=/run/psboot-kernel/touchid
+. /etc/os-release
+case " $ID ${ID_LIKE:-} $VERSION_ID" in
+    *" rhel "*" 10"*) ;;
+    *) echo "$PRETTY_NAME: the packages are for EL 10" >&2 && exit 1 ;;
+esac
+# After each start Touch ID waits for a password, which PAM hands on by lines aurora-sep adds to this profile alone.
+[ "$(authselect current --raw | cut -d' ' -f1)" = local ] ||
+    { echo "PAM is not by authselect's profile \"local\": $(authselect current --raw)" >&2 && exit 1; }
+# rpm-sysext loads no module, and labels the layer by the policy that is there.
+semodule -i "$from"/*.pp.bz2
+sysext=/var/lib/rpm-sysext/bin/rpm-sysext
+if [ ! -e $sysext ]; then
+    /run/psboot-kernel/bin/rpm-sysext self-install
+fi
+# `install` would leave a libfprint the image has as it is.
+$sysext override replace --assumeyes "$from"/*.rpm
+authselect enable-feature with-fingerprint
+echo "Touch ID is there, and off. \`sudo touch /etc/aurora-touchid\` and a restart turn it on: the Secure Enclave then"
+echo "writes to storage macOS shares, and nothing undoes that."

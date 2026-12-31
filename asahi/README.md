@@ -162,7 +162,8 @@ no channels: its `install.sh`, `latest.zip` and `update-m1n1/` are main's newest
 signed RPMs at `aurora/rpms.rev`. `aurora/kernel.sh` builds their kernel-aurora (GPL-2.0, its
 [source](https://github.com/aurora-silicon/linux), a fork of Asahi's) again by its own recipe with `CONFIG_FS_VERITY`,
 without which no composefs install starts, and with Asahi's name for the GPU's driver, which a distribution's Mesa looks
-for; `aurora/bundle.sh` makes a kernel bundle of that, and `aurora/boot.sh` the
+for; `aurora/bundle.sh` makes a kernel bundle of that, with `aurora/touchid.sh`'s builds of their Touch ID packages for
+EL 10, which `sudo /run/psboot-kernel/bin/aurora-touchid` installs there; and `aurora/boot.sh` makes the
 `m1n1/boot.bin` it needs, with its device trees, their m1n1 (Aura) and their U-Boot. `aurora/image.sh` makes a Fedora
 Silverblue with their packages for Touch ID, which has it off until `sudo touch /etc/aurora-touchid` and a restart: from
 then on the Secure Enclave writes to storage macOS shares, and no copy put back undoes that. The `asahi-aurora` workflow

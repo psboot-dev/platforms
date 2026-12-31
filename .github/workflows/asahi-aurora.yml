@@ -1,8 +1,8 @@
 name: asahi-aurora
 
 # The Aurora kernel bundle (asahi/aurora/bundle.sh), of their kernel built with fs-verity (asahi/aurora/kernel.sh), in
-# QEMU, emulated: whether it is made and boots a composefs install of AlmaLinux Kitten and the image with Touch ID's
-# packages (asahi/aurora/image.sh); and the boot.bin it needs on a Mac (asahi/aurora/boot.sh), which only a Mac can
+# QEMU, emulated: whether it is made and boots a composefs install of AlmaLinux Kitten, where it installs Touch ID's
+# packages (asahi/aurora/touchid.sh), and the image that has them (asahi/aurora/image.sh); and the boot.bin it needs on a Mac (asahi/aurora/boot.sh), which only a Mac can
 # try, as Touch ID. For a trial on one, a pull request has the boot.bin as its run's artifact, the bundle as
 # psboot-asahi-platform:pr-<N>-aurora and the image as pr-<N>-aurora-silverblue. Nothing else is published.
 
@@ -61,8 +61,33 @@ jobs:
           sh ../.github/apt.sh install podman
           sudo aurora/kernel.sh kernel-aurora
 
+  # Touch ID's packages for EL 10.
+  touchid:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sh ../.github/apt.sh install podman
+      - run: sudo aurora/touchid.sh touchid
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: touchid
+          path: asahi/touchid/
+      # What aurora-touchid does, but for rpm-sysext.
+      - name: They install on Kitten
+        run: |
+          sudo podman run --rm --arch arm64 -v "$PWD/touchid:/touchid:ro" quay.io/almalinuxorg/almalinux-bootc:10-kitten \
+            bash -euxo pipefail -c '
+              authselect current --raw
+              semodule -i /touchid/*.pp.bz2
+              semodule -l | grep ^aurora
+              dnf -y -q install /touchid/*.rpm
+              authselect enable-feature with-fingerprint
+              grep pam_aurora_touchid /etc/pam.d/system-auth
+              grep pam_aurora_touchid /etc/pam.d/password-auth'
+
   boot:
-    needs: kernel
+    needs: [kernel, touchid]
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 120
     # A fork's pull request may push no image.
@@ -79,6 +104,10 @@ jobs:
           path: asahi/kernel-aurora
           key: aurora-kernel-${{ hashFiles('asahi/aurora/kernel.sh', 'asahi/aurora/rpms.rev') }}
           fail-on-cache-miss: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: touchid
+          path: asahi/touchid
       # As asahi-stock.yml has them.
       - name: Tools
         run: |
@@ -101,12 +130,12 @@ jobs:
           sudo chmod -R a+rx psboot
           sudo ../bundle/tests/psboot.sh aarch64 psboot ../target/aarch64-unknown-linux-musl/release/psboot psboot/psboot-aarch64.efi
           sudo cp ../target/aarch64-unknown-linux-musl/release/psboot-install psboot/psboot-install-aarch64
-          sudo aurora/bundle.sh ../target/release/bundle-make psboot/psboot-install-aarch64 kernel-aurora bundle
+          sudo aurora/bundle.sh ../target/release/bundle-make psboot/psboot-install-aarch64 kernel-aurora touchid bundle
           ls -l bundle
           echo boot.bin > former.bin
       # Aurora's kernel is built without ACPI: it wants the DeviceTree, as on a Mac.
       - run: >-
-          sudo TIMEOUT=900 MACHINE=virt,acpi=off tests/stock-boot.sh psboot bundle
+          sudo TIMEOUT=3600 MACHINE=virt,acpi=off tests/stock-boot.sh psboot bundle
           quay.io/almalinuxorg/almalinux-bootc:10-kitten former.bin boot.log composefs
       - name: Push the bundle for a trial
         run: |

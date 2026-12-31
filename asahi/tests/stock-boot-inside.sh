@@ -22,6 +22,11 @@ for p in speakersafetyd asahi-battery tiny-dfr asahi-audio alsa-ucm-asahi mesa-d
 done
 say "speakersafetyd $(systemctl is-enabled speakersafetyd.service) $(systemctl is-active speakersafetyd.service)"
 [ ! -e /usr/lib64/dri/asahi_dri.so ] || say "asahi_dri.so"
+# On an EL 10 the Aurora bundle's own program puts them there.
+if [ -x /run/psboot-kernel/bin/aurora-touchid ] && ! rpm -q aurora-sep >/dev/null; then
+    /run/psboot-kernel/bin/aurora-touchid 2>&1 | sed "s/^/STOCK touchid /"
+    say "SELinux's modules: $(semodule -l | grep -c '^aurora')"
+fi
 # aurora/image.sh's: Touch ID waits to be asked for, and its driver loads on this kernel, which has no Secure Enclave here.
 if rpm -q aurora-sep >/dev/null; then
     for p in aurora-sep libfprint fprintd; do say "package $(rpm -q "$p")"; done
