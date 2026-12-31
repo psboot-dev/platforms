@@ -19,6 +19,10 @@ ${PODMAN:-podman} run --rm --arch arm64 -e TAG="$release" -e RECIPE="$recipe" -v
     [ "$(git rev-parse HEAD)" = "$RECIPE" ] || { echo "$TAG is $(git rev-parse HEAD), not $RECIPE" >&2 && exit 1; }
     # Their script takes Fedora 44 and 45 only.
     echo "%fedora 45" > /etc/rpm/macros.fedora
+    # EL 10 has neither, and only tests the recipe does not run use them.
+    sed -i -E "/^BuildRequires:.*python3-(dbusmock|libpamtest)$/d" packages/fprintd/fprintd.spec
+    # What this interface of a newer policy does.
+    sed -i "s/^auth_nnp_domtrans_chkpwd(\(.*\))$/allow \1 chkpwd_t:process2 nnp_transition;/" packages/aurora-sep/aurora_sep.te
     for p in libfprint fprintd aurora-touchid-rearm aurora-xart aurora-sep-host-state aurora-sep; do
         echo "$p"
         AURORA_INSTALL_BUILDDEPS=1 scripts/build-rpm "$p" > /tmp/log 2>&1 || { tail -n 200 /tmp/log && exit 1; }
