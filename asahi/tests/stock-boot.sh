@@ -107,8 +107,10 @@ else
     rm "$kernel/hook"
 fi
 for e in "$entries"/*.conf; do
-    # No first user is asked for: nobody answers. This tree's bundle stays, not the published one.
-    sed -i 's/^options .*/& console=ttyAMA0 systemd.firstboot=no systemd.mask=psboot-kernel-update.service/' "$e"
+    # No first user is asked for: nobody answers. This tree's bundle stays, not the published one. An emulated service
+    # may take longer to start than Fedora's 45 s.
+    sed -i 's/^options .*/& console=ttyAMA0 systemd.firstboot=no systemd.mask=psboot-kernel-update.service'\
+' systemd.default_timeout_start_sec=300/' "$e"
     cat "$e"
 done
 [ "$BACKEND" = ostree ] || umount "$W/e"
