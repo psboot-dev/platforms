@@ -2,9 +2,10 @@ name: asahi-aurora
 
 # The Aurora kernel bundle (asahi/aurora/bundle.sh), of their kernel built with fs-verity (asahi/aurora/kernel.sh), in
 # QEMU, emulated: whether it is made and boots a composefs install of AlmaLinux Kitten, where it installs Touch ID's
-# packages (asahi/aurora/touchid.sh), and the image that has them (asahi/aurora/image.sh); and the boot.bin it needs on a Mac (asahi/aurora/boot.sh), which only a Mac can
-# try, as Touch ID. For a trial on one, a pull request has the boot.bin as its run's artifact, the bundle as
-# psboot-asahi-platform:pr-<N>-aurora and the image as pr-<N>-aurora-silverblue. Nothing else is published.
+# packages (asahi/aurora/touchid.sh), and the image that has them (asahi/aurora/image.sh); and the boot.bin it needs on a
+# Mac (asahi/aurora/boot.sh), which only a Mac can try, as Touch ID. For a trial on one, a pull request has the boot.bin
+# as its run's artifact, the bundle as psboot-asahi-platform:pr-<N>-aurora and the image as pr-<N>-aurora-silverblue.
+# Nothing else is published.
 
 on:
   pull_request:
@@ -33,18 +34,6 @@ jobs:
       - run: sh ../.github/apt.sh install podman
       - run: sudo aurora/rpms.sh newest
 
-  bootbin:
-    runs-on: ubuntu-26.04-arm
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: sh ../.github/apt.sh install podman
-      - run: sudo aurora/boot.sh aurora-boot
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: aurora-boot
-          path: asahi/aurora-boot/
-
   # Hours, so once for each kernel.
   kernel:
     runs-on: ubuntu-26.04-arm
@@ -55,11 +44,29 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: asahi/kernel-aurora
-          key: aurora-kernel-${{ hashFiles('asahi/aurora/kernel.sh', 'asahi/aurora/rpms.rev') }}
+          key: aurora-kernel-${{ hashFiles('asahi/aurora/kernel.sh') }}
       - if: steps.built.outputs.cache-hit != 'true'
         run: |
           sh ../.github/apt.sh install podman
           sudo aurora/kernel.sh kernel-aurora
+
+  bootbin:
+    needs: kernel
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: asahi/kernel-aurora
+          key: aurora-kernel-${{ hashFiles('asahi/aurora/kernel.sh') }}
+          fail-on-cache-miss: true
+      - run: sh ../.github/apt.sh install podman
+      - run: sudo aurora/boot.sh kernel-aurora aurora-boot
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aurora-boot
+          path: asahi/aurora-boot/
 
   # Touch ID's packages for EL 10.
   touchid:
@@ -102,7 +109,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: asahi/kernel-aurora
-          key: aurora-kernel-${{ hashFiles('asahi/aurora/kernel.sh', 'asahi/aurora/rpms.rev') }}
+          key: aurora-kernel-${{ hashFiles('asahi/aurora/kernel.sh') }}
           fail-on-cache-miss: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
