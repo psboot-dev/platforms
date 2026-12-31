@@ -19,12 +19,16 @@ aura=$RPMS/usr/lib/aurora-boot/aura.bin
 uboot=$RPMS/usr/lib/aurora-boot/u-boot-nodtb.bin
 grep -aq '##aura_ver##' "$aura" || { echo "aura.bin: no version of Aura's in it" >&2 && exit 1; }
 grep -aq 'U-Boot 20' "$uboot" || { echo "u-boot-nodtb.bin: no U-Boot" >&2 && exit 1; }
+# Every start of an M2 Pro or Max scans its USB ports, a second or more for each: they leave the Mac's own keyboard to the
+# system there, and U-Boot then looks for another. psboot has its own. The same length, as it is changed in place.
+sed 's/preboot=usb start/preboot=true     /' "$uboot" > "$w/u-boot"
+! cmp -s "$uboot" "$w/u-boot" || { echo "u-boot-nodtb.bin: no preboot=usb start to take out" >&2 && exit 1; }
 
 mkdir "$w/dtb"
 for s in t8103 t8112 t8122 t600 t602 t603; do cp "$kernel"/usr/lib/modules/*/dtb/apple/"$s"*.dtb "$w/dtb/"; done
 {
     cat "$aura" "$w/dtb"/*.dtb
-    gzip -9n < "$uboot"
+    gzip -9n < "$w/u-boot"
 } > "$out/m1n1/boot.bin"
 
 release=$(sed -n 's|.*/releases/download/\([^/]*\)/.*|\1|p' "$here/rpms.rev" | sort -u)
@@ -37,7 +41,8 @@ packages=https://github.com/aurora-silicon/fedora-aurora/tree/$release/packages
     echo "Aura, their m1n1: MIT AND GPL-2.0-only, parts under their own licences;"
     echo "  https://github.com/aurora-silicon/aura, $packages/aura"
     echo "Apple device trees: GPL-2.0-or-later OR MIT; https://github.com/aurora-silicon/linux/tree/$tag"
-    echo "U-Boot: GPL-2.0-or-later; https://github.com/aurora-silicon/u-boot, $packages/uboot-aurora"
+    echo "U-Boot, without its start of USB: GPL-2.0-or-later; https://github.com/aurora-silicon/u-boot,"
+    echo "  $packages/uboot-aurora"
     for f in "$RPMS"/usr/share/licenses/aura/* "$RPMS"/usr/share/licenses/uboot-aurora/*; do
         printf '\n==> %s <==\n\n' "${f#"$RPMS"/usr/share/licenses/}"
         cat "$f"
