@@ -66,6 +66,26 @@ jobs:
           name: aurora-boot
           path: asahi/aurora-boot/
 
+  # Their Mesa for EL 10. No bundle has it yet.
+  mesa:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: built
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: asahi/mesa-aurora
+          key: aurora-mesa-${{ hashFiles('asahi/aurora/mesa.sh', 'asahi/aurora/touchid.sh') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          sh ../.github/apt.sh install podman
+          sudo aurora/mesa.sh mesa-aurora
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mesa-aurora
+          path: asahi/mesa-aurora/
+
   # Touch ID's packages for EL 10.
   touchid:
     runs-on: ubuntu-26.04-arm
