@@ -1,14 +1,15 @@
 #!/bin/sh
-# Aurora Silicon's Touch ID packages for EL 10, which they have for Fedora alone: built by their recipes, at the release
-# kernel.sh's kernel is from. bundle.sh carries them, and aurora-touchid puts them in a system.
+# Aurora Silicon's Touch ID packages for EL 10, which they have for Fedora alone: built by their recipes, at rpms.rev's
+# release. bundle.sh carries them, and aurora-touchid puts them in a system.
 # Usage: aurora/touchid.sh <dir>   the packages and their SELinux modules in <dir>
 # PODMAN= as rpms.sh has it
+# The commit of rpms.rev's release; the recipes have the sources' sha256.
+recipe=28d033b88875e582067f8bf09f16a51b81891610
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$1"
 out=$(realpath "$1")
-release=$(sed -n 's|.*/releases/download/\([^/]*\)/kernel-aurora-core-.*|\1|p' "$here/rpms.rev")
-recipe=$(sed -n 's/^recipe=//p' "$here/kernel.sh")
+release=$(sed -n 's|.*/releases/download/\([^/]*\)/libfprint-[0-9].*|\1|p' "$here/rpms.rev")
 ${PODMAN:-podman} run --rm --arch arm64 -e TAG="$release" -e RECIPE="$recipe" -v "$out:/out" \
     quay.io/almalinuxorg/almalinux:10-kitten bash -euo pipefail -c '
     dnf -y -q install epel-release dnf-plugins-core >/dev/null

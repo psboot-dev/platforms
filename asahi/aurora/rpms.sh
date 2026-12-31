@@ -1,5 +1,5 @@
 #!/bin/sh
-# Aurora Silicon's RPMs for Fedora, one snapshot of them: kernel-aurora, Aura (their m1n1) and their U-Boot go together.
+# Aurora Silicon's RPMs for Fedora, one snapshot of them: Aura (their m1n1), their U-Boot and what Touch ID needs.
 # Usage: aurora/rpms.sh <dir> <package>...   the files of these packages of rpms.rev in <dir>, checked
 #        RPM=1 aurora/rpms.sh <dir> <package>...   the packages themselves
 #        aurora/rpms.sh newest               rpms.rev for the newest snapshot, on stdout
@@ -34,7 +34,7 @@ ${PODMAN:-podman} run --rm --arch arm64 -e NEWEST="$newest" -e RPM="${RPM:-}" -e
 name=Aurora Silicon for Fedora
 baseurl=https://aurorasilicon.org/fedora-aurora/\$releasever/testing/aarch64
 EOF
-        set -- aura kernel-aurora-core uboot-aurora \
+        set -- aura uboot-aurora \
             aurora-sep aurora-sep-host-state aurora-sep-selinux aurora-touchid-rearm aurora-xart \
             fprintd fprintd-pam libfprint libfprint-selinux
         dnf -q download --repo aurora --arch aarch64 --arch noarch --url "$@" > /tmp/found

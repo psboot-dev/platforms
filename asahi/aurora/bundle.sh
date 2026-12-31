@@ -26,12 +26,12 @@ for o in ARCH_APPLE=y ARM64_16K_PAGES=y KEXEC_FILE=y DRM_AURORA NVME_APPLE APPLE
     case $o in
         *=*) grep -qx "CONFIG_$o" "$modules/$v/config" ;;
         *) grep -qE "^CONFIG_$o=(y|m)$" "$modules/$v/config" ;;
-    esac || { echo "kernel-aurora $v: no CONFIG_$o" >&2 && exit 1; }
+    esac || { echo "Linux $v: no CONFIG_$o" >&2 && exit 1; }
 done
 # The Secure Enclave's driver writes to storage macOS shares as soon as it loads. No alias names it, so nothing loads it
 # but image/'s aurora-sep, once it is asked to.
 [ -n "$(find "$modules/$v" -name 'apple-sep.ko*')" ] && ! grep -q ' apple_sep$' "$modules/$v/modules.alias" ||
-    { echo "kernel-aurora $v: apple_sep is not a module that only modprobe loads" >&2 && exit 1; }
+    { echo "Linux $v: apple_sep is not a module that only modprobe loads" >&2 && exit 1; }
 # By its name rpm-sysext takes the layer for the Asahi bundle's until it has made this one. Without this file it takes the
 # layer off, and EL's own Mesa knows no Apple GPU.
 packages=run/sysext-packages.d/50-psboot-asahi.toml
@@ -51,13 +51,10 @@ chmod 0755 "$w/run/psboot-kernel/bin/rpm-sysext"
 PSBOOT_BUNDLE_NATIVE=CONFIG_DRM_AURORA PSBOOT_BUNDLE_ESP=vendorfw/firmware.cpio PSBOOT_BUNDLE_UPDATER=$installer \
     PSBOOT_BUNDLE_RUN=$w/run \
     "$make" "$modules" "$out"
-release=$(sed -n 's|.*/releases/download/\([^/]*\)/kernel-aurora-core-.*|\1|p' "$here/rpms.rev")
 {
-    echo "kernel-aurora $v: GPL-2.0-only; https://github.com/aurora-silicon/linux at the commit that"
-    echo "https://github.com/aurora-silicon/fedora-aurora/tree/$release/packages/kernel-aurora names,"
-    echo "built by that recipe with CONFIG_FS_VERITY=y and the GPU driver's name as Asahi has it: asahi/aurora/kernel.sh in"
-    echo "https://github.com/psboot-dev/platforms"
-    echo "touchid/ (each package names its licence: GPL-2.0, LGPL-2.1, MIT): built by the recipes of the same tree"
+    echo "Linux $v: GPL-2.0-only; https://github.com/aurora-silicon/linux/tree/$(sed -n 's/^tag=//p' "$here/kernel.sh"),"
+    echo "changed and built by asahi/aurora/kernel.sh in https://github.com/psboot-dev/platforms"
+    echo "touchid/: GPL-2.0, LGPL-2.1 and MIT, each package names its own; built by asahi/aurora/touchid.sh there"
     echo "rpm-sysext $tag: Apache-2.0 OR MIT; https://github.com/eseiker/rpm-sysext/tree/$tag"
     echo
     cat "$w/rpms/usr/share/licenses/uboot-aurora/gpl-2.0.txt"
