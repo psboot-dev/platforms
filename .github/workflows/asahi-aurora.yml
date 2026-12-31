@@ -12,10 +12,6 @@ on:
     paths: ["asahi/aurora/**", "asahi/tests/stock-boot*", .github/workflows/asahi-aurora.yml]
   workflow_dispatch:
 
-concurrency:
-  group: asahi-aurora-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
   packages: read
@@ -34,8 +30,10 @@ jobs:
       - run: sh ../.github/apt.sh install podman
       - run: sudo aurora/rpms.sh newest
 
-  # Hours, so once for each kernel.
+  # Most of an hour, so once for each kernel: a later push waits for it and has it from the cache.
   kernel:
+    concurrency:
+      group: aurora-kernel-${{ github.event.pull_request.number || github.run_id }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 350
     steps:
@@ -95,6 +93,9 @@ jobs:
 
   boot:
     needs: [kernel, touchid]
+    concurrency:
+      group: aurora-boot-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 120
     # A fork's pull request may push no image.
