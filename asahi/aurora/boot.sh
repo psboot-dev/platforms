@@ -3,8 +3,7 @@
 # (their m1n1) as stage 2, that kernel's device trees and their U-Boot, of rpms.rev's one snapshot. Stage 1 and the
 # rest of the ESP stay as psboot's installer left them. No M4 or later: there stage 1 is another, and the kernel
 # refuses kexec. Their U-Boot starts EFI/BOOT/BOOTAA64.EFI by a boot command of its own, not ../bootcmd.cmd: psboot has
-# no firmware for Wi-Fi in its menu. Aura takes over the running Secure Enclave for a kernel whose device tree says it can
-# go on from there, as these do; it refuses the enclave's writes to the storage macOS shares.
+# no firmware for Wi-Fi in its menu. Aura leaves the Secure Enclave to that kernel's driver, for Touch ID.
 # Usage: aurora/boot.sh <kernel.sh's directory> <out>   <out>/m1n1/boot.bin and <out>/LICENSES
 # RPMS=<dir>  the two packages' files, in place of fetching them; FEDORA=, PODMAN= as rpms.sh has them
 set -eu
@@ -26,6 +25,11 @@ sed 's/preboot=usb start/preboot=true     /' "$uboot" > "$w/u-boot"
 
 mkdir "$w/dtb"
 for s in t8103 t8112 t8122 t600 t602 t603; do cp "$kernel"/usr/lib/modules/*/dtb/apple/"$s"*.dtb "$w/dtb/"; done
+# By this property Aura seals its log of the boot in the Secure Enclave, and an M2 Pro waits 2.6 s for that at every start.
+# Nothing here reads the log. Without it the enclave is left alone until the kernel's driver is loaded. The same length.
+grep -q aurora,sep-handoff-version "$w/dtb/t6020-j414s.dtb" ||
+    { echo "t6020-j414s.dtb: no aurora,sep-handoff-version to take out" >&2 && exit 1; }
+sed -i 's/aurora,sep-handoff-version/aurora,sep-handoff-ignored/' "$w/dtb"/*.dtb
 {
     cat "$aura" "$w/dtb"/*.dtb
     gzip -9n < "$w/u-boot"
@@ -40,7 +44,8 @@ packages=https://github.com/aurora-silicon/fedora-aurora/tree/$release/packages
     echo
     echo "Aura, their m1n1: MIT AND GPL-2.0-only, parts under their own licences;"
     echo "  https://github.com/aurora-silicon/aura, $packages/aura"
-    echo "Apple device trees: GPL-2.0-or-later OR MIT; https://github.com/aurora-silicon/linux/tree/$tag"
+    echo "Apple device trees, without the handoff of the Secure Enclave: GPL-2.0-or-later OR MIT;"
+    echo "  https://github.com/aurora-silicon/linux/tree/$tag"
     echo "U-Boot, without its start of USB: GPL-2.0-or-later; https://github.com/aurora-silicon/u-boot,"
     echo "  $packages/uboot-aurora"
     for f in "$RPMS"/usr/share/licenses/aura/* "$RPMS"/usr/share/licenses/uboot-aurora/*; do
