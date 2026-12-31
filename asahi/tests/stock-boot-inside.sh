@@ -31,11 +31,11 @@ if rpm -q aurora-sep >/dev/null; then
     ls -lZ /run/psboot-kernel/firmware/apple/ | sed "s/^/STOCK Touch ID's firmware: /"
 fi
 say "modules $(findmnt -n -o SOURCE /usr/lib/modules) $(modprobe -n -v dummy)"
-# They may come after the target this waits for. aurora/image.sh's is masked.
+# They may come after the target this waits for. aurora/image.sh's is masked, and a trial's bundle brings none.
 for u in psboot-update $([ ! -e /var/lib/psboot/kernel/hook ] || echo psboot-kernel-hook); do
     for _ in $(seq 100); do
         case $(systemctl show -P ActiveState $u.service) in active | failed) break ;; esac
-        [ "$(systemctl show -P LoadState $u.service)" != masked ] || break
+        [ "$(systemctl show -P LoadState $u.service)" = loaded ] || break
         sleep 3
     done
     say "$u $(systemctl show -P ActiveState $u.service) $(systemctl show -P Result $u.service)"

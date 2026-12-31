@@ -34,16 +34,14 @@ ${PODMAN:-podman} run --rm --arch arm64 -e NEWEST="$newest" -e RPM="${RPM:-}" -e
 name=Aurora Silicon for Fedora
 baseurl=https://aurorasilicon.org/fedora-aurora/\$releasever/testing/aarch64
 EOF
-        set -- aura kernel-aurora-core kernel-aurora-modules-extra uboot-aurora \
+        set -- aura kernel-aurora-core uboot-aurora \
             aurora-sep aurora-sep-host-state aurora-sep-selinux aurora-touchid-rearm aurora-xart \
             fprintd fprintd-pam libfprint libfprint-selinux
         dnf -q download --repo aurora --arch aarch64 --arch noarch --url "$@" > /tmp/found
         grep ^https: /tmp/found | sort > /tmp/urls
-        v=$(sed -n "s|.*/kernel-aurora-core-||p" /tmp/urls)
         ok=$(wc -l < /tmp/urls)
         for p in "$@"; do grep -q "/$p-[0-9][^/]*\$" /tmp/urls || ok=; done
-        [ "$ok" = $# ] && grep -qF "/kernel-aurora-modules-extra-$v" /tmp/urls ||
-            { echo "not one RPM of each, the kernel two of one version:" && cat /tmp/found && exit 1; } >&2
+        [ "$ok" = $# ] || { echo "not one RPM of each:" && cat /tmp/found && exit 1; } >&2
     else
         sed "s/^[0-9a-f]*  //" /w/rev > /tmp/urls
     fi
