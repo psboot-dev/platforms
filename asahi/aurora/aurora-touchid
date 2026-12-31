@@ -3,8 +3,8 @@
 # SELinux modules and PAM's fingerprint. It stays off until `sudo touch /etc/aurora-touchid` and a restart: from then on
 # the Secure Enclave writes to storage macOS shares, and nothing undoes that.
 # Usage: sudo /run/psboot-kernel/bin/aurora-touchid
-# To take it off: rm /etc/aurora-touchid; authselect disable-feature with-fingerprint; rpm-sysext override reset --all;
-# semodule -r aurora_sep aurora_fprintd_lid
+# To take it off: rm /etc/aurora-touchid; authselect select local, with the features `authselect current` has but
+# with-fingerprint; rpm-sysext override reset --all; semodule -r aurora_sep aurora_fprintd_lid
 set -eu
 from=/run/psboot-kernel/touchid
 . /etc/os-release
@@ -12,9 +12,13 @@ case " $ID ${ID_LIKE:-} $VERSION_ID" in
     *" rhel "*" 10"*) ;;
     *) echo "$PRETTY_NAME: the packages are for EL 10" >&2 && exit 1 ;;
 esac
-# After each start Touch ID waits for a password, which PAM hands on by lines aurora-sep adds to this profile alone.
-[ "$(authselect current --raw | cut -d' ' -f1)" = local ] ||
-    { echo "PAM is not by authselect's profile \"local\": $(authselect current --raw)" >&2 && exit 1; }
+pam=$(authselect current --raw)
+case ${pam%% *} in
+    local | custom/aurora-touchid) ;;
+    *) echo "PAM is not by authselect's profile \"local\": $pam" >&2 && exit 1 ;;
+esac
+# A change by hand would be lost.
+authselect check
 # rpm-sysext loads no module, and labels the layer by the policy that is there.
 semodule -i "$from"/*.pp.bz2
 sysext=/var/lib/rpm-sysext/bin/rpm-sysext
@@ -23,6 +27,20 @@ if [ ! -e $sysext ]; then
 fi
 # `install` would leave a libfprint the image has as it is.
 $sysext override replace --assumeyes "$from"/*.rpm
-authselect enable-feature with-fingerprint
+# After each start Touch ID waits for a password, which PAM hands on by lines that aurora-sep adds to authselect's own
+# "local", but not to an image's: a profile of our own, then, of the one that is there.
+base=/usr/share/authselect/vendor/local
+if [ ! -e $base ] || [ -e $base/.aurora-sep ]; then
+    base=/usr/share/authselect/default/local
+fi
+AURORA_AUTHSELECT_DEFAULT=$base AURORA_AUTHSELECT_VENDOR=/etc/authselect/custom/aurora-touchid \
+    AURORA_AUTHSELECT_NO_APPLY=1 /usr/libexec/aurora/authselect-vendor-local
+case "$pam " in
+    *" with-fingerprint "*) ;;
+    *) pam="$pam with-fingerprint" ;;
+esac
+# shellcheck disable=SC2086 # the features, a word each
+authselect select custom/aurora-touchid ${pam#"${pam%% *}"}
+grep -q pam_aurora_touchid /etc/pam.d/system-auth
 echo "Touch ID is there, and off. \`sudo touch /etc/aurora-touchid\` and a restart turn it on: the Secure Enclave then"
 echo "writes to storage macOS shares, and nothing undoes that."

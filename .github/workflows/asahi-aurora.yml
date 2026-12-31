@@ -78,20 +78,18 @@ jobs:
         with:
           name: touchid
           path: asahi/touchid/
-      # What aurora-touchid does, but for rpm-sysext.
+      # aurora-touchid twice, with dnf in place of rpm-sysext, which needs a running system.
       - name: They install on Kitten
         run: |
-          sudo podman run --rm --arch arm64 -v "$PWD/touchid:/touchid:ro" quay.io/almalinuxorg/almalinux-bootc:10-kitten \
-            bash -euxo pipefail -c '
-              authselect current --raw
-              semodule -i /touchid/*.pp.bz2
-              semodule -l | grep ^aurora
-              dnf -y -q install /touchid/*.rpm
-              /usr/libexec/aurora/authselect-vendor-local
-              find /usr/share/authselect/vendor -ls
-              authselect enable-feature with-fingerprint --debug
+          sudo podman run --rm --arch arm64 -v "$PWD/touchid:/run/psboot-kernel/touchid:ro" -v "$PWD/aurora:/aurora:ro" \
+            quay.io/almalinuxorg/almalinux-bootc:10-kitten bash -euxo pipefail -c '
+              mkdir -p /var/lib/rpm-sysext/bin
+              printf "%s\n" "#!/bin/sh" "shift 3; dnf -y -q install \"\$@\"" > /var/lib/rpm-sysext/bin/rpm-sysext
+              chmod +x /var/lib/rpm-sysext/bin/rpm-sysext
+              sh /aurora/aurora-touchid
+              sh /aurora/aurora-touchid
+              authselect check
               cat /etc/pam.d/system-auth
-              grep pam_aurora_touchid /etc/pam.d/system-auth
               grep pam_aurora_touchid /etc/pam.d/password-auth'
 
   boot:
