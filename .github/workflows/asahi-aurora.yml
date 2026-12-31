@@ -66,7 +66,7 @@ jobs:
           name: aurora-boot
           path: asahi/aurora-boot/
 
-  # Their Mesa for EL 10. No bundle has it yet.
+  # Their Mesa for EL 10. No bundle has it: for a trial, rpm-sysext takes the packages of the run's artifact.
   mesa:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 180
@@ -85,6 +85,20 @@ jobs:
         with:
           name: mesa-aurora
           path: asahi/mesa-aurora/
+      # In place of EL's own, whole and with all they are linked to.
+      - name: They install on Kitten
+        run: |
+          sudo podman run --rm --arch arm64 -v "$PWD/mesa-aurora:/mesa:ro" \
+            quay.io/almalinuxorg/almalinux-bootc:10-kitten bash -euxo pipefail -c '
+              dnf -y -q install mesa-dri-drivers mesa-vulkan-drivers mesa-libgbm
+              dnf -y -q install --allowerasing /mesa/*.rpm
+              rpm -qa "mesa*" | sort
+              [ -z "$(rpm -qa "mesa*" | grep -v "^mesa-aurora-")" ]
+              test -e /usr/lib64/dri/asahi_dri.so
+              rpm -ql mesa-aurora-dri-drivers mesa-aurora-vulkan-drivers | grep "\.so" | xargs -n 1 ldd -r 2>&1 |
+                  grep "not found\|undefined symbol" > /tmp/missing || true
+              cat /tmp/missing
+              [ ! -s /tmp/missing ]'
 
   # Touch ID's packages for EL 10.
   touchid:
