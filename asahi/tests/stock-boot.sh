@@ -3,8 +3,7 @@
 # Mac's, rpm-sysext makes the layer of the bundle's packages file over it, psboot boots it there in QEMU (emulated) on
 # the bundle's kernel, and the system says what it came up with. The ESP has an older psboot than the bundle and another
 # boot.bin, and the system an older rpm-sysext, which the system updates. A bundle without a hook (aurora/'s) is for a
-# trial: no layer, no fairydust, no update of the ESP, no install picks it by itself; aurora/image.sh's image, by its
-# name, is asked for its Touch ID too.
+# trial: no layer, no fairydust, no update of the ESP, no install picks it by itself, and it is asked for its Touch ID.
 # Usage: sudo tests/stock-boot.sh <psboot's artifact's files> <bundle> <image> <the ESP's boot.bin> <log> [ostree|composefs]
 # MACHINE=<QEMU's machine>   default virt; virt,acpi=off for a kernel without ACPI, which takes the DeviceTree
 set -euo pipefail
@@ -154,7 +153,7 @@ if [ -e "$BUNDLE/hook" ]; then
 else
     check "psboot-update inactive " "psboot-update.service ran"
 fi
-if [[ $IMAGE == *-aurora-silverblue ]]; then
+if [ ! -e "$BUNDLE/hook" ]; then
     check "package libfprint-.*aurora" "not Aurora's libfprint"
     check "Touch ID waits: active no 0$" "Touch ID does not wait for /etc/aurora-touchid"
     check "Touch ID's PAM: 2$" "a password does not reach Touch ID, which waits for one after each start"
