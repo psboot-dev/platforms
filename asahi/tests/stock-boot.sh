@@ -163,6 +163,12 @@ check "done" "did not get to the end"
 LOOP=$(losetup -P --show -r -f "$W/disk.img")
 udevadm settle || sleep 1
 mount -o ro "${LOOP}p1" "$W/e"
+# Of a boot that hung the console says what waits, and only the journal on the disk why.
+if ! grep -aq "^done" "$W/said" && mount -o ro,noload "${LOOP}p2" "$W/m"; then
+    for j in "$W"/m/ostree/deploy/default/var/log/journal "$W"/m/state/os/default/var/log/journal; do
+        [ ! -d "$j" ] || journalctl -D "$j" --no-pager --no-hostname -o short-monotonic -n +3000 || true
+    done
+fi
 same() { # <file on the ESP> <the file it has to be>
     cmp "$W/e/$1" "$2" || { echo "::error::$IMAGE: $1 on the ESP is not $2"; bad=1; }
 }
