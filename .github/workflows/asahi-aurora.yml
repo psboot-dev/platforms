@@ -87,7 +87,10 @@ jobs:
               semodule -i /touchid/*.pp.bz2
               semodule -l | grep ^aurora
               dnf -y -q install /touchid/*.rpm
-              authselect enable-feature with-fingerprint
+              /usr/libexec/aurora/authselect-vendor-local
+              find /usr/share/authselect/vendor -ls
+              authselect enable-feature with-fingerprint --debug
+              cat /etc/pam.d/system-auth
               grep pam_aurora_touchid /etc/pam.d/system-auth
               grep pam_aurora_touchid /etc/pam.d/password-auth'
 
