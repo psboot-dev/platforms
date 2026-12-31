@@ -7,7 +7,6 @@ af9d61c153ad14734e9ed99585104dc31cf674e4b8335a19f8dc013fa03a931c  https://github
 a79c2c3f2e55ccda7eeb5d297646e8aacbf9f7ca92723a0a56832a877ca0a7df  https://github.com/aurora-silicon/fedora-aurora/releases/download/testing-f45-20261224.12/fprintd-1.94.5-99.fc45.aurora6.aarch64.rpm
 4741189a73b6a8b7371cf3757f8e094d148ddbeffca5157218ea5f46dfed28c4  https://github.com/aurora-silicon/fedora-aurora/releases/download/testing-f45-20261224.12/fprintd-pam-1.94.5-99.fc45.aurora6.aarch64.rpm
 6854ece3c26770a75236e2e2e05561c6a6af4086b6c42db6c663052ad757ccb9  https://github.com/aurora-silicon/fedora-aurora/releases/download/testing-f45-20261224.12/kernel-aurora-core-7.3.0-96.fc45.aurora.aarch64.rpm
-acdc55442445adb621c0f513d52940f8c9c1462eebefec9c2672661c731abef5  https://github.com/aurora-silicon/fedora-aurora/releases/download/testing-f45-20261224.12/kernel-aurora-modules-extra-7.3.0-96.fc45.aurora.aarch64.rpm
 5b308f27927dec716fb8d34fe4abca2c88b15ad72c1168fd451f3a71c496af37  https://github.com/aurora-silicon/fedora-aurora/releases/download/testing-f45-20261224.12/libfprint-1.94.100-1.fc45.aurora16.aarch64.rpm
 42cce0876414a6cd996b325fe5d511d7b8ff3684ac6a61d9a6831e8e6b83e143  https://github.com/aurora-silicon/fedora-aurora/releases/download/testing-f45-20261224.12/libfprint-selinux-1.94.100-1.fc45.aurora16.noarch.rpm
 0b831ad539f862c257c2bcd827a57a29cf752d52cdcbce515828b7a97f4c5c70  https://github.com/aurora-silicon/fedora-aurora/releases/download/testing-f45-20261224.12/uboot-aurora-2026.07-35.fc45.aarch64.rpm

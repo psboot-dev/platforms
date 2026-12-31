@@ -158,14 +158,16 @@ tagged or not, as `latest` does until 0.2.0 is out, and `beta` what is ready for
 on main with a commit puts that one's bundles, as they were built, into `beta` or `latest`, signed as that. The site has
 no channels: its `install.sh`, `latest.zip` and `update-m1n1/` are main's newest, whatever `latest` has.
 
-`aurora/`, an experiment for M1 to M3, has the same from [Aurora Silicon](https://aurorasilicon.org)'s signed RPMs for
-Fedora 45, at `aurora/rpms.rev`: `aurora/bundle.sh` makes a kernel bundle of kernel-aurora (GPL-2.0, its
-[source](https://github.com/aurora-silicon/linux), a fork of Asahi's), and `aurora/boot.sh` the `m1n1/boot.bin` that
-kernel needs, with its device trees, their m1n1 (Aura) and their U-Boot. `aurora/image.sh` makes a Fedora Silverblue with
-their packages for Touch ID, which has it off until `sudo touch /etc/aurora-touchid` and a restart: from then on the
-Secure Enclave writes to storage macOS shares, and no copy put back undoes that. The `asahi-aurora` workflow boots
-that image on the bundle in QEMU; a pull request has all three for a trial on a Mac, the bundle unsigned, and nothing
-else publishes them. On M4 and later that kernel refuses kexec, so psboot cannot start it.
+`aurora/`, an experiment for M1 to M3, has the same from [Aurora Silicon](https://aurorasilicon.org)'s Fedora 45 packages,
+signed RPMs at `aurora/rpms.rev`. `aurora/kernel.sh` builds their kernel-aurora (GPL-2.0, its
+[source](https://github.com/aurora-silicon/linux), a fork of Asahi's) again by its own recipe with `CONFIG_FS_VERITY`,
+without which no composefs install starts; `aurora/bundle.sh` makes a kernel bundle of that, and `aurora/boot.sh` the
+`m1n1/boot.bin` it needs, with its device trees, their m1n1 (Aura) and their U-Boot. `aurora/image.sh` makes a Fedora
+Silverblue with their packages for Touch ID, which has it off until `sudo touch /etc/aurora-touchid` and a restart: from
+then on the Secure Enclave writes to storage macOS shares, and no copy put back undoes that. The `asahi-aurora` workflow
+boots that image and an AlmaLinux Kitten on composefs on the bundle in QEMU; a pull request has all three for a trial on a
+Mac, the bundle unsigned, and nothing else publishes them. On M4 and later that kernel refuses kexec, so psboot cannot
+start it.
 
 ## License
 

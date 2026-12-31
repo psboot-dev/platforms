@@ -1,7 +1,8 @@
 name: asahi-aurora
 
-# The Aurora kernel bundle (asahi/aurora/bundle.sh) in QEMU, emulated: whether it is made and boots the image with Touch
-# ID's packages (asahi/aurora/image.sh); and the boot.bin it needs on a Mac (asahi/aurora/boot.sh), which only a Mac can
+# The Aurora kernel bundle (asahi/aurora/bundle.sh), of their kernel built with fs-verity (asahi/aurora/kernel.sh), in
+# QEMU, emulated: whether it is made and boots a composefs install of AlmaLinux Kitten and the image with Touch ID's
+# packages (asahi/aurora/image.sh); and the boot.bin it needs on a Mac (asahi/aurora/boot.sh), which only a Mac can
 # try, as Touch ID. For a trial on one, a pull request has the boot.bin as its run's artifact, the bundle as
 # psboot-asahi-platform:pr-<N>-aurora and the image as pr-<N>-aurora-silverblue. Nothing else is published.
 
@@ -44,9 +45,26 @@ jobs:
           name: aurora-boot
           path: asahi/aurora-boot/
 
-  boot:
+  # Hours, so once for each kernel.
+  kernel:
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: built
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: asahi/kernel-aurora
+          key: aurora-kernel-${{ hashFiles('asahi/aurora/kernel.sh', 'asahi/aurora/rpms.rev') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          sh ../.github/apt.sh install podman
+          sudo aurora/kernel.sh kernel-aurora
+
+  boot:
+    needs: kernel
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 120
     # A fork's pull request may push no image.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
@@ -56,6 +74,11 @@ jobs:
       TRIAL: ghcr.io/${{ github.repository_owner }}/psboot-asahi-platform:${{ github.event.number && format('pr-{0}', github.event.number) || 'trial' }}-aurora
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: asahi/kernel-aurora
+          key: aurora-kernel-${{ hashFiles('asahi/aurora/kernel.sh', 'asahi/aurora/rpms.rev') }}
+          fail-on-cache-miss: true
       # As asahi-stock.yml has them.
       - name: Tools
         run: |
@@ -78,20 +101,23 @@ jobs:
           sudo chmod -R a+rx psboot
           sudo ../bundle/tests/psboot.sh aarch64 psboot ../target/aarch64-unknown-linux-musl/release/psboot psboot/psboot-aarch64.efi
           sudo cp ../target/aarch64-unknown-linux-musl/release/psboot-install psboot/psboot-install-aarch64
-          sudo aurora/bundle.sh ../target/release/bundle-make psboot/psboot-install-aarch64 bundle
+          sudo aurora/bundle.sh ../target/release/bundle-make psboot/psboot-install-aarch64 kernel-aurora bundle
           ls -l bundle
           echo boot.bin > former.bin
-      # Pushed before it is tried: psboot-install takes an image from a registry.
-      - name: The image
-        run: |
-          sudo aurora/image.sh "${TRIAL,,}-silverblue"
-          sudo podman push -q "${TRIAL,,}-silverblue"
       # Aurora's kernel is built without ACPI: it wants the DeviceTree, as on a Mac.
-      - run: sudo MACHINE=virt,acpi=off tests/stock-boot.sh psboot bundle "${TRIAL,,}-silverblue" former.bin boot.log
-      - if: failure()
-        run: tail -n 300 boot.log
+      - run: >-
+          sudo MACHINE=virt,acpi=off tests/stock-boot.sh psboot bundle quay.io/almalinuxorg/almalinux-bootc:10-kitten
+          former.bin boot.log composefs
       - name: Push the bundle for a trial
         run: |
           cd bundle
           sudo podman artifact add "${TRIAL,,}" *
           sudo podman artifact push "${TRIAL,,}"
+      # Pushed before it is tried: psboot-install takes an image from a registry.
+      - name: The image
+        run: |
+          sudo aurora/image.sh "${TRIAL,,}-silverblue"
+          sudo podman push -q "${TRIAL,,}-silverblue"
+      - run: sudo MACHINE=virt,acpi=off tests/stock-boot.sh psboot bundle "${TRIAL,,}-silverblue" former.bin boot.log
+      - if: failure()
+        run: tail -n 300 boot.log
