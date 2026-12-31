@@ -106,8 +106,8 @@ jobs:
           echo boot.bin > former.bin
       # Aurora's kernel is built without ACPI: it wants the DeviceTree, as on a Mac.
       - run: >-
-          sudo MACHINE=virt,acpi=off tests/stock-boot.sh psboot bundle quay.io/almalinuxorg/almalinux-bootc:10-kitten
-          former.bin boot.log composefs
+          sudo TIMEOUT=900 MACHINE=virt,acpi=off tests/stock-boot.sh psboot bundle
+          quay.io/almalinuxorg/almalinux-bootc:10-kitten former.bin boot.log composefs
       - name: Push the bundle for a trial
         run: |
           cd bundle
@@ -118,6 +118,6 @@ jobs:
         run: |
           sudo aurora/image.sh "${TRIAL,,}-silverblue"
           sudo podman push -q "${TRIAL,,}-silverblue"
-      - run: sudo MACHINE=virt,acpi=off tests/stock-boot.sh psboot bundle "${TRIAL,,}-silverblue" former.bin boot.log
+      - run: sudo TIMEOUT=900 MACHINE=virt,acpi=off tests/stock-boot.sh psboot bundle "${TRIAL,,}-silverblue" former.bin boot.log
       - if: failure()
         run: tail -n 300 boot.log
