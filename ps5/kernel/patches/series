@@ -5,3 +5,4 @@ ps5-keep-display-kexec.patch
 ps5-keep-display-spcie.patch
 ps5-keep-display-seamless.patch
 ps5-m2-plain.patch
+ps5-slim-bluetooth-rest.patch

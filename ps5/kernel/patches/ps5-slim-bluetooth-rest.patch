@@ -1,0 +1,72 @@
+ps5: keep the Slim's Bluetooth over a rest, and know it by its other IDs
+
+After a rest that kept its power the module answers as 0e8d:7923 instead of
+0e8d:3603. The hub takes that for another device and enumerates it anew,
+and from then on it answers nothing until the PS5 OS has run. Keep it:
+btusb_reset_resume() then goes on with it, as with the Pro's.
+
+After a rest that cut its power it is 0e8d:7961, and after a kexec it was
+seen as 0e8d:7923, whose HCI reset then times out. btusb turns the radio on
+and sets the wake only for 0e8d:3603: do so for these too.
+
+diff --git a/drivers/bluetooth/btusb_main.c b/drivers/bluetooth/btusb_main.c
+--- a/drivers/bluetooth/btusb_main.c
++++ b/drivers/bluetooth/btusb_main.c
+@@ -4431,6 +4431,21 @@ static const struct usb_device_id btusb_ps5_pro_hci = {
+ 		       BTUSB_MTK_NO_ISO,
+ };
+ 
++/*
++ * The Slim's module: 0x3603 from the PS5's own boot on, 0x7961 after a rest
++ * that cut its power, 0x7923 after a kexec.
++ */
++static bool btusb_is_ps5_mt7921(struct usb_device *udev)
++{
++	switch (le16_to_cpu(udev->descriptor.idProduct)) {
++	case USB_PRODUCT_ID_PS5_BT:
++	case 0x7961:
++	case 0x7923:
++		return true;
++	}
++	return false;
++}
++
+ static bool btusb_on_ps5_salina(struct usb_interface *intf)
+ {
+ 	struct device *hc = interface_to_usbdev(intf)->bus->controller;
+@@ -5667,8 +5682,7 @@ static int btusb_probe(struct usb_interface *intf,
+ 			hdev->shutdown = NULL;
+ 			hdev->reset = NULL;
+ 		} else if (IS_ENABLED(CONFIG_X86_PS5) && btusb_on_ps5_salina(intf) &&
+-			   le16_to_cpu(data->udev->descriptor.idProduct) ==
+-			   USB_PRODUCT_ID_PS5_BT) {
++			   btusb_is_ps5_mt7921(data->udev)) {
+ 			/*
+ 			 * Wake from rest mode, with the firmware the PS5 loads.
+ 			 * The Bluetooth function stays on when the device is
+diff --git a/drivers/usb/core/hub.c b/drivers/usb/core/hub.c
+--- a/drivers/usb/core/hub.c
++++ b/drivers/usb/core/hub.c
+@@ -6309,6 +6309,22 @@ static int usb_reset_and_verify_device(struct usb_device *udev)
+ 	if (ret < 0)
+ 		goto re_enumerate;
+ 
++	/*
++	 * PS5 Slim: the Bluetooth module (0e8d:3603, or 7961 once its firmware
++	 * was loaded anew) calls itself 0e8d:7923 after a rest that kept it
++	 * powered, and no longer answers once it is enumerated anew.  Its
++	 * firmware still runs: keep it.
++	 */
++	if (IS_ENABLED(CONFIG_X86_PS5) && udev->reset_resume &&
++	    udev->descriptor.idVendor == cpu_to_le16(0x0e8d) &&
++	    (udev->descriptor.idProduct == cpu_to_le16(0x3603) ||
++	     udev->descriptor.idProduct == cpu_to_le16(0x7961)) &&
++	    descriptor.idVendor == cpu_to_le16(0x0e8d) &&
++	    descriptor.idProduct == cpu_to_le16(0x7923)) {
++		dev_info(&udev->dev, "PS5: Bluetooth kept after the rest\n");
++		descriptor.idProduct = udev->descriptor.idProduct;
++	}
++
+ 	/* Device might have changed firmware (DFU or similar) */
+ 	if (descriptors_changed(udev, &descriptor, bos)) {
+ 		dev_info(&udev->dev, "device firmware changed\n");
