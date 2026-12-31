@@ -26,6 +26,9 @@ ${PODMAN:-podman} run --rm --arch arm64 -e TAG="$release" -e RECIPE="$recipe" -v
     sed -i "s/^auth_nnp_domtrans_chkpwd(\(.*\))$/allow \1 chkpwd_t:process2 nnp_transition;/" packages/aurora-sep/aurora_sep.te
     for p in libfprint fprintd aurora-touchid-rearm aurora-xart aurora-sep-host-state aurora-sep; do
         echo "$p"
+        # It is built against fprintd, which EL 10 does not have.
+        [ "$p" != aurora-sep ] ||
+            dnf -y -q install out/rpms/libfprint{,-devel,-selinux}-[0-9]*.rpm out/rpms/fprintd-[0-9]*.rpm >/dev/null
         AURORA_INSTALL_BUILDDEPS=1 scripts/build-rpm "$p" > /tmp/log 2>&1 || { tail -n 200 /tmp/log && exit 1; }
     done
     for p in libfprint libfprint-selinux fprintd fprintd-pam aurora-touchid-rearm aurora-xart aurora-sep-host-state \
