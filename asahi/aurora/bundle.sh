@@ -1,8 +1,8 @@
 #!/bin/sh
 # The Aurora kernel bundle (README): kernel.sh's kernel, Aurora Silicon's with fs-verity, as psboot's kernel bundle, as
-# ../bundle.sh makes the Asahi ones. It has no hook, so no layer of packages, no fairydust and no signature: root names
-# it for a trial. A Mac boots it with boot.sh's boot.bin alone: that kernel wants Aurora's device trees and its own m1n1
-# (Aura).
+# ../bundle.sh makes the Asahi ones. It has no hook, so no fairydust, no signature and no layer of packages on a new
+# system: root names it for a trial. A system with the Asahi bundle's layer keeps it, without what is for sound. A Mac
+# boots it with boot.sh's boot.bin alone: that kernel wants Aurora's device trees and its own m1n1 (Aura).
 # Usage: aurora/bundle.sh <bundle-make> <psboot-install, aarch64> <kernel.sh's directory> <out>
 # FEDORA=, PODMAN= as rpms.sh has them
 set -eu
@@ -30,13 +30,21 @@ done
 # but image/'s aurora-sep, once it is asked to.
 [ -n "$(find "$modules/$v" -name 'apple-sep.ko*')" ] && ! grep -q ' apple_sep$' "$modules/$v/modules.alias" ||
     { echo "kernel-aurora $v: apple_sep is not a module that only modprobe loads" >&2 && exit 1; }
+# By its name rpm-sysext takes the layer for the Asahi bundle's until it has made this one. Without this file it takes the
+# layer off, and EL's own Mesa knows no Apple GPU.
+packages=run/sysext-packages.d/50-psboot-asahi.toml
+mkdir -p "$w/${packages%/*}"
+awk 'BEGIN { RS = ""; ORS = "\n\n" } !/speakersafetyd|asahi-audio/' "$here/../platform/$packages" > "$w/$packages"
+grep -q '^replace = \["mesa-' "$w/$packages" || { echo "$packages: no Mesa" >&2 && exit 1; }
 PSBOOT_BUNDLE_NATIVE=CONFIG_DRM_AURORA PSBOOT_BUNDLE_ESP=vendorfw/firmware.cpio PSBOOT_BUNDLE_UPDATER=$installer \
+    PSBOOT_BUNDLE_RUN=$w/run \
     "$make" "$modules" "$out"
 release=$(sed -n 's|.*/releases/download/\([^/]*\)/kernel-aurora-core-.*|\1|p' "$here/rpms.rev")
 {
     echo "kernel-aurora $v: GPL-2.0-only; https://github.com/aurora-silicon/linux at the commit that"
     echo "https://github.com/aurora-silicon/fedora-aurora/tree/$release/packages/kernel-aurora names,"
-    echo "built by that recipe with CONFIG_FS_VERITY=y"
+    echo "built by that recipe with CONFIG_FS_VERITY=y and the GPU driver's name as Asahi has it: asahi/aurora/kernel.sh in"
+    echo "https://github.com/psboot-dev/platforms"
     echo
     cat "$w/rpms/usr/share/licenses/uboot-aurora/gpl-2.0.txt"
 } > "$out/LICENSES"
