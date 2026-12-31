@@ -7,7 +7,7 @@ Like U-Boot's helper, take it from the top of the SRAM, which the next
 kernel maps again, not from DRAM behind this kernel's DART.
 ---
 diff --git a/drivers/soc/apple/rtkit-helper.c b/drivers/soc/apple/rtkit-helper.c
-index 7f1f6ed9d..4b715afa4 100644
+index 7f1f6ed9d..ecb9e4425 100644
 --- a/drivers/soc/apple/rtkit-helper.c
 +++ b/drivers/soc/apple/rtkit-helper.c
 @@ -11,9 +11,12 @@
@@ -30,13 +30,13 @@ index 7f1f6ed9d..4b715afa4 100644
 +	/*
 +	 * The MTP's OSLog buffer outlives a kexec, as it outlives U-Boot's handoff;
 +	 * like U-Boot's helper, take it from the top of the SRAM, which the next kernel
-+	 * maps again, not from DRAM behind this kernel's DART.
++	 * maps again, not from DRAM behind this kernel's DART. Not is_mapped, which only
++	 * a buffer the MTP named itself is: it waits to be told this one's address.
 +	 */
 +	if (!bfr->iova && helper->sram && bfr == &helper->rtk->oslog_buffer &&
 +	    resource_size(helper->sram) >= bfr->size) {
 +		bfr->iova = ALIGN_DOWN(helper->sram->end + 1 - bfr->size, SZ_16K);
-+		res.start = bfr->iova;
-+		res.end = bfr->iova + bfr->size - 1;
++		return 0;
 +	}
 +
  	if (!bfr->iova) {
