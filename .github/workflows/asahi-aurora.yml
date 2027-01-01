@@ -138,6 +138,45 @@ jobs:
               cat /etc/pam.d/system-auth
               grep pam_aurora_touchid /etc/pam.d/password-auth'
 
+  # The speakers' packages for EL 10, with a PipeWire that takes the place of EL's. Whether the speakers play, and how
+  # they are protected, only a Mac can tell.
+  speakers:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          sh ../.github/apt.sh install podman
+          aurora/packages/source.sh source
+      - run: |
+          sudo aurora/packages/build.sh source speakers/a pipewire > pipewire.log 2>&1 &
+          failed=
+          sudo aurora/packages/build.sh source speakers/b \
+            alsa-ucm-conf-aurora aurora-audio speakerguardd-v2 aurora-speaker-upgrade || failed=1
+          wait $! || failed=1
+          cat pipewire.log
+          [ -z "$failed" ]
+      - name: They install on Kitten
+        run: |
+          sudo podman run --rm --arch arm64 -v "$PWD/speakers:/speakers:ro" \
+            quay.io/almalinuxorg/almalinux-bootc:10-kitten bash -euxo pipefail -c '
+              dnf -y -q install epel-release createrepo_c pipewire pipewire-alsa pipewire-gstreamer \
+                pipewire-jack-audio-connection-kit pipewire-pulseaudio pipewire-utils wireplumber
+              cp -r /speakers /tmp/repo
+              createrepo_c -q /tmp/repo
+              # As rpm-sysext does it: EL has a PipeWire of its own, and the rest is new.
+              aurora="--repofrompath=aurora,file:///tmp/repo --setopt=aurora.gpgcheck=0 --setopt=aurora.priority=50"
+              dnf -y -q distro-sync --best $aurora $(rpm -qa --qf "%{NAME} " "pipewire*")
+              dnf -y -q install $aurora aurora-audio
+              rpm -qa "pipewire*" "wireplumber*" "*speaker*" "aurora-*" "lv2-*" "lsp-*" | sort
+              [ -z "$(rpm -qa "pipewire*" | grep -v "\.aurora")" ]
+              rpm -q --whatprovides pipewire-speaker-graph
+              aurora-speaker-upgrade --help >/dev/null
+              rpm -ql pipewire pipewire-libs pipewire-module-filter-chain-lv2 speakerguardd-v2 | grep "\.so$\|/speakerguardd$" |
+                  xargs -n 1 ldd -r 2>&1 | grep "not found\|undefined symbol" > /tmp/missing || true
+              cat /tmp/missing
+              [ ! -s /tmp/missing ]'
+
   # For the Open Build Service (asahi/aurora/packages/obs): one commit of the source packages, without the tarballs,
   # which it gets by their addresses. A pull request of this repository sends its own too, as long as this is a trial.
   # It waits for no job here: what does not build there is not published.
@@ -171,8 +210,13 @@ jobs:
           # Also when obs-aurora has it: the service may not. It builds only what is new to it.
           [ -n "$TOKEN" ] || { echo "no OBS_TOKEN"; exit 0; }
           for package in source/*/; do
-            curl -fsS -X POST -H "Authorization: Token $TOKEN" \
-              "https://build.opensuse.org/trigger/runservice?project=$PROJECT&package=$(basename "$package")"
+            code="$(curl -sS -o answer -w '%{http_code}' -X POST -H "Authorization: Token $TOKEN" \
+              "https://build.opensuse.org/trigger/runservice?project=$PROJECT&package=$(basename "$package")")"
+            case $code in
+              200) ;;
+              404) echo "::warning::no $(basename "$package") at the service: aurora/packages/obs/setup.sh makes it" ;;
+              *) cat answer && exit 1 ;;
+            esac
           done
 
   boot:
