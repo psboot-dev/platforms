@@ -28,8 +28,11 @@ done
 # EL 10 has none of these. Without umockdev libfprint's tests leave out the replays of USB readers; only tests fprintd's
 # recipe does not run use the others.
 sed -i -E '/^BuildRequires:.*(umockdev >= .*|python3-(dbusmock|libpamtest))$/d' "$out"/{libfprint,fprintd}/*.spec
-# libfprint requires fprintd, which is built with it.
-sed -i '1i #!BuildIgnore: fprintd(aurora-no-enroll-gc)' "$out/fprintd/fprintd.spec"
+# For the service, which installs for a build without asking all of it: libfprint requires fprintd, which is built with
+# it, and docbook-utils one of several browsers.
+sed -i '1i #!BuildIgnore: fprintd(aurora-no-enroll-gc) text-www-browser' "$out"/{libfprint,fprintd}/*.spec
+# And it does not choose between EL's Mesa, which libglvnd and libva require, and this one.
+sed -i '0,/^BuildRequires:/s//BuildRequires: mesa-filesystem mesa-libEGL mesa-libGL\n&/' "$out/mesa-aurora/mesa-aurora.spec"
 # Without AMD's newer GPUs, which only a PC or an external enclosure has: they want a newer libdrm than EL 10's.
 sed -i -e '/-Dvulkan-drivers=/s/,radeonsi,/,/' -e '/-Dvulkan-drivers=/s/,amd,/,/' -e 's/^for icd in radeon /for icd in /' \
     -e '/^grep .*radeonsi_drv_video/d' "$out/mesa-aurora/mesa-aurora.spec"
