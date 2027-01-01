@@ -1,0 +1,11 @@
+<services>
+  <service name="obs_scm">
+    <param name="scm">git</param>
+    <param name="url">https://github.com/psboot-dev/platforms.git</param>
+    <param name="revision">obs-aurora</param>
+    <param name="extract">@PACKAGE@/*</param>
+    <param name="version">0</param>
+  </service>
+  <!-- The sources, by their addresses in sources.spec. -->
+  <service name="download_files"/>
+</services>
