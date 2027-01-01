@@ -3,8 +3,8 @@
 # ../bundle.sh makes the Asahi ones. It has no hook, so no fairydust, no signature and no layer of packages on a new
 # system: root names it for a trial. A system with the Asahi bundle's layer keeps it, without what is for sound. A Mac
 # boots it with boot.sh's boot.bin alone: that kernel wants Aurora's device trees and its own m1n1 (Aura). For Touch ID on
-# EL 10 it has touchid.sh's packages, which aurora-touchid installs.
-# Usage: aurora/bundle.sh <bundle-make> <psboot-install, aarch64> <kernel.sh's directory> <touchid.sh's> <out>
+# EL 10 it has packages/'s, which aurora-touchid installs.
+# Usage: aurora/bundle.sh <bundle-make> <psboot-install, aarch64> <kernel.sh's directory> <packages/'s, for Touch ID> <out>
 # FEDORA=, PODMAN= as rpms.sh has them
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -54,7 +54,7 @@ PSBOOT_BUNDLE_NATIVE=CONFIG_DRM_AURORA PSBOOT_BUNDLE_ESP=vendorfw/firmware.cpio 
 {
     echo "Linux $v: GPL-2.0-only; https://github.com/aurora-silicon/linux/tree/$(sed -n 's/^tag=//p' "$here/kernel.sh"),"
     echo "changed and built by asahi/aurora/kernel.sh in https://github.com/psboot-dev/platforms"
-    echo "touchid/: GPL-2.0, LGPL-2.1 and MIT, each package names its own; built by asahi/aurora/touchid.sh there"
+    echo "touchid/: GPL-2.0, LGPL-2.1 and MIT, each package names its own; built by asahi/aurora/packages there"
     echo "rpm-sysext $tag: Apache-2.0 OR MIT; https://github.com/eseiker/rpm-sysext/tree/$tag"
     echo
     cat "$w/rpms/usr/share/licenses/uboot-aurora/gpl-2.0.txt"

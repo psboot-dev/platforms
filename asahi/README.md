@@ -162,7 +162,7 @@ no channels: its `install.sh`, `latest.zip` and `update-m1n1/` are main's newest
 signed RPMs at `aurora/rpms.rev`. `aurora/kernel.sh` builds their kernel (GPL-2.0, its
 [source](https://github.com/aurora-silicon/linux), a fork of Asahi's) with EL 10's compilers, with `CONFIG_FS_VERITY`,
 without which no composefs install starts, and with Asahi's name for the GPU's driver, which a distribution's Mesa looks
-for; `aurora/bundle.sh` makes a kernel bundle of that, with `aurora/touchid.sh`'s builds of their Touch ID packages for
+for; `aurora/bundle.sh` makes a kernel bundle of that, with `aurora/packages`' builds of their Touch ID packages for
 EL 10, which `sudo /run/psboot-kernel/bin/aurora-touchid` installs there; and `aurora/boot.sh` makes the
 `m1n1/boot.bin` it needs, with its device trees, their m1n1 (Aura) with psboot's logo, and their U-Boot, built so that
 Linux can set EFI variables. `aurora/image.sh` makes a Fedora
