@@ -1,7 +1,7 @@
 #!/bin/bash
 # Source packages for EL 10 of what Aurora Silicon has for Fedora alone, by their recipes at rpms.rev's release: their
-# Mesa, with the two it is built with that EL 10 lacks, Touch ID's and the speakers'. Each is a directory in <dir>, with all its
-# sources, for a build without network: build.sh's, and the Open Build Service's (obs/).
+# Mesa, with the two it is built with that EL 10 lacks, Touch ID's and the speakers'. Each is a directory in <dir>, with
+# all its sources, for a build without network: build.sh's, and the Open Build Service's (obs/).
 # Usage: aurora/packages/source.sh <dir>   Needs git, curl, python3.
 set -euo pipefail
 # The commit of rpms.rev's release; the recipes have the sources' sha256.

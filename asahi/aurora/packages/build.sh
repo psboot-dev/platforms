@@ -1,5 +1,6 @@
 #!/bin/sh
-# source.sh's packages, built for EL 10 as the Open Build Service does it: on AlmaLinux 10 with EPEL, without network.
+# source.sh's packages, built for EL 10 as the Open Build Service does it: on AlmaLinux 10 with EPEL, and no network but the
+# loopback, which tests use.
 # Usage: aurora/packages/build.sh <source.sh's directory> <out> <package>...   in the order they need each other
 #   <out> has the packages a system installs, and their SELinux modules
 # PODMAN= as rpms.sh has it
@@ -13,12 +14,12 @@ ${PODMAN:-podman} run --rm --privileged --arch arm64 -v "$src:/src:ro" -v "$out:
     docker.io/library/almalinux:10 bash -euo pipefail -c '
     dnf -y -q install epel-release dnf-plugins-core >/dev/null
     dnf config-manager --set-enabled crb
-    dnf -y -q install cpio redhat-rpm-config rpm-build util-linux >/dev/null
+    dnf -y -q install cpio iproute redhat-rpm-config rpm-build util-linux >/dev/null
     for p; do
         echo "$p"
-        dnf -y -q builddep "/src/$p/$p.spec" >/dev/null
+        dnf -y builddep "/src/$p/$p.spec" > /tmp/log 2>&1 || { tail -n 20 /tmp/log && exit 1; }
         mkdir /tmp/rpms
-        unshare -n rpmbuild -bb -D "_sourcedir /src/$p" -D "_rpmdir /tmp/rpms" -D "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" \
+        unshare -n sh -c "ip link set lo up && exec \"\$@\"" sh rpmbuild -bb -D "_sourcedir /src/$p" -D "_rpmdir /tmp/rpms" -D "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" \
             "/src/$p/$p.spec" > /tmp/log 2>&1 || { grep -n -m 20 "error:\|ERROR\|FAILED" /tmp/log; tail -n 200 /tmp/log && exit 1; }
         rm -f /tmp/rpms/*-debug{info,source}-*.rpm
         # For the next: what it is built with, and not all that this needs in a system.
