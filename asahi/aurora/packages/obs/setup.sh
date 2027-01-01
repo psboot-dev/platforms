@@ -25,7 +25,7 @@ osc meta prj "$PROJECT" -F - <<E2
 E2
 for package in spirv-llvm-translator wayland-protocols mesa-aurora \
     libfprint fprintd aurora-touchid-rearm aurora-xart aurora-sep-host-state aurora-sep \
-    pipewire alsa-ucm-conf-aurora aurora-audio speakerguardd-v2 aurora-speaker-upgrade; do
+    libldac pipewire alsa-ucm-conf-aurora aurora-audio speakerguardd-v2 aurora-speaker-upgrade; do
     osc meta pkg "$PROJECT" "$package" -F - <<E2
 <package name="$package" project="$PROJECT"><title>$package</title><description/></package>
 E2

@@ -149,7 +149,7 @@ jobs:
           sh ../.github/apt.sh install podman
           aurora/packages/source.sh source
       - run: |
-          sudo aurora/packages/build.sh source speakers/a pipewire > pipewire.log 2>&1 &
+          sudo aurora/packages/build.sh source speakers/a libldac pipewire > pipewire.log 2>&1 &
           failed=
           sudo aurora/packages/build.sh source speakers/b \
             alsa-ucm-conf-aurora aurora-audio speakerguardd-v2 aurora-speaker-upgrade || failed=1
