@@ -42,6 +42,15 @@ sed -i -e '/-Dvulkan-drivers=/s/,radeonsi,/,/' -e '/-Dvulkan-drivers=/s/,amd,/,/
 # A stress test of its buffer cache also asserts that some buffer sat there aged, which is up to the scheduler.
 sed -i 's|^%autosetup .*|&\nsed -i "/assert(p_atomic_read(\&mock.dontneed_calls) > 0);/d" src/aurora/lib/tests/test-agx-bo-cache-locks.c|' \
     "$out/mesa-aurora/mesa-aurora.spec"
+# GTK before 4.20.3 (EL 10 has 4.16) presents without a semaphore, so the compositor may read a picture that is not drawn
+# yet. Mesa has this for Intel and AMD; 16777216 to 16859138 is 4.0.0 to 4.20.2.
+sed -i '/^%autosetup/r /dev/stdin' "$out/mesa-aurora/mesa-aurora.spec" <<'E2'
+sed -i '/<device driver="hk">/r /dev/stdin' src/aurora/vulkan/00-borealis-defaults.conf <<'E3'
+        <engine engine_name_match="GTK" engine_versions="16777216:16859138">
+            <option name="vk_wsi_disable_unordered_submits" value="true" />
+        </engine>
+E3
+E2
 # PipeWire takes the place of EL's, so it has what that has (libcamera) and not what EL 10 cannot build, but also LV2,
 # which the speakers' protection is a plugin of.
 sed -i -e '0,/^%bcond_with lv2$/s//%bcond_without lv2/' -e '/^%if .*rhel} < 11) ||/s/rhel} < 11/rhel} < 10/' \
