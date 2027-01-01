@@ -9,7 +9,7 @@ name: asahi-aurora
 
 on:
   pull_request:
-    paths: ["asahi/aurora/**", "asahi/tests/stock-boot*", .github/workflows/asahi-aurora.yml]
+    paths: ["asahi/aurora/**", "asahi/tests/stock-boot*", uefi/build.sh, .github/workflows/asahi-aurora.yml]
   workflow_dispatch:
 
 permissions:
@@ -59,7 +59,7 @@ jobs:
           path: asahi/kernel-aurora
           key: aurora-kernel-${{ hashFiles('asahi/aurora/kernel.sh') }}
           fail-on-cache-miss: true
-      - run: sh ../.github/apt.sh install podman
+      - run: sh ../.github/apt.sh install podman gcc make bison flex bc libssl-dev libgnutls28-dev uuid-dev python3
       - run: sudo aurora/boot.sh kernel-aurora aurora-boot
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
