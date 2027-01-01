@@ -36,8 +36,20 @@ done
 # layer off, and EL's own Mesa knows no Apple GPU.
 packages=run/sysext-packages.d/50-psboot-asahi.toml
 mkdir -p "$w/${packages%/*}"
-awk 'BEGIN { RS = ""; ORS = "\n\n" } !/speakersafetyd|asahi-audio/' "$here/../platform/$packages" > "$w/$packages"
-grep -q '^replace = \["mesa-' "$w/$packages" || { echo "$packages: no Mesa" >&2 && exit 1; }
+# Aurora's Mesa is the one that fits their driver: packages/obs has it.
+# Without what links to LLVM, whose version may change under it.
+awk 'BEGIN { RS = ""; ORS = "\n\n" }
+    /\nreplace = \["mesa-/ { mesa = sub(/"hyperscale-asahi"/, "\"psboot-aurora\"") }
+    !/speakersafetyd|asahi-audio/
+    END { exit !mesa }' "$here/../platform/$packages" > "$w/$packages" ||
+    { echo "$packages: no Mesa" >&2 && exit 1; }
+cat >> "$w/$packages" <<'E'
+[repo.psboot-aurora]
+baseurl = "https://download.opensuse.org/repositories/home:/psboot:/aurora/EL_10/"
+gpgkey = "https://download.opensuse.org/repositories/home:/psboot:/aurora/EL_10/repodata/repomd.xml.key"
+includepkgs = "mesa-aurora-filesystem mesa-aurora-dri-drivers mesa-aurora-vulkan-drivers mesa-aurora-va-drivers"
+priority = "50"
+E
 # Touch ID, off until it is asked for: its units' conditions as the image has them.
 cp -r "$here/image/usr/lib/." "$w/run/"
 mkdir -p "$w/run/psboot-kernel/bin"

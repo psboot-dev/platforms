@@ -225,6 +225,18 @@ jobs:
           sudo aurora/bundle.sh ../target/release/bundle-make psboot/psboot-install-aarch64 kernel-aurora touchid bundle
           ls -l bundle
           echo boot.bin > former.bin
+      # The trial's bundle makes no layer below: here its Mesa is taken from its repository, signed, as rpm-sysext does.
+      - name: Its Mesa installs on Kitten
+        run: |
+          sed -n '/^\[repo\./,/^E$/{/^E$/d; s/^\[repo\./[/; s/ = "\(.*\)"$/=\1/; p}' aurora/bundle.sh > aurora.repo
+          printf 'name=Aurora\ngpgcheck=1\n' >> aurora.repo
+          sudo podman run --rm --arch arm64 -v "$PWD/aurora.repo:/etc/yum.repos.d/aurora.repo:ro" \
+            quay.io/almalinuxorg/almalinux-bootc:10-kitten bash -euxo pipefail -c '
+              dnf -y -q install mesa-dri-drivers mesa-vulkan-drivers mesa-libgbm
+              dnf -y -q distro-sync --best $(rpm -qa --qf "%{NAME} " "mesa*")
+              rpm -qa "mesa*" | sort
+              [ -z "$(rpm -qa "mesa*" | grep -v "^mesa-aurora-")" ]
+              test -e /usr/lib64/dri/asahi_dri.so'
       # Aurora's kernel is built without ACPI: it wants the DeviceTree, as on a Mac.
       - run: >-
           sudo TIMEOUT=3600 MACHINE=virt,acpi=off tests/stock-boot.sh psboot bundle
