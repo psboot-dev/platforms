@@ -53,7 +53,11 @@ for p in sys.argv[2:]:
     if p in recipes:
         r = recipes[p]
         for s in [r, *r.get("extra_sources", {}).values()]:
-            print(p, s.get("archive_file", f"{p}-{s['commit']}.tar.gz"), s["sha256"], s["source_url"])
+            file, url = s.get("archive_file", f"{p}-{s['commit']}.tar.gz"), s["source_url"]
+            # GitLab packs an archive anew, and not always to the same bytes: Aurora's copy.
+            if "gitlab" in url and "/archive" in url:
+                url = f"https://github.com/aurora-silicon/fedora-aurora/releases/download/source-cache/{file}"
+            print(p, file, s["sha256"], url)
 E2
 } > "$w/sources"
 # The service gets them by sources.spec, which is only their addresses (its download_files reads every spec file, and it
