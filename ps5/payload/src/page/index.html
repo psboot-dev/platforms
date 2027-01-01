@@ -26,7 +26,8 @@
   button { display: block; border: 1px solid transparent; background: none; text-align: left; cursor: pointer; }
   button:disabled { opacity: .45; cursor: default; }
   button:focus { outline: none; }
-  .keys button:focus, .keys input:focus, .keys textarea:focus, button:not(:disabled):hover { background: var(--over); border-color: rgba(243, 245, 248, .28); }
+  .keys, .keys * { cursor: none !important; }
+  .keys button:focus, .keys input:focus, .keys textarea:focus, body:not(.keys) button:not(:disabled):hover { background: var(--over); border-color: rgba(243, 245, 248, .28); }
   .icon { flex: none; width: 2rem; height: 2rem; }
 
   .sheet { margin-top: 1.1rem; padding: .35rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--sheet); box-shadow: 0 .6rem 1.6rem rgba(0, 0, 0, .3); }
@@ -41,7 +42,7 @@
   .pick span { min-width: 5.5rem; padding: 0 .3rem; text-align: center; }
   .button { display: inline-block; min-height: 2.5rem; padding: .5rem 1.2rem; border-radius: .55rem; background: rgba(255, 255, 255, .08); }
   .button.go { background: var(--pick); font-weight: 600; }
-  .keys .button.go:focus, .button.go:not(:disabled):hover { background: #4a86ff; border-color: rgba(255, 255, 255, .7); }
+  .keys .button.go:focus, body:not(.keys) .button.go:not(:disabled):hover { background: #4a86ff; border-color: rgba(255, 255, 255, .7); }
   .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; margin: 1.2rem -.3rem 0; }
   .buttons .button { margin: .3rem; }
   input, textarea { width: 100%; padding: .55rem .8rem; border: 1px solid rgba(243, 245, 248, .2); border-radius: .55rem; background: rgba(0, 0, 0, .3); -webkit-appearance: none; }
@@ -606,7 +607,7 @@
   });
   function focusFirst(box) {
     var b = box.querySelector('button.on') || box.querySelector('button:not(:disabled), input');
-    if (b && document.body.className == 'keys') b.focus();
+    if (b && byKeys()) b.focus();
   }
   /* The screen as things are now; `anew` also for one that is `still`. Unchanged, it stays as it is. */
   function draw(anew) {
@@ -632,8 +633,34 @@
   }
   $('strip').onclick = function () { go('job'); };
 
-  // A keyboard, or a pad that sends its keys: arrows to what is next that way, Escape back.
-  document.addEventListener('mousemove', function () { document.body.className = ''; });
+  // A keyboard, or a pad that sends its keys: arrows to what is next that way, Escape back. The pointer hides at the
+  // first arrow, and on the PS5 from the start, until it moves.
+  var pointer = null, pressed = false;
+  function byKeys() { return document.body.className == 'keys'; }
+  document.body.className = /PlayStation/.test(navigator.userAgent) ? 'keys' : '';
+  document.addEventListener('mousemove', function (e) {
+    // A new screen under a pointer at rest is a mousemove too.
+    var moved = pointer && (pointer.x != e.clientX || pointer.y != e.clientY);
+    pointer = { x: e.clientX, y: e.clientY };
+    if (moved) document.body.className = '';
+  });
+  document.addEventListener('touchstart', function () { document.body.className = ''; });
+  // The PS5's X is a click where the pointer is: with the pointer hidden it presses what the arrows picked.
+  ['mousedown', 'mouseup', 'click'].forEach(function (type) {
+    window.addEventListener(type, function (e) {
+      if (type == 'mousedown') pressed = byKeys();
+      if (!pressed || !e.isTrusted) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (type != 'mouseup') return;
+      setTimeout(function () { pressed = false; }, 0);
+      var f = document.activeElement;
+      if (f == document.body) return focusFirst(asking ? $('ask') : $('app'));
+      // An input opens the PS5's keyboard as it gets the focus.
+      if (/INPUT|TEXTAREA/.test(f.tagName)) { f.blur(); f.focus(); }
+      f.click();
+    }, true);
+  });
   document.addEventListener('keydown', function (e) {
     var typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
     if (e.key == 'Escape') return asking || here() ? (asking ? history.back() : back()) : null;
@@ -641,11 +668,15 @@
     if (e.key == 'Tab') document.body.className = 'keys';
     if (!way || typing && (way[0] || document.activeElement.tagName == 'TEXTAREA')) return;
     e.preventDefault();
+    // On from what the pointer is on, if it was in use.
+    var box = asking ? $('ask') : $('app'), at = document.activeElement, on = !byKeys() && pointer && document.elementFromPoint(pointer.x, pointer.y);
+    while (on && on != box && !/BUTTON|INPUT|TEXTAREA/.test(on.tagName)) on = on.parentNode;
+    if (on && on != box && box.contains(on)) at = on;
     document.body.className = 'keys';
-    var from = document.activeElement == document.body ? null : document.activeElement.getBoundingClientRect(), best = null, least = 1e9;
-    [].forEach.call((asking ? $('ask') : $('app')).querySelectorAll('button:not(:disabled), input, textarea'), function (b) {
+    var from = at == document.body ? null : at.getBoundingClientRect(), best = null, least = 1e9;
+    [].forEach.call(box.querySelectorAll('button:not(:disabled), input, textarea'), function (b) {
       var r = b.getBoundingClientRect(), d;
-      if (!r.width || b == document.activeElement) return;
+      if (!r.width || b == at) return;
       if (!from) d = r.top + r.left / 1e4; else {
         var x = r.left + r.width / 2 - from.left - from.width / 2, y = r.top + r.height / 2 - from.top - from.height / 2;
         var along = way[0] ? way[0] * x : way[1] * y;
@@ -656,6 +687,7 @@
       }
       if (d < least) { least = d; best = b; }
     });
+    best = best || (at == document.body ? null : at);
     if (best) { best.focus(); if (best.scrollIntoView) best.scrollIntoView({ block: 'nearest' }); }
   });
 
