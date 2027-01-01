@@ -36,6 +36,7 @@ sed -i '1i #!BuildIgnore: fprintd(aurora-no-enroll-gc) text-www-browser' "$out"/
 sed -i 's/(aurora-sep-selinux >= 1-22 if /(aurora-sep-selinux if /' "$out/aurora-touchid-rearm/aurora-touchid-rearm.spec"
 # And it does not choose between EL's Mesa, which libglvnd and libva require, and this one.
 sed -i '0,/^BuildRequires:/s//BuildRequires: mesa-filesystem mesa-libEGL mesa-libGL\n&/' "$out/mesa-aurora/mesa-aurora.spec"
+sed -i '0,/^BuildRequires:/s//BuildRequires: util-linux mesa-libEGL mesa-libGL mesa-libgbm mesa-libgbm-devel\n&/' "$out/pipewire/pipewire.spec"
 # Without AMD's newer GPUs, which only a PC or an external enclosure has: they want a newer libdrm than EL 10's.
 sed -i -e '/-Dvulkan-drivers=/s/,radeonsi,/,/' -e '/-Dvulkan-drivers=/s/,amd,/,/' -e 's/^for icd in radeon /for icd in /' \
     -e '/^grep .*radeonsi_drv_video/d' "$out/mesa-aurora/mesa-aurora.spec"

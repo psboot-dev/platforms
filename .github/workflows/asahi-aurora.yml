@@ -200,6 +200,7 @@ jobs:
           GIT_WORK_TREE="$PWD/source" git -C source add -A
           tree="$(git write-tree)"
           git fetch -q --depth 1 origin obs-aurora || true
+          before="$(git rev-parse -q --verify FETCH_HEAD || true)"
           if [ "$tree" = "$(git rev-parse -q --verify 'FETCH_HEAD^{tree}' || true)" ]; then
             echo "obs-aurora has it"
           else
@@ -207,14 +208,19 @@ jobs:
               commit-tree -m "asahi/aurora/packages of ${GITHUB_SHA::12}" "$tree")"
             git push -q -f origin "$commit:refs/heads/obs-aurora"
           fi
-          # Also when obs-aurora has it: the service may not. It builds only what is new to it.
+          # Only what changed: to the service a new commit is new sources. All of it when this job is run again, for a
+          # package that was not there yet.
           [ -n "$TOKEN" ] || { echo "no OBS_TOKEN"; exit 0; }
           for package in source/*/; do
+            p="$(basename "$package")"
+            [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] ||
+              [ "$(git rev-parse "$tree:$p")" != "$(git rev-parse -q --verify "$before:$p" || true)" ] || continue
+            echo "$p"
             code="$(curl -sS -o answer -w '%{http_code}' -X POST -H "Authorization: Token $TOKEN" \
-              "https://build.opensuse.org/trigger/runservice?project=$PROJECT&package=$(basename "$package")")"
+              "https://build.opensuse.org/trigger/runservice?project=$PROJECT&package=$p")"
             case $code in
               200) ;;
-              404) echo "::warning::no $(basename "$package") at the service: aurora/packages/obs/setup.sh makes it" ;;
+              404) echo "::warning::no $p at the service: aurora/packages/obs/setup.sh makes it" ;;
               *) cat answer && exit 1 ;;
             esac
           done
