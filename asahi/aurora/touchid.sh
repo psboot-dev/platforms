@@ -11,7 +11,7 @@ mkdir -p "$1"
 out=$(realpath "$1")
 release=$(sed -n 's|.*/releases/download/\([^/]*\)/libfprint-[0-9].*|\1|p' "$here/rpms.rev")
 ${PODMAN:-podman} run --rm --arch arm64 -e TAG="$release" -e RECIPE="$recipe" -v "$out:/out" \
-    quay.io/almalinuxorg/almalinux:10-kitten bash -euo pipefail -c '
+    docker.io/library/almalinux:10 bash -euo pipefail -c '
     dnf -y -q install epel-release dnf-plugins-core >/dev/null
     dnf config-manager --set-enabled crb
     dnf -y -q install cpio git python3 redhat-rpm-config rpm-build >/dev/null

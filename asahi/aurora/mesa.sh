@@ -12,13 +12,16 @@ mkdir -p "$1"
 out=$(realpath "$1")
 recipe=$(sed -n 's/^recipe=//p' "$here/touchid.sh")
 ${PODMAN:-podman} run --rm --arch arm64 -e RECIPE="$recipe" -e TRANSLATOR="$translator" -e PROTOCOLS="$protocols" -v "$out:/out" \
-    quay.io/almalinuxorg/almalinux:10-kitten bash -euo pipefail -c '
+    docker.io/library/almalinux:10 bash -euo pipefail -c '
     dnf -y -q install epel-release dnf-plugins-core >/dev/null
     dnf config-manager --set-enabled crb
     dnf -y -q install cmake gcc-c++ git llvm-devel llvm-static ninja-build python3 redhat-rpm-config rpm-build \
         spirv-headers-devel spirv-tools-devel zlib-devel >/dev/null
     at() { git init -q "$3" && git -C "$3" fetch -q --depth 1 "https://github.com/$1" "$2" && git -C "$3" checkout -q FETCH_HEAD; }
     at aurora-silicon/fedora-aurora "$RECIPE" /src
+    llvm=$(rpm -q --qf "%{VERSION}" llvm-devel)
+    echo "LLVM $llvm, $(cat /etc/almalinux-release), $(rpm -q rust meson libdrm wayland-devel spirv-headers-devel spirv-tools-devel | xargs)"
+    TRANSLATOR=refs/heads/llvm_release_${llvm%%.*}0
     at KhronosGroup/SPIRV-LLVM-Translator "$TRANSLATOR" /translator
     cd /src
     # Their script takes Fedora 44 and 45 only.
