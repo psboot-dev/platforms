@@ -47,6 +47,8 @@ sed -i 's|^%autosetup .*|&\nsed -i "/assert(p_atomic_read(\&mock.dontneed_calls)
 sed -i -e '0,/^%bcond_with lv2$/s//%bcond_without lv2/' -e '/^%if .*rhel} < 11) ||/s/rhel} < 11/rhel} < 10/' \
     -e '/^BuildRequires: *\(libebur128\|spandsp\)-devel$/d' -e '/libspa-filter-graph-plugin-ebur128\.so$/d' \
     -e 's/-D bluez5-codec-ldac-dec=disabled/& -D bluez5-plc-spandsp=disabled -D ebur128=disabled/' "$out/pipewire/pipewire.spec"
+# Nor does EL 10 publish LDAC's headers: without that Bluetooth codec, as the recipe has it on s390x.
+sed -i '/^%ifn\?arch s390x$/{N;/ldac/I s/s390x/s390x aarch64/}' "$out/pipewire/pipewire.spec"
 # The release is the service's, and the older speakers' protection, which alone uses bankstown, is not for a bundle.
 sed -i 's/^\(Requires: aurora-audio\) >= .*/\1/' "$out/speakerguardd-v2/speakerguardd-v2.spec"
 sed -i '/^Requires: alsa-ucm-conf-aurora /s/ bankstown / /' "$out/aurora-audio/aurora-audio.spec"
