@@ -1,0 +1,116 @@
+ps5: tell the pad that woke the Slim that its link is gone
+
+In a rest the Bluetooth module takes a paired pad's page by itself, and
+that wakes the console. Linux then sets the module up, and the HCI core's
+reset drops the link without a word. The pad takes itself for connected
+until its supervision timeout is over, and its PS button does nothing in
+psboot's menu. Close the link before the reset.
+
+Test only: whether the module tells of the link once its radio is on is not
+known. What it says in the setup is logged, and without a word of a link the
+handles 0 to 255 are tried.
+
+diff --git a/drivers/bluetooth/btusb_main.c b/drivers/bluetooth/btusb_main.c
+index e95e0633b..d84054178 100644
+--- a/drivers/bluetooth/btusb_main.c
++++ b/drivers/bluetooth/btusb_main.c
+@@ -1096,6 +1096,7 @@ struct btusb_data {
+ 	u8 ps5_ps_type;
+ 	bool ps5_iw620;
+ 	bool ps5_mt7921;
++	u16 ps5_rest_link;
+ 	struct completion ps5_hs_done;
+ 	u8 ps5_hs_status;
+ 	bool ps5_hci_reset;
+@@ -5371,6 +5372,72 @@ static int btusb_ps5_pro_setup(struct hci_dev *hdev)
+ 	return 0;
+ }
+ 
++#define BTUSB_PS5_NO_LINK	0xffff
++
++/* Before and during the setup: a link the module took by itself in a rest. */
++static int btusb_recv_event_ps5_mt7921(struct hci_dev *hdev, struct sk_buff *skb)
++{
++	struct btusb_data *data = hci_get_drvdata(hdev);
++	struct hci_event_hdr *hdr = (void *)skb->data;
++	struct hci_ev_conn_complete *ev = (void *)(hdr + 1);
++
++	if (hci_dev_test_flag(hdev, HCI_SETUP) && skb->len >= sizeof(*hdr) &&
++	    hdr->evt != HCI_EV_CMD_COMPLETE && hdr->evt != HCI_EV_CMD_STATUS) {
++		bt_dev_info(hdev, "PS5: in the setup: %*ph",
++			    min_t(int, skb->len, 16), skb->data);
++		if (hdr->evt == HCI_EV_CONN_COMPLETE &&
++		    skb->len >= sizeof(*hdr) + sizeof(*ev) &&
++		    !ev->status && ev->link_type == ACL_LINK)
++			WRITE_ONCE(data->ps5_rest_link, le16_to_cpu(ev->handle));
++	}
++	return btmtk_recv_event(hdev, skb);
++}
++
++static int btusb_ps5_close_link(struct hci_dev *hdev, u16 handle)
++{
++	struct hci_cp_disconnect cp = {
++		.handle = cpu_to_le16(handle),
++		.reason = HCI_ERROR_REMOTE_USER_TERM,
++	};
++
++	return __hci_cmd_sync_status_sk(hdev, HCI_OP_DISCONNECT, sizeof(cp), &cp,
++					HCI_EV_DISCONN_COMPLETE,
++					HCI_DISCONN_TIMEOUT, NULL);
++}
++
++/*
++ * A pad that woke the console is linked to the module.  The HCI core's reset
++ * drops the link without a word, and the pad, which takes itself for connected,
++ * calls again only once its supervision timeout is over: tell it.
++ */
++static void btusb_ps5_close_rest_link(struct hci_dev *hdev)
++{
++	struct btusb_data *data = hci_get_drvdata(hdev);
++	u16 handle;
++	int i;
++
++	for (i = 0; i < 10; i++) {
++		handle = READ_ONCE(data->ps5_rest_link);
++		if (handle != BTUSB_PS5_NO_LINK)
++			break;
++		msleep(20);
++	}
++	if (handle != BTUSB_PS5_NO_LINK) {
++		bt_dev_info(hdev, "PS5: link %u of the rest closed (%d)", handle,
++			    btusb_ps5_close_link(hdev, handle));
++		return;
++	}
++	/* Test only: a link whose event went to no one. */
++	for (handle = 0; handle < 0x100; handle++) {
++		i = btusb_ps5_close_link(hdev, handle);
++		if (!i)
++			bt_dev_info(hdev, "PS5: link %u closed, found by trying", handle);
++		else if (i == -ETIMEDOUT)
++			break;
++	}
++	bt_dev_info(hdev, "PS5: %u handles tried (%d)", handle, i);
++}
++
+ /* As on the PS5 Pro, the radio can be off from a rest. */
+ static int btusb_ps5_mt7921_setup(struct hci_dev *hdev)
+ {
+@@ -5379,7 +5446,8 @@ static int btusb_ps5_mt7921_setup(struct hci_dev *hdev)
+ 	if (err)
+ 		return err;
+ 	clear_bit(0, &btusb_ps5_radio_off);
+-	btusb_ps5_mtk_radio_on(hdev);
++	if (!btusb_ps5_mtk_radio_on(hdev))
++		btusb_ps5_close_rest_link(hdev);
+ 	return 0;
+ }
+ 
+@@ -5665,6 +5733,8 @@ static int btusb_probe(struct usb_interface *intf,
+ 			 */
+ 			data->ps5_mt7921 = true;
+ 			hdev->setup = btusb_ps5_mt7921_setup;
++			data->ps5_rest_link = BTUSB_PS5_NO_LINK;
++			data->recv_event = btusb_recv_event_ps5_mt7921;
+ 			hdev->shutdown = NULL;
+ 		}
+ 	}
