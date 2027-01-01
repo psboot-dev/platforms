@@ -36,8 +36,17 @@ for s in t8103 t8112 t8122 t600 t602 t603; do cp "$kernel"/usr/lib/modules/*/dtb
 grep -q aurora,sep-handoff-version "$w/dtb/t6020-j414s.dtb" ||
     { echo "t6020-j414s.dtb: no aurora,sep-handoff-version to take out" >&2 && exit 1; }
 sed -i 's/aurora,sep-handoff-version/aurora,sep-handoff-ignored/' "$w/dtb"/*.dtb
+# psboot's logo in place of Aurora's, as ../build.sh gives it to Asahi's m1n1. Aura takes one that comes right after it.
+grep -aq logo_256128 "$aura" || { echo "aura.bin: it takes no logo" >&2 && exit 1; }
+im=$(command -v magick || command -v convert) || { echo "ImageMagick is needed" >&2 && exit 1; }
 {
-    cat "$aura" "$w/dtb"/*.dtb
+    printf aura_logo_256128
+    for s in 256 128; do "$im" "$here/../artwork/m1n1-$s.png" -background black -flatten -depth 8 rgba:-; done
+} > "$w/logo"
+n=$(stat -c %s "$w/logo")
+[ "$n" = 327696 ] || { echo "logo: $n bytes, not 327696" >&2 && exit 1; }
+{
+    cat "$aura" "$w/logo" "$w/dtb"/*.dtb
     gzip -9n < "$w/u-boot"
 } > "$out/m1n1/boot.bin"
 
@@ -48,7 +57,7 @@ packages=https://github.com/aurora-silicon/fedora-aurora/tree/$release/packages
     echo "What m1n1/boot.bin holds, the licence of each and where its source is. Aura is from Aurora Silicon's RPM"
     echo "of $release (rpms.rev), whose spec file names the commit."
     echo
-    echo "Aura, their m1n1: MIT AND GPL-2.0-only, parts under their own licences;"
+    echo "Aura, their m1n1, with psboot's logo: MIT AND GPL-2.0-only, parts under their own licences;"
     echo "  https://github.com/aurora-silicon/aura, $packages/aura"
     echo "Apple device trees, without the handoff of the Secure Enclave: GPL-2.0-or-later OR MIT;"
     echo "  https://github.com/aurora-silicon/linux/tree/$tag"
