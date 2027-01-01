@@ -1,6 +1,6 @@
 #!/bin/bash
 # Source packages for EL 10 of what Aurora Silicon has for Fedora alone, by their recipes at rpms.rev's release: their
-# Mesa, with the two it is built with that EL 10 lacks, and Touch ID's. Each is a directory in <dir>, with all its
+# Mesa, with the two it is built with that EL 10 lacks, Touch ID's and the speakers'. Each is a directory in <dir>, with all its
 # sources, for a build without network: build.sh's, and the Open Build Service's (obs/).
 # Usage: aurora/packages/source.sh <dir>   Needs git, curl, python3.
 set -euo pipefail
@@ -15,7 +15,8 @@ release=$(sed -n 's|.*/releases/download/\([^/]*\)/libfprint-[0-9].*|\1|p' "$her
 git -c advice.detachedHead=false clone -q --depth 1 --branch "$release" https://github.com/aurora-silicon/fedora-aurora "$w/src"
 commit=$(git -C "$w/src" rev-parse HEAD)
 [ "$commit" = "$recipe" ] || { echo "$release is $commit, not $recipe" >&2 && exit 1; }
-theirs=(mesa-aurora libfprint fprintd aurora-touchid-rearm aurora-xart aurora-sep-host-state aurora-sep)
+theirs=(mesa-aurora libfprint fprintd aurora-touchid-rearm aurora-xart aurora-sep-host-state aurora-sep
+    pipewire alsa-ucm-conf-aurora aurora-audio speakerguardd-v2 aurora-speaker-upgrade)
 for p in "${theirs[@]}"; do
     mkdir "$out/$p"
     find "$w/src/packages/$p" -maxdepth 1 -type f -exec cp -t "$out/$p" {} +
@@ -41,6 +42,24 @@ sed -i -e '/-Dvulkan-drivers=/s/,radeonsi,/,/' -e '/-Dvulkan-drivers=/s/,amd,/,/
 # A stress test of its buffer cache also asserts that some buffer sat there aged, which is up to the scheduler.
 sed -i 's|^%autosetup .*|&\nsed -i "/assert(p_atomic_read(\&mock.dontneed_calls) > 0);/d" src/aurora/lib/tests/test-agx-bo-cache-locks.c|' \
     "$out/mesa-aurora/mesa-aurora.spec"
+# PipeWire takes the place of EL's, so it has what that has (libcamera) and not what EL 10 cannot build, but also LV2,
+# which the speakers' protection is a plugin of.
+sed -i -e '0,/^%bcond_with lv2$/s//%bcond_without lv2/' -e '/^%if .*rhel} < 11) ||/s/rhel} < 11/rhel} < 10/' \
+    -e '/^BuildRequires: *\(libebur128\|spandsp\)-devel$/d' -e '/libspa-filter-graph-plugin-ebur128\.so$/d' \
+    -e 's/-D bluez5-codec-ldac-dec=disabled/& -D bluez5-plc-spandsp=disabled -D ebur128=disabled/' "$out/pipewire/pipewire.spec"
+# The release is the service's, and the older speakers' protection, which alone uses bankstown, is not for a bundle.
+sed -i 's/^\(Requires: aurora-audio\) >= .*/\1/' "$out/speakerguardd-v2/speakerguardd-v2.spec"
+sed -i '/^Requires: alsa-ucm-conf-aurora /s/ bankstown / /' "$out/aurora-audio/aurora-audio.spec"
+# Its crates, which cargo then checks by Cargo.lock.
+sed -i '/^%autosetup/r /dev/stdin' "$out/speakerguardd-v2/speakerguardd-v2.spec" <<'E2'
+for c in %{_sourcedir}/*.crate; do
+    d=vendor/$(basename "$c" .crate)
+    mkdir -p "$d"
+    tar -xzf "$c" -C "$d" --strip-components=1
+    echo "{\"files\":{},\"package\":\"$(sha256sum "$c" | cut -d' ' -f1)\"}" > "$d/.cargo-checksum.json"
+done
+printf '\n[source.crates-io]\nreplace-with = "vendor"\n[source.vendor]\ndirectory = "vendor"\n' >> .cargo/config.toml
+E2
 # What this interface of a newer policy does.
 sed -i 's/^auth_nnp_domtrans_chkpwd(\(.*\))$/allow \1 chkpwd_t:process2 nnp_transition;/' "$out/aurora-sep/aurora_sep.te"
 
@@ -53,6 +72,8 @@ wayland-protocols wayland-protocols-1.50.tar.xz 4460c20cfcf68b994a5ee206ed15fc19
 E2
     python3 - "$w/src" "${theirs[@]}" <<'E2'
 import sys
+import tomllib
+import urllib.request
 from pathlib import Path
 sys.path.insert(0, sys.argv[1] + "/scripts")
 import fedoralib
@@ -62,10 +83,18 @@ for p in sys.argv[2:]:
         r = recipes[p]
         for s in [r, *r.get("extra_sources", {}).values()]:
             file, url = s.get("archive_file", f"{p}-{s['commit']}.tar.gz"), s["source_url"]
-            # GitLab packs an archive anew, and not always to the same bytes: Aurora's copy.
-            if "gitlab" in url and "/archive" in url:
+            # GitLab packs an archive anew, and not always to the same bytes: Aurora's copy, or GitHub's of the same.
+            if p == "pipewire":
+                url = f"https://github.com/PipeWire/pipewire/archive/refs/tags/{s['version']}.tar.gz"
+            elif "gitlab" in url and "/archive" in url:
                 url = f"https://github.com/aurora-silicon/fedora-aurora/releases/download/source-cache/{file}"
             print(p, file, s["sha256"], url)
+    if p == "speakerguardd-v2":
+        lock = f"{r['repository']}/{r['commit']}/Cargo.lock".replace("github.com", "raw.githubusercontent.com")
+        for c in tomllib.loads(urllib.request.urlopen(lock).read().decode())["package"]:
+            if "checksum" in c:
+                file = f"{c['name']}-{c['version']}.crate"
+                print(p, file, c["checksum"], f"https://static.crates.io/crates/{c['name']}/{file}")
 E2
 } > "$w/sources"
 # The service gets them by sources.spec, which is only their addresses (its download_files reads every spec file, and it
