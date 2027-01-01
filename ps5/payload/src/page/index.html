@@ -26,7 +26,7 @@
   button { display: block; border: 1px solid transparent; background: none; text-align: left; cursor: pointer; }
   button:disabled { opacity: .45; cursor: default; }
   button:focus { outline: none; }
-  .keys, .keys * { cursor: none !important; }
+  .keys, .keys * { cursor: url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7), none !important; }
   .keys button:focus, .keys input:focus, .keys textarea:focus, body:not(.keys) button:not(:disabled):hover { background: var(--over); border-color: rgba(243, 245, 248, .28); }
   .icon { flex: none; width: 2rem; height: 2rem; }
 
@@ -272,8 +272,9 @@
       history.back();
     };
   }
-  var after = null;
+  var after = null, went = 0;
   window.addEventListener('popstate', function () {
+    went = Date.now();
     if (asking) hideAsk();
     var then = after;
     after = null;
@@ -635,9 +636,9 @@
 
   // A keyboard, or a pad that sends its keys: arrows to what is next that way, Escape back. The pointer hides at the
   // first arrow, and on the PS5 from the start, until it moves.
-  var pointer = null, pressed = false;
+  var PS5 = /PlayStation/.test(navigator.userAgent), pointer = null, pressed = false;
   function byKeys() { return document.body.className == 'keys'; }
-  document.body.className = /PlayStation/.test(navigator.userAgent) ? 'keys' : '';
+  document.body.className = PS5 ? 'keys' : '';
   document.addEventListener('mousemove', function (e) {
     // A new screen under a pointer at rest is a mousemove too.
     var moved = pointer && (pointer.x != e.clientX || pointer.y != e.clientY);
@@ -648,7 +649,7 @@
   // The PS5's X is a click where the pointer is: with the pointer hidden it presses what the arrows picked.
   ['mousedown', 'mouseup', 'click'].forEach(function (type) {
     window.addEventListener(type, function (e) {
-      if (type == 'mousedown') pressed = byKeys();
+      if (type == 'mousedown') pressed = byKeys() && !e.button;
       if (!pressed || !e.isTrusted) return;
       e.preventDefault();
       e.stopPropagation();
@@ -663,7 +664,11 @@
   });
   document.addEventListener('keydown', function (e) {
     var typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
-    if (e.key == 'Escape') return asking || here() ? (asking ? history.back() : back()) : null;
+    if (e.key == 'Escape') {
+      var leave = function () { if (asking) history.back(); else if (here()) back(); }, now = Date.now();
+      // Circle is an Escape and the PS5's browser going back by itself: only without the latter is it the page's to do.
+      return PS5 ? setTimeout(function () { if (went < now - 300) leave(); }, 300) : leave();
+    }
     var way = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
     if (e.key == 'Tab') document.body.className = 'keys';
     if (!way || typing && (way[0] || document.activeElement.tagName == 'TEXTAREA')) return;
