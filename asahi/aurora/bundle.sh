@@ -1,9 +1,9 @@
 #!/bin/sh
 # The Aurora kernel bundle (README): kernel.sh's kernel, Aurora Silicon's with fs-verity, as psboot's kernel bundle, as
 # ../bundle.sh makes the Asahi ones. It has no hook, so no fairydust, no signature and no layer of packages on a new
-# system: root names it for a trial. A system with the Asahi bundle's layer keeps it, without what is for sound. A Mac
-# boots it with boot.sh's boot.bin alone: that kernel wants Aurora's device trees and its own m1n1 (Aura). For Touch ID on
-# EL 10 it has packages/'s, which aurora-touchid installs.
+# system: root names it for a trial. A system with the Asahi bundle's layer keeps it, on EL with Aurora's own for sound.
+# A Mac boots it with boot.sh's boot.bin alone: that kernel wants Aurora's device trees and its own m1n1 (Aura). For
+# Touch ID on EL 10 it has packages/'s, which aurora-touchid installs.
 # Usage: aurora/bundle.sh <bundle-make> <psboot-install, aarch64> <kernel.sh's directory> <packages/'s, for Touch ID> <out>
 # FEDORA=, PODMAN= as rpms.sh has them
 set -eu
@@ -36,18 +36,22 @@ done
 # layer off, and EL's own Mesa knows no Apple GPU.
 packages=run/sysext-packages.d/50-psboot-asahi.toml
 mkdir -p "$w/${packages%/*}"
-# Aurora's Mesa is the one that fits their driver: packages/obs has it.
+# Aurora's Mesa is the one that fits their driver, and their sound packages need their PipeWire: packages/obs has both.
 # Without what links to LLVM, whose version may change under it.
 awk 'BEGIN { RS = ""; ORS = "\n\n" }
     /\nreplace = \["mesa-/ { mesa = sub(/"hyperscale-asahi"/, "\"psboot-aurora\"") }
+    /\nrepos = \["epel"\]\npackages = .*"asahi-audio"/ {
+        sound = sub(/repos = .*/, "repos = [\"epel\", \"psboot-aurora\"]\nreplace = [\"pipewire*\"]\n" \
+            "packages = [\"aurora-audio\"]")
+    }
     !/speakersafetyd|asahi-audio/
-    END { exit !mesa }' "$here/../platform/$packages" > "$w/$packages" ||
-    { echo "$packages: no Mesa" >&2 && exit 1; }
+    END { exit !(mesa && sound) }' "$here/../platform/$packages" > "$w/$packages" ||
+    { echo "$packages: no Mesa or sound" >&2 && exit 1; }
 cat >> "$w/$packages" <<'E'
 [repo.psboot-aurora]
 baseurl = "https://download.opensuse.org/repositories/home:/psboot:/aurora/EL_10/"
 gpgkey = "https://download.opensuse.org/repositories/home:/psboot:/aurora/EL_10/repodata/repomd.xml.key"
-includepkgs = "mesa-aurora-filesystem mesa-aurora-dri-drivers mesa-aurora-vulkan-drivers mesa-aurora-va-drivers"
+includepkgs = "mesa-aurora-filesystem mesa-aurora-dri-drivers mesa-aurora-vulkan-drivers mesa-aurora-va-drivers pipewire* alsa-ucm-conf-aurora aurora-audio speakerguardd-v2* aurora-speaker-upgrade"
 priority = "50"
 E
 # Touch ID, off until it is asked for: its units' conditions as the image has them.
