@@ -72,16 +72,19 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          aurora/packages/source.sh source
+          mkdir mesa-source
+          mv source/{spirv-llvm-translator,wayland-protocols,mesa-aurora} mesa-source/
       - id: built
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: asahi/mesa-aurora
-          key: aurora-mesa-${{ hashFiles('asahi/aurora/packages/*.*', 'asahi/aurora/rpms.rev') }}
+          key: aurora-mesa-${{ hashFiles('asahi/mesa-source/**', 'asahi/aurora/packages/build.sh') }}
       - if: steps.built.outputs.cache-hit != 'true'
         run: |
           sh ../.github/apt.sh install podman
-          aurora/packages/source.sh source
-          sudo aurora/packages/build.sh source mesa-aurora spirv-llvm-translator wayland-protocols mesa-aurora
+          sudo aurora/packages/build.sh mesa-source mesa-aurora spirv-llvm-translator wayland-protocols mesa-aurora
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mesa-aurora
