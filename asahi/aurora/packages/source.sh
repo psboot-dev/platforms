@@ -22,7 +22,7 @@ for p in "${theirs[@]}"; do
     find "$w/src/packages/$p" -maxdepth 1 -type f -exec cp -t "$out/$p" {} +
     [ ! -d "$w/src/packages/$p/f45" ] || cp "$w/src/packages/$p/f45"/* "$out/$p/"
 done
-for p in spirv-llvm-translator wayland-protocols; do
+for p in spirv-llvm-translator wayland-protocols libldac; do
     mkdir "$out/$p"
     cp "$here/$p.spec" "$out/$p/"
 done
@@ -47,8 +47,6 @@ sed -i 's|^%autosetup .*|&\nsed -i "/assert(p_atomic_read(\&mock.dontneed_calls)
 sed -i -e '0,/^%bcond_with lv2$/s//%bcond_without lv2/' -e '/^%if .*rhel} < 11) ||/s/rhel} < 11/rhel} < 10/' \
     -e '/^BuildRequires: *\(libebur128\|spandsp\)-devel$/d' -e '/libspa-filter-graph-plugin-ebur128\.so$/d' \
     -e 's/-D bluez5-codec-ldac-dec=disabled/& -D bluez5-plc-spandsp=disabled -D ebur128=disabled/' "$out/pipewire/pipewire.spec"
-# Nor does EL 10 publish LDAC's headers: without that Bluetooth codec, as the recipe has it on s390x.
-sed -i '/^%ifn\?arch s390x$/{N;/ldac/I s/s390x/s390x aarch64/}' "$out/pipewire/pipewire.spec"
 # The release is the service's, and the older speakers' protection, which alone uses bankstown, is not for a bundle.
 sed -i 's/^\(Requires: aurora-audio\) >= .*/\1/' "$out/speakerguardd-v2/speakerguardd-v2.spec"
 sed -i '/^Requires: alsa-ucm-conf-aurora /s/ bankstown / /' "$out/aurora-audio/aurora-audio.spec"
@@ -71,6 +69,7 @@ sed -i 's/^auth_nnp_domtrans_chkpwd(\(.*\))$/allow \1 chkpwd_t:process2 nnp_tran
 spirv-llvm-translator spirv-llvm-translator-22.1.10.tar.gz a010c2bc004dbdc7de1adea1b45016bcacd58f4d00f29491ac63816ee95cbc2a https://github.com/KhronosGroup/SPIRV-LLVM-Translator/archive/v22.1.10.tar.gz
 spirv-llvm-translator spirv-headers-5c6004e758e0c80185ef2cee93ae5c10fa342a5b.tar.gz cc1bdb9d3ecee75c00eab4e60387909d27152ec5f13ac928ee984ae952b6f70c https://github.com/KhronosGroup/SPIRV-Headers/archive/5c6004e758e0c80185ef2cee93ae5c10fa342a5b.tar.gz
 wayland-protocols wayland-protocols-1.50.tar.xz 4460c20cfcf68b994a5ee206ed15fc19ad312f16c96075186e83b0e3f4aa48a5 https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/1.50/downloads/wayland-protocols-1.50.tar.xz
+libldac ldacBT-2.0.2.3.tar.gz 4bd8eece78bb5c1361fab95743e7100506e2408a25c4a592a0f8d349746dc5b4 https://github.com/EHfive/ldacBT/releases/download/v2.0.2.3/ldacBT-2.0.2.3.tar.gz
 E2
     python3 - "$w/src" "${theirs[@]}" <<'E2'
 import sys
