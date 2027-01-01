@@ -1,5 +1,5 @@
 #!/bin/sh
-# Touch ID on an EL 10 system that runs the Aurora bundle: its packages (touchid.sh) into rpm-sysext's layer, their
+# Touch ID on an EL 10 system that runs the Aurora bundle: its packages (packages/) into rpm-sysext's layer, their
 # SELinux modules and PAM's fingerprint. It stays off until `sudo touch /etc/aurora-touchid` and a restart: from then on
 # the Secure Enclave writes to storage macOS shares, and nothing undoes that.
 # Usage: sudo /run/psboot-kernel/bin/aurora-touchid

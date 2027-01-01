@@ -2,7 +2,7 @@ name: asahi-aurora
 
 # The Aurora kernel bundle (asahi/aurora/bundle.sh), of their kernel built with fs-verity (asahi/aurora/kernel.sh), in
 # QEMU, emulated: whether it is made and boots a composefs install of AlmaLinux Kitten, where it installs Touch ID's
-# packages (asahi/aurora/touchid.sh), and the image that has them (asahi/aurora/image.sh); and the boot.bin it needs on a
+# packages (asahi/aurora/packages), and the image that has them (asahi/aurora/image.sh); and the boot.bin it needs on a
 # Mac (asahi/aurora/boot.sh), which only a Mac can try, as Touch ID. For a trial on one, a pull request has the boot.bin
 # as its run's artifact, the bundle as psboot-asahi-platform:pr-<N>-aurora and the image as pr-<N>-aurora-silverblue.
 # Nothing else is published.
@@ -76,11 +76,12 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: asahi/mesa-aurora
-          key: aurora-mesa-${{ hashFiles('asahi/aurora/mesa.sh', 'asahi/aurora/touchid.sh') }}
+          key: aurora-mesa-${{ hashFiles('asahi/aurora/packages/*', 'asahi/aurora/rpms.rev') }}
       - if: steps.built.outputs.cache-hit != 'true'
         run: |
           sh ../.github/apt.sh install podman
-          sudo aurora/mesa.sh mesa-aurora
+          aurora/packages/source.sh source
+          sudo aurora/packages/build.sh source mesa-aurora spirv-llvm-translator wayland-protocols mesa-aurora
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mesa-aurora
@@ -91,7 +92,7 @@ jobs:
           sudo podman run --rm --arch arm64 -v "$PWD/mesa-aurora:/mesa:ro" \
             quay.io/almalinuxorg/almalinux-bootc:10-kitten bash -euxo pipefail -c '
               dnf -y -q install mesa-dri-drivers mesa-vulkan-drivers mesa-libgbm
-              dnf -y -q install --allowerasing /mesa/*.rpm
+              dnf -y -q install --allowerasing /mesa/mesa-aurora-{filesystem,dri-drivers,vulkan-drivers}-[0-9]*.rpm
               rpm -qa "mesa*" | sort
               [ -z "$(rpm -qa "mesa*" | grep -v "^mesa-aurora-")" ]
               test -e /usr/lib64/dri/asahi_dri.so
@@ -107,7 +108,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sh ../.github/apt.sh install podman
-      - run: sudo aurora/touchid.sh touchid
+      - run: |
+          aurora/packages/source.sh source
+          sudo aurora/packages/build.sh source touchid \
+            libfprint fprintd aurora-touchid-rearm aurora-xart aurora-sep-host-state aurora-sep
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: touchid
