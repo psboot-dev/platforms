@@ -110,7 +110,7 @@ while read -r p file sha url; do
 done < "$w/sources"
 for f in "$out"/*/sources.sha256; do
     d=${f%/*}
-    sed -i -e '0,/^Source0:/s//Source9000: sources.sha256\n&/' \
+    sed -i -e '0,/^Name:/s//Source9000: sources.sha256\n&/' \
         -e 's/^%prep$/&\n(cd %{_sourcedir} \&\& sha256sum --quiet -c %{SOURCE9000})/' "$d/${d##*/}.spec"
     grep -q '^(cd %{_sourcedir}' "$d/${d##*/}.spec"
 done
