@@ -1,0 +1,168 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Keep authselect's vendor "local" profile: the installed default "local"
+# profile with one change. With with-fingerprint on, its system-auth offers a
+# fingerprint to every service that includes it, the console login and su
+# among them. Here system-auth offers it only to the services named below;
+# the lock screens keep fingerprint through fingerprint-auth, and every other
+# file is a link to the default profile. authselect reads a vendor profile in
+# place of the default one of the same name, so the selected profile and its
+# features stay as they are.
+#
+# In system-auth and password-auth, when with-fingerprint is enabled, a
+# password that pam_unix accepts also re-arms a Touch ID lockout
+# (pam_aurora_touchid, from aurora-touchid-rearm):
+#
+#   auth {if "with-fingerprint":[success=ok new_authtok_reqd=ok default=2]|sufficient} pam_unix.so ...
+#   -auth optional pam_aurora_touchid.so {include if "with-fingerprint"}
+#   auth sufficient pam_permit.so {include if "with-fingerprint"}
+#
+# replaces "auth sufficient pam_unix.so ...", and behaves as it did: when
+# with-fingerprint is on, a success runs pam_aurora_touchid and ends the stack
+# via pam_permit while default=2 skips both lines onto the next rule; when
+# with-fingerprint is off, pam_unix remains plain "sufficient" and neither
+# extra line is emitted so the jump count cannot skip pam_deny.so. The module
+# never changes the result, and the leading "-" skips it when not installed.
+#
+# In system-auth, a password change that pam_unix made also changes the
+# user's disk password on Secure Enclave LUKS2 volumes (pam_aurora_sep_fde,
+# from aurora-sep-luks), the same way:
+#
+#   password [success=ok default=2] pam_unix.so ...
+#   -password optional pam_aurora_sep_fde.so
+#   password sufficient pam_permit.so
+#
+# replaces "password sufficient pam_unix.so ...". passwd and GNOME Settings
+# use system-auth's password stack.
+#
+# The copy is rebuilt whenever this package or authselect is installed or
+# updated, so it follows the installed authselect. When the default profile no
+# longer has the expected fingerprint line, the vendor copy is removed and
+# authselect's own profile applies. "--remove" removes it.
+set -eu
+
+default=${AURORA_AUTHSELECT_DEFAULT:-/usr/share/authselect/default/local}
+vendor=${AURORA_AUTHSELECT_VENDOR:-/usr/share/authselect/vendor/local}
+share=${vendor%/vendor/*}
+services=sudo:sudo-i:polkit-1
+marker=.aurora-sep
+
+log() {
+    echo "authselect-vendor-local: $*" >&2
+}
+
+# authselect applies a changed profile at boot only when this checksum
+# changes; compute it as authselect's own package does.
+refresh() {
+    if [ -d "$share" ] && [ -w "$share" ]; then
+        { find "$share" -mindepth 2 -type f -printf '%P\n' -exec sha256sum {} + |
+            sha256sum >"$share/checksum"; } 2>/dev/null || :
+    fi
+    if [ -z "${AURORA_AUTHSELECT_NO_APPLY:-}" ] && command -v authselect >/dev/null 2>&1 &&
+        [ -e /etc/authselect/authselect.conf ]; then
+        # Rewrites the generated files, as authselect's own package does.
+        authselect apply-changes >/dev/null 2>&1 ||
+            log "authselect apply-changes did not run; see 'authselect check'"
+    fi
+}
+
+remove() {
+    rm -rf "$vendor"
+}
+
+# A copy this script did not write is left alone (an empty one is ours).
+if [ -d "$vendor" ] && [ ! -e "$vendor/$marker" ] && [ -n "$(ls -A "$vendor")" ]; then
+    log "$vendor is not Aurora's; leaving it alone"
+    exit 0
+fi
+
+if [ "${1:-}" = --remove ]; then
+    remove
+    refresh
+    exit 0
+fi
+
+if [ ! -f "$default/system-auth" ]; then
+    log "no default local profile in $default"
+    remove
+    exit 0
+fi
+
+new=$vendor.new
+rm -rf "$new"
+mkdir -p "$new"
+for f in "$default"/*; do
+    case ${f##*/} in system-auth|password-auth) continue ;; esac
+    ln -s "$f" "$new/${f##*/}"
+done
+
+# Copy $1 to $2 with the re-arm lines after its one "sufficient pam_unix.so".
+rearm() {
+    awk '
+        /^auth[ \t]+sufficient[ \t]+pam_unix\.so([ \t]|$)/ {
+            sub(/sufficient[ \t]+/, "{if \"with-fingerprint\":[success=ok new_authtok_reqd=ok default=2]|sufficient} ")
+            print
+            print "-auth       optional                                     pam_aurora_touchid.so {include if \"with-fingerprint\"}"
+            print "auth        sufficient                                   pam_permit.so {include if \"with-fingerprint\"}"
+            n++
+            next
+        }
+        { print }
+        END { exit n != 1 }
+    ' "$1" >"$2"
+}
+# Copy $1 to $2 with the disk-password line after its one "password sufficient pam_unix.so".
+pwsync() {
+    awk '
+        /^password[ \t]+sufficient[ \t]+pam_unix\.so([ \t]|$)/ {
+            sub(/sufficient[ \t]+/, "[success=ok default=2]                      ")
+            print
+            print "-password   optional                                     pam_aurora_sep_fde.so"
+            print "password    sufficient                                   pam_permit.so"
+            n++
+            next
+        }
+        { print }
+        END { exit n != 1 }
+    ' "$1" >"$2"
+}
+guard="auth        [success=1 default=ignore]                   pam_succeed_if.so service notin $services quiet {include if \"with-fingerprint\"}"
+if ! awk -v guard="$guard" '
+    /^auth[ \t]+sufficient[ \t]+pam_fprintd\.so([ \t].*)?\{include if "with-fingerprint"\}[ \t]*$/ {
+        print guard
+        n++
+    }
+    { print }
+    END { exit n != 1 }
+' "$default/system-auth" >"$new/system-auth"; then
+    log "$default/system-auth does not have the expected pam_fprintd line; using authselect's own profile"
+    rm -rf "$new"
+    remove
+    refresh
+    exit 0
+fi
+if rearm "$new/system-auth" "$new/system-auth.rearm"; then
+    mv "$new/system-auth.rearm" "$new/system-auth"
+else
+    rm -f "$new/system-auth.rearm"
+    log "$default/system-auth does not have the expected pam_unix line; a password will not re-arm Touch ID there"
+fi
+if pwsync "$new/system-auth" "$new/system-auth.pwsync"; then
+    mv "$new/system-auth.pwsync" "$new/system-auth"
+else
+    rm -f "$new/system-auth.pwsync"
+    log "$default/system-auth does not have the expected password pam_unix line; password changes will not change disk passwords"
+fi
+chmod 0644 "$new/system-auth"
+if [ -f "$default/password-auth" ] && rearm "$default/password-auth" "$new/password-auth"; then
+    chmod 0644 "$new/password-auth"
+else
+    rm -f "$new/password-auth"
+    [ -e "$default/password-auth" ] && ln -s "$default/password-auth" "$new/password-auth"
+    log "$default/password-auth does not have the expected pam_unix line; a password will not re-arm Touch ID there"
+fi
+printf 'Written by %s; rebuilt from %s.\n' "$0" "$default" >"$new/$marker"
+rm -rf "$vendor"
+mv "$new" "$vendor"
+refresh

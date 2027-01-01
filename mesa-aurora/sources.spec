@@ -1,0 +1,16 @@
+Name: sources
+Version: 0
+Release: 0
+Summary: Sources
+License: MIT
+Source0: https://codeload.github.com/aurora-silicon/mesa/tar.gz/6e98bc6c8765cdc25fcf0a51d140827123203449#/mesa-aurora-6e98bc6c8765cdc25fcf0a51d140827123203449.tar.gz
+Source1: https://static.crates.io/crates/syn/2.0.87/download#/syn-2.0.87.tar.gz
+Source2: https://static.crates.io/crates/quote/1.0.35/download#/quote-1.0.35.tar.gz
+Source3: https://static.crates.io/crates/proc-macro2/1.0.86/download#/proc-macro2-1.0.86.tar.gz
+Source4: https://static.crates.io/crates/unicode-ident/1.0.12/download#/unicode-ident-1.0.12.tar.gz
+Source5: https://static.crates.io/crates/paste/1.0.14/download#/paste-1.0.14.tar.gz
+Source6: https://static.crates.io/crates/rustc-hash/2.1.1/download#/rustc-hash-2.1.1.tar.gz
+Source7: https://gitlab.freedesktop.org/api/v4/projects/27606/packages/generic/mesa-libclc/22.1.8.3/spirv-mesa3d-.spv#/mesa-libclc-22.1.8.3-spirv-mesa3d-.spv
+Source8: https://gitlab.freedesktop.org/api/v4/projects/27606/packages/generic/mesa-libclc/22.1.8.3/spirv64-mesa3d-.spv#/mesa-libclc-22.1.8.3-spirv64-mesa3d-.spv
+Source9: https://gitlab.freedesktop.org/api/v4/projects/27606/packages/generic/mesa-libclc/22.1.8.3/mesa-libclc.pc.in#/mesa-libclc-22.1.8.3.pc.in
+Source10: https://gitlab.freedesktop.org/api/v4/projects/27606/repository/files/LICENSE.TXT/raw?ref=87f66007242ff10e9e84bf32be84f9057f6abc75#/mesa-libclc-22.1.8.3.LICENSE.TXT

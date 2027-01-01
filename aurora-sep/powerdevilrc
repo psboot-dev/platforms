@@ -1,0 +1,20 @@
+# The Touch ID sensor is the power button (see logind-aurora-sep.conf). In a
+# Plasma session PowerDevil handles the button instead of logind: a short
+# press suspends rather than opening the logout screen, as in GNOME. Holding
+# the button for a second still opens the logout screen. System Settings >
+# Power Management changes either for one user.
+[AC][SuspendAndShutdown]
+PowerButtonAction=1
+
+[Battery][SuspendAndShutdown]
+PowerButtonAction=1
+
+[LowBattery][SuspendAndShutdown]
+PowerButtonAction=1
+
+# KDE changes a built-in panel's brightness in steps that look even, so a
+# percentage stands for less light than it used to. Plasma lowers the panel to
+# 30 % when the battery is low: that was 151 of 500 nits and would now be 32.
+# 60 % (141 nits) keeps the panel about as bright as before.
+[LowBattery][Display]
+DisplayBrightness=60
