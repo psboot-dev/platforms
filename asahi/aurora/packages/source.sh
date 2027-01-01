@@ -30,6 +30,9 @@ done
 sed -i -E '/^BuildRequires:.*(umockdev >= .*|python3-(dbusmock|libpamtest))$/d' "$out"/{libfprint,fprintd}/*.spec
 # libfprint requires fprintd, which is built with it.
 sed -i '1i #!BuildIgnore: fprintd(aurora-no-enroll-gc)' "$out/fprintd/fprintd.spec"
+# Without AMD's newer GPUs, which only a PC or an external enclosure has: they want a newer libdrm than EL 10's.
+sed -i -e '/-Dvulkan-drivers=/s/,radeonsi,/,/' -e '/-Dvulkan-drivers=/s/,amd,/,/' -e 's/^for icd in radeon /for icd in /' \
+    -e '/^grep .*radeonsi_drv_video/d' "$out/mesa-aurora/mesa-aurora.spec"
 # What this interface of a newer policy does.
 sed -i 's/^auth_nnp_domtrans_chkpwd(\(.*\))$/allow \1 chkpwd_t:process2 nnp_transition;/' "$out/aurora-sep/aurora_sep.te"
 
