@@ -31,6 +31,8 @@ sed -i -E '/^BuildRequires:.*(umockdev >= .*|python3-(dbusmock|libpamtest))$/d' 
 # For the service, which installs for a build without asking all of it: libfprint requires fprintd, which is built with
 # it, and docbook-utils one of several browsers.
 sed -i '1i #!BuildIgnore: fprintd(aurora-no-enroll-gc) text-www-browser' "$out"/{libfprint,fprintd}/*.spec
+# It numbers the releases itself.
+sed -i 's/(aurora-sep-selinux >= 1-22 if /(aurora-sep-selinux if /' "$out/aurora-touchid-rearm/aurora-touchid-rearm.spec"
 # And it does not choose between EL's Mesa, which libglvnd and libva require, and this one.
 sed -i '0,/^BuildRequires:/s//BuildRequires: mesa-filesystem mesa-libEGL mesa-libGL\n&/' "$out/mesa-aurora/mesa-aurora.spec"
 # Without AMD's newer GPUs, which only a PC or an external enclosure has: they want a newer libdrm than EL 10's.
