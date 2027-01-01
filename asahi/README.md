@@ -163,9 +163,10 @@ signed RPMs at `aurora/rpms.rev`. `aurora/kernel.sh` builds their kernel (GPL-2.
 [source](https://github.com/aurora-silicon/linux), a fork of Asahi's) with EL 10's compilers, with `CONFIG_FS_VERITY`,
 without which no composefs install starts, and with Asahi's name for the GPU's driver, which a distribution's Mesa looks
 for; `aurora/bundle.sh` makes a kernel bundle of that, with `aurora/packages`' builds of their Touch ID packages for
-EL 10, which `sudo /run/psboot-kernel/bin/aurora-touchid` installs there; and `aurora/boot.sh` makes the
-`m1n1/boot.bin` it needs, with its device trees, their m1n1 (Aura) with psboot's logo, and their U-Boot, built so that
-Linux can set EFI variables. `aurora/image.sh` makes a Fedora
+EL 10, which `sudo /run/psboot-kernel/bin/aurora-touchid` installs there; their Mesa, PipeWire and speaker protection
+for EL 10 come from [home:psboot:aurora](https://build.opensuse.org/project/show/home:psboot:aurora); and
+`aurora/boot.sh` makes the `m1n1/boot.bin` it needs, with its device trees, their m1n1 (Aura) with psboot's logo, and
+their U-Boot, built so that Linux can set EFI variables. `aurora/image.sh` makes a Fedora
 Silverblue with their packages for Touch ID, which has it off until `sudo touch /etc/aurora-touchid` and a restart: from
 then on the Secure Enclave writes to storage macOS shares, and no copy put back undoes that. The `asahi-aurora` workflow
 boots that image and an AlmaLinux Kitten on composefs on the bundle in QEMU; a pull request has all three for a trial on a
