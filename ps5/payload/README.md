@@ -35,7 +35,9 @@ USB drive without Linux goes the same way, from memory. PS5 OS's Wi-Fi networks 
 `/psboot/connection.json`, with the Bluetooth pairings.
 
 The page is `src/page/`, for the PS5's browser too: a WebKit without `gap` in a flex box, `:focus-visible` or `?.`.
-Circle goes back in its history. `dryrun=1` in the settings file reaches the installer, which then writes nothing.
+Circle goes back in its history. X is a click where the pointer is, so the page hides the pointer while the
+arrows are used and gives the click to what they picked. `dryrun=1` in the settings file reaches the installer, which then writes
+nothing.
 
 The page names psboot's own list of images (`crates/lib/psboot-images/src/known` there). A name alone (`bazzite`,
 `bluefin:lts`) is one of those; anything else is a reference, on ghcr.io unless it names a registry.

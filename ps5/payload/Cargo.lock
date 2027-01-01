@@ -351,7 +351,7 @@ source = "git+https://github.com/psboot-dev/psboot#0ceebeeabacf92325cb75ddafed3e
 
 [[package]]
 name = "psboot-payload"
-version = "0.2.69"
+version = "0.2.70"
 dependencies = [
  "install-pins",
  "install-standin",
