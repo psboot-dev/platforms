@@ -115,7 +115,7 @@ keep it at the kernel-16k that `kernel-16k.rev` or `kernel-16k-el10.rev` names o
 `asahi.yml` on main signed it (cosign, without a key). What is not the
 kernel's (the speakers' speakersafetyd and asahi-audio, the Touch Bar's tiny-dfr, the battery's charge limit, on EL Mesa
 with the GPU's driver) is packages the image does not have: the bundle names them, and where they come from, in
-`sysext-packages.d/50-psboot-asahi.toml` for [rpm-sysext](https://github.com/eseiker/rpm-sysext) (0.7.0 or later), which
+`sysext-packages.d/50-psboot-asahi.toml` for [rpm-sysext](https://github.com/psboot-dev/rpm-sysext) (0.7.0 or later), which
 makes a layer of them over the image. The bundle's `hook` (`platform/hook`) has it done: for a new install before the
 first boot, or on a system that is there by `sudo /var/lib/psboot/kernel/hook setup /`, after a restart and once there
 is a network. The bundle's rpm-sysext then follows the bundle: `psboot-kernel-hook.service` has the `hook` put a newer one in

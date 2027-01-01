@@ -130,7 +130,7 @@ mkdir "$w/files"
 cp "$here/platform/run/sysext-packages.d/50-psboot-asahi.toml" "$w/files/sysext-packages.toml"
 cp "$here/platform/hook" "$w/files/"
 read -r tag sha < "$here/rpm-sysext.rev"
-curl -sSfL --retry 3 -o "$w/files/rpm-sysext" "https://github.com/eseiker/rpm-sysext/releases/download/$tag/rpm-sysext-aarch64"
+curl -sSfL --retry 3 -o "$w/files/rpm-sysext" "https://github.com/psboot-dev/rpm-sysext/releases/download/$tag/rpm-sysext-aarch64"
 echo "$sha  $w/files/rpm-sysext" | sha256sum --quiet -c
 # psboot's plugins and boot.bin, by the names psbootctl update takes them from beside psboot.efi.
 find "$esp/psboot" -name '*.psb' -exec cp {} "$w/files/" \;
@@ -142,7 +142,7 @@ self=https://github.com/${GITHUB_REPOSITORY:-psboot-dev/platforms}/tree/$(git -C
     cat "$w/kernel.license"
     echo "tps6598x (the USB-C displays' module): GPL-2.0-only; $self/fairydust"
     echo "platform/ (the hook, the packages file, units): Apache-2.0; $self/platform"
-    echo "rpm-sysext $tag: Apache-2.0 OR MIT; https://github.com/eseiker/rpm-sysext/tree/$tag"
+    echo "rpm-sysext $tag: Apache-2.0 OR MIT; https://github.com/psboot-dev/rpm-sysext/tree/$tag"
     cat "$licenses"
 } > "$w/files/LICENSES"
 for text in 'Apache License' 'GNU GENERAL PUBLIC LICENSE' 'crates/sigstore'; do

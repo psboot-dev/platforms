@@ -84,7 +84,7 @@ jobs:
             exit 1
           fi
           # bundle.sh checks the download against it.
-          sums="$(curl -sSfL --retry 3 "https://github.com/eseiker/rpm-sysext/releases/download/$tag/SHA256SUMS")"
+          sums="$(curl -sSfL --retry 3 "https://github.com/psboot-dev/rpm-sysext/releases/download/$tag/SHA256SUMS")"
           grep -qx "$sha  rpm-sysext-aarch64" <<<"$sums" || { echo "::error::rpm-sysext $tag's is not $sha"; exit 1; }
           echo "rpm-sysext $tag $sha"
       - name: installer.rev is "<version> <sha256>" of an Asahi installer its CDN has
