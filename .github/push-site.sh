@@ -7,6 +7,6 @@ set -euo pipefail
 site="${SITE:-ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/psboot-site}:$2" d="$(mktemp -d)"
 tar -C "$1" -cf "$d/site.tar" .
 "$(dirname "$0")/sign.sh" "$d/site.tar"
-sudo podman artifact add "$site" "$d/site.tar" "$d/site.tar.sigstore.json"
+sudo podman artifact add --replace "$site" "$d/site.tar" "$d/site.tar.sigstore.json"
 sudo podman artifact push "$site"
 rm -rf "$d"
