@@ -1,0 +1,70 @@
+%global kver 7.3.8-28.ps5%{?dist}.x86_64
+# Modules and vmlinuz as Linux's makefiles leave them.
+%global debug_package %{nil}
+%global __os_install_post %{nil}
+%global _build_id_links none
+
+Name:           kernel-ps5
+Version:        7.3.8
+# The Open Build Service writes a number of its own over a line that begins with the tag: rpm is to name the kernel as
+# uname -r does.
+%{nil}Release:  28.ps5%{?dist}
+Summary:        Linux for the PS5
+License:        GPL-2.0-only AND LicenseRef-AMD-firmware
+URL:            https://github.com/psboot-dev/platforms
+Source0:        https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-%{version}.tar.xz#/linux-ps5_7.3.8.orig.tar.xz
+Patch0:         ps5.patch
+ExclusiveArch:  x86_64
+BuildRequires:  bash bc bison cpio diffutils dwarves elfutils-devel elfutils-libelf-devel findutils flex gawk gcc
+BuildRequires:  hostname kmod make openssl openssl-devel patch perl-interpreter python3 rsync tar xz zstd
+Provides:       kernel-uname-r = %{kver}
+Provides:       installonlypkg(kernel)
+Requires(posttrans): systemd-udev kmod
+AutoReqProv:    no
+
+%description
+The kernel and its modules, with ps5-linux-patches.
+
+%package devel
+Summary:        Headers of Linux for the PS5
+Provides:       kernel-devel-uname-r = %{kver}
+Provides:       kernel-ps5-devel = %{version}-%{release}
+Provides:       installonlypkg(kernel)
+Requires:       kernel-uname-r = %{kver}
+Requires:       elfutils-libelf-devel gcc make openssl-libs
+AutoReqProv:    no
+
+%description devel
+To build modules for %{name} %{kver}, by DKMS too.
+
+%prep
+echo "92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec  %{SOURCE0}" | sha256sum -c
+%autosetup -p1 -n linux-%{version}
+
+%build
+bash ps5/build.sh compile %{kver}
+
+%install
+bash ps5/build.sh image %{buildroot}
+bash ps5/build.sh headers %{buildroot} /usr/src/kernels/%{kver}
+
+# After -devel is there too, which DKMS's hook needs.
+%posttrans
+kernel-install add %{kver} /usr/lib/modules/%{kver}/vmlinuz || exit $?
+
+# The kernel may be there already, a psboot bundle's (platform/sysext-packages.toml).
+%posttrans devel
+[ ! -x /usr/sbin/dkms ] || dkms autoinstall -k %{kver} || :
+
+%preun
+kernel-install remove %{kver} || exit $?
+
+%files
+%license COPYING ps5/firmware/LICENSE.amdgpu
+/usr/lib/modules/%{kver}
+%exclude /usr/lib/modules/%{kver}/build
+/usr/lib/modprobe.d/moal-%{kver}.conf
+
+%files devel
+/usr/src/kernels/%{kver}
+/usr/lib/modules/%{kver}/build
