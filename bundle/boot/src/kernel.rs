@@ -3,7 +3,7 @@
 //! archive after it. An update keeps the bundle before it that started: "Previous kernel" beside an entry's versions
 //! boots it on that one, and so does psboot itself once the new one failed to start [`TRIES`] times. A system that has
 //! none (a live image, one just installed from it) boots the one in psboot's own directory ([`OWN_BUNDLE`]).
-use bundle_format::{self as bundle, configs, native, other_init, words};
+use bundle_format::{self as bundle, apparmor, configs, native, other_init, words};
 use psboot::disk::Root;
 use psboot::{Boot, MNT, Plugin, bls, cpio, disk, entry_options, failed_boot, kexec, log, modules, ui};
 use psboot_blk::root::{Disks, Sysfs, members};
@@ -70,6 +70,10 @@ impl Mode {
 const TRIES: u32 = 2;
 /// The arguments of a boot that counts: a kernel that panics, or finds no root in dracut's initramfs, restarts.
 const TRIED: [&str; 3] = ["panic=30", "rd.shell=0", "rd.emergency=reboot"];
+
+/// The argument of an image made for AppArmor: a bundle's kernel has one list of security modules for all, as a rule with
+/// SELinux. The kernel leaves it aside where the entry names a list of its own (`lsm=`).
+const APPARMOR: &str = "security=apparmor";
 
 /// What runs before the initramfs' own /init where that starts none of the archive's units.
 const INIT: &str = "usr/lib/psboot-kernel/init";
@@ -321,6 +325,7 @@ fn mount_id(dev: &Path, at: &CStr, id: &str, replay: bool) -> io::Result<()> {
 struct Found {
     bundle: Bundle,
     native: Option<bool>,
+    apparmor: bool,
     /// [`INIT`] and its files, where the archive's units do not start by themselves.
     init: &'static Files,
 }
@@ -350,9 +355,10 @@ impl Found {
         }
         let bundle = own?;
         // An image system's install gave it a bundle when it needs one.
-        let known = native(&packages::beside(kernel), &bundle.native);
+        let beside = packages::beside(kernel);
+        let known = native(&beside, &bundle.native);
         let known = known.or_else(|| bls::var_of(options).is_none().then_some(false));
-        Some(Found { bundle, native: known, init: &[] })
+        Some(Found { bundle, native: known, apparmor: apparmor(&beside), init: &[] })
     }
 
     /// The bundle `pick` gives for the entry's /var, where `has` finds what it looks for. A system whose layout knows
@@ -367,29 +373,31 @@ impl Found {
         if let Some(var) = bls::var_of(options) {
             let root = root(options, |r| has(&Var::new(r, &var)))?;
             let bundle = pick(&Var::new(&root, &var))?;
-            let mut known = None;
+            let (mut known, mut armor) = (None, false);
+            let mut look = |configs: &[PathBuf]| (known, armor) = (native(configs, &bundle.native), apparmor(configs));
             match bls::tree_of(options) {
                 Some(t) => {
                     let tree = rooted::real(&root, t).map(|t| configs(&t, None)).unwrap_or_default();
-                    known = native(&tree, &bundle.native);
+                    look(&tree);
                 }
                 None => {
-                    let read =
-                        bls::read_tree(&root, options, &mut |t| known = native(&configs(t, None), &bundle.native));
+                    let read = bls::read_tree(&root, options, &mut |t| look(&configs(t, None)));
                     if let Some(Err(e)) = read {
                         log!("{title}: its kernel not known ({e})");
                     }
                 }
             }
-            return Some(Found { bundle, native: known, init: &[] });
+            return Some(Found { bundle, native: known, apparmor: armor, init: &[] });
         }
         let (root, var) = packages::root_and_var(options, has)?;
         let bundle = pick(&var)?;
-        let known = native(&packages::configs(&root, kernel), &bundle.native);
+        let own = packages::configs(&root, kernel);
+        let known = native(&own, &bundle.native);
         // Arch's kernels have no configuration beside them: a bundle put in their root is there to boot. An entry
         // without a root= is another program (memtest).
         let known = known.or_else(|| bls::root_of(options).map(|_| false));
-        Some(Found { bundle, native: known, init: if other_init(&root, options) { OTHER_INIT } else { &[] } })
+        let init = if other_init(&root, options) { OTHER_INIT } else { &[] };
+        Some(Found { bundle, native: known, apparmor: apparmor(&own), init })
     }
 }
 
@@ -581,6 +589,7 @@ fn swap(b: &mut Boot, how: How, scratch: &Path, find: impl Fn(&Boot) -> Option<F
         let files = stage(f, &b.initrd, &to).inspect_err(|_| drop(fs::remove_dir_all(&to)));
         let mut args = f.bundle.args.clone();
         args.extend((!f.init.is_empty()).then(|| format!("rdinit=/{INIT}")));
+        args.extend(f.apparmor.then(|| APPARMOR.into()));
         (counted, files, args, f.bundle.place())
     });
     unmount();
@@ -1017,7 +1026,12 @@ mod tests {
         fs::write(&initrd, "INIT").unwrap();
         let root = d.to_path_buf();
         let find = move |_: &Boot| {
-            Some(Found { bundle: Bundle::of(&Var::new(&root, "var"), Which::Auto)?, native, init: &[] })
+            Some(Found {
+                bundle: Bundle::of(&Var::new(&root, "var"), Which::Auto)?,
+                native,
+                apparmor: false,
+                init: &[],
+            })
         };
         let mut b = uki_boot();
         b.initrd = initrd;
@@ -1034,6 +1048,20 @@ mod tests {
         assert_eq!(fs::read_to_string(&b.initrd).unwrap(), "INITARCHIVE_");
         assert_eq!(b.extra, o("idle=halt"));
         assert_eq!(b.uki_file(), None);
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// An image made for AppArmor gets it, unless its entry chose.
+    #[test]
+    fn its_security_module() {
+        let d = std::env::temp_dir().join(format!("psboot-kernel-lsm-{}", std::process::id()));
+        for (options, extra) in [("root=x", "idle=halt security=apparmor"), ("root=x security=selinux", "idle=halt")] {
+            let (mut b, find) = with_bundle(&d, Some(false));
+            let find = |b: &Boot| find(b).map(|f| Found { apparmor: true, ..f });
+            b.options = o(options);
+            swap(&mut b, How { mode: Mode::Auto, picked: false, locked: false }, &d.join("scratch"), find).unwrap();
+            assert_eq!(b.extra, o(extra), "{options}");
+        }
         fs::remove_dir_all(&d).unwrap();
     }
 

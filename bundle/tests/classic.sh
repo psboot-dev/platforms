@@ -67,6 +67,7 @@ printf '%s\n' tester 'psboot 42' 'psboot 42' 'psboot 42' | sh /run/psboot-kernel
 [ "$(echo 'psboot 42' | runuser -u nobody -- su -c whoami)" != root ] || say administrator root
 [ ! -e /run/systemd/generator/dev-zram0.swap ] || say zram "$(swapon --noheadings --show=NAME | grep -c zram)"
 say selinux "$(getenforce 2>/dev/null)"
+say security "$(grep -o 'security=[^ ]*' /proc/cmdline)"
 say units "$(systemctl is-active psboot-kernel-staged.path)" "$(systemctl is-enabled psboot-kernel-update.timer bootc-fetch-updates.timer | xargs)"
 # Not started: on Arch the start did not come back within this run.
 systemctl enable psboot-kernel-update.timer
@@ -200,6 +201,11 @@ else
     check "PSBOOT-TEST units active disabled disabled" "no look for a staged image, or a timer that is not off"
     check "PSBOOT-TEST timer enabled" "the bundle's timer cannot be enabled"
 fi
+# The kernel here is Fedora's, without AppArmor: only the argument is looked at.
+case "$NAME" in
+debian | ubuntu*) check "PSBOOT-TEST security security=apparmor" "no AppArmor asked for" ;;
+fedora | almalinux | arch) ! grep -a "PSBOOT-TEST security security=" <<<"$log" || { echo "$NAME: a security module chosen"; bad=1; } ;;
+esac
 check "PSBOOT-TEST update kernel" "the update service did not run the updater"
 check "PSBOOT-TEST done" "not up"
 ! grep -a "PSBOOT-TEST cycle " <<<"$log" || { echo "$NAME: the bundle's units in a cycle"; bad=1; }
