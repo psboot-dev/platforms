@@ -345,13 +345,8 @@ version = "0.2.0-pre.4"
 source = "git+https://github.com/psboot-dev/psboot#43bb3a5e7632c3d15f8e518c6c0b6ec28949a269"
 
 [[package]]
-name = "psboot-logo"
-version = "0.2.0-pre.4"
-source = "git+https://github.com/psboot-dev/psboot#43bb3a5e7632c3d15f8e518c6c0b6ec28949a269"
-
-[[package]]
 name = "psboot-payload"
-version = "0.2.71"
+version = "0.2.72"
 dependencies = [
  "install-pins",
  "install-standin",
@@ -361,7 +356,6 @@ dependencies = [
  "psboot-bootc-layout",
  "psboot-formats",
  "psboot-images",
- "psboot-logo",
  "psboot-registry",
  "psboot-shim",
  "qrcodegen",

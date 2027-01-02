@@ -1,6 +1,6 @@
 [package]
 name = "psboot-payload"
-version = "0.2.71"
+version = "0.2.72"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/psboot-dev/platforms"
@@ -25,7 +25,6 @@ ps5-platform = { path = "../crates/ps5-platform" }
 psboot-bootc-layout = { git = "https://github.com/psboot-dev/psboot", default-features = false }
 psboot-formats = { git = "https://github.com/psboot-dev/psboot" }
 psboot-images = { git = "https://github.com/psboot-dev/psboot" }
-psboot-logo = { git = "https://github.com/psboot-dev/psboot" }
 # ring, as the payload has had: aws-lc is not built for the PS5.
 psboot-registry = { git = "https://github.com/psboot-dev/psboot", default-features = false, features = ["ring"] }
 psboot-shim = { git = "https://github.com/psboot-dev/psboot" }
