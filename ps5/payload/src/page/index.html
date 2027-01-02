@@ -26,8 +26,7 @@
   button { display: block; border: 1px solid transparent; background: none; text-align: left; cursor: pointer; }
   button:disabled { opacity: .45; cursor: default; }
   button:focus { outline: none; }
-  .keys, .keys * { cursor: url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7), none !important; }
-  .keys button:focus, .keys input:focus, .keys textarea:focus, body:not(.keys) button:not(:disabled):hover { background: var(--over); border-color: rgba(243, 245, 248, .28); }
+  button:focus, input:focus, input:hover, textarea:focus, textarea:hover { background: var(--over); border-color: rgba(243, 245, 248, .28); }
   .icon { flex: none; width: 2rem; height: 2rem; }
 
   .sheet { margin-top: 1.1rem; padding: .35rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--sheet); box-shadow: 0 .6rem 1.6rem rgba(0, 0, 0, .3); }
@@ -42,7 +41,7 @@
   .pick span { min-width: 5.5rem; padding: 0 .3rem; text-align: center; }
   .button { display: inline-block; min-height: 2.5rem; padding: .5rem 1.2rem; border-radius: .55rem; background: rgba(255, 255, 255, .08); }
   .button.go { background: var(--pick); font-weight: 600; }
-  .keys .button.go:focus, body:not(.keys) .button.go:not(:disabled):hover { background: #4a86ff; border-color: rgba(255, 255, 255, .7); }
+  button.go:focus { background: #4a86ff; border-color: rgba(255, 255, 255, .7); }
   .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; margin: 1.2rem -.3rem 0; }
   .buttons .button { margin: .3rem; }
   input, textarea { width: 100%; padding: .55rem .8rem; border: 1px solid rgba(243, 245, 248, .2); border-radius: .55rem; background: rgba(0, 0, 0, .3); -webkit-appearance: none; }
@@ -56,12 +55,15 @@
   .center h1, .center .about { text-align: center; }
   .center h1 { font-size: 1.3rem; }
 
-  .logo { display: block; height: 4.6rem; margin: 0 auto 2.2rem; mix-blend-mode: lighten; }
   .tiles { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; margin: 0 -.4rem; }
   .steps .tiles { justify-content: flex-start; margin: 1rem -.9rem 0; }
   .tile { width: 11.4rem; margin: .4rem; padding: 1.3rem .7rem 1rem; border-radius: 1rem; text-align: center; }
   .steps .tile { width: 9.4rem; margin: .1rem; }
   .tile.on { background: var(--sheet); }
+  .tile.go { width: 24.2rem; margin-bottom: 1.4rem; padding: 1.2rem 1rem 1.6rem; background: var(--pick); }
+  .tile.go .face { width: 7rem; height: 7rem; background: none; }
+  .tile.go b { margin-top: 0; font-size: 1.7rem; line-height: 1.3; }
+  .tile.go .dim { color: rgba(255, 255, 255, .85); font-size: .95rem; }
   .tile b { display: block; margin-top: .8rem; font-weight: 600; }
   .steps .tile b { font-weight: 400; margin-top: .6rem; }
   .face { display: block; width: 5.4rem; height: 5.4rem; margin: 0 auto; border-radius: 1.2rem; background: linear-gradient(#7c828c, #4b5058); font: 600 2.9rem/5.4rem Inter, system-ui, sans-serif; text-align: center; }
@@ -317,45 +319,49 @@
   var screens = {};
 
   screens[''] = function () {
-    var tiles = [];
-    var installs = s.usb && (s.usb.fs == 'pending' || s.usb.fs == 'none');
+    var first, tiles = [], usb = s.usb && s.usb.image;
     if (s.fat) {
-      var usb = known(s.usb && s.usb.image);
-      var onM2 = s.usb_root == 'LABEL=' + s.default_label;
-      var has = onM2 ? 'Starts the Linux on the M.2 SSD' : s.usb && s.usb.image ? (installs ? 'Installs ' : '') + nameOf(s.usb.image) : s.usb_root || 'Linux';
-      tiles.push(tile(usb && !onM2 ? usb.system : 'disk', 'USB drive', has, function () { go('start/usb'); }));
+      first = tile('play', 'Start Linux', s.usb_root == 'LABEL=' + s.default_label ? 'From the M.2 SSD, with the USB drive\u2019s boot files'
+        : usb ? (s.usb.fs == 'pending' || s.usb.fs == 'none' ? 'Installs ' : '') + nameOf(usb) + ' on the USB drive' : 'On the USB drive', start('usb', {}));
     }
     if (s.data_dir_boot) {
-      tiles.push(tile('disk', 'M.2 SSD', s.installer ? 'Installs ' + nameOf(s.install.image) + ' if it has no Linux' : 'Linux', function () { go('start/data_dir'); }));
+      var m2 = s.installer ? 'Installs ' + nameOf(s.install.image) + ' if the M.2 SSD has no Linux' : 'On the M.2 SSD';
+      if (first) tiles.push(tile('disk', 'Start the M.2 SSD', s.installer ? m2 : 'The Linux on it', start('data_dir', {})));
+      else first = tile('play', 'Start Linux', m2, start('data_dir', {}));
     }
-    tiles.push(tile('install', 'Install Linux', 'USB drive or M.2 SSD', function () { flow = {}; go('install/system'); }));
+    if (first) tiles.push(tile('refresh', 'Other ways to start', 'Previous version, boot menu', function () { go('start'); }));
+    var install = tile('install', 'Install Linux', 'USB drive or M.2 SSD', function () { flow = {}; go('install/system'); });
+    if (first) tiles.push(install); else first = install;
+    first.className += ' go';
     tiles.push(tile('settings', 'Settings', null, function () { go('settings'); }));
     return h('div.center', null,
-      h('img.logo', { src: 'logo.bmp', alt: 'psboot' }),
+      h('div.tiles', null, first),
       h('div.tiles', null, tiles),
       s.boot_replaced && h('p.small.dim', null, 'When it started, psboot ' + s.boot_replaced),
       s.lan && h('div.phone', null, s.lan_qr && h('img', { alt: '', src: 'data:image/svg+xml,' + encodeURIComponent(s.lan_qr) }),
         h('div', null, h('span.dim', null, 'From a phone or PC on this network'), h('code', null, s.lan))));
   };
 
-  function startScreen(from) {
-    return function () {
-      var m2 = from == 'data_dir';
-      if (m2 ? !s.data_dir_boot : !s.fat) return null;
-      function start(args) { return function () { args.from = from; run('linux', args); }; }
-      var about = m2 && s.installer
-        ? 'If the M.2 SSD has no Linux yet, it is ERASED, the games on it too, after a 30 s countdown, and gets ' + nameOf(s.install.image) + '. Turn the PS5 off during the countdown to keep it.'
-        : m2 ? null : s.usb && s.usb.image ? nameOf(s.usb.image) : null;
-      return centred(m2 ? 'Linux on the M.2 SSD' : 'Linux on the USB drive', about, [
-        row('Start', null, start({}), { icon: 'play' }),
-        row('Previous version', 'What was installed before the last update', start({ rollback: true }), { icon: 'refresh' }),
-        row('Boot menu', 'psboot\u2019s menu on the TV, with everything it finds', start({ menu: true }), { icon: 'settings' }),
-        m2 && row('Boot menu of the psboot in ' + s.data_dir, 'For when the psboot on the M.2 SSD does not come up', start({ data_dir_menu: true }), { icon: 'warning' })
-      ]);
+  function start(from, args) {
+    args.from = from;
+    function now() { run('linux', args); }
+    return from == 'usb' || !s.installer ? now : function () {
+      ask('Start Linux from the M.2 SSD?', 'If the M.2 SSD has no Linux yet, it is ERASED, the games on it too, after a 30 s countdown, and gets ' + nameOf(s.install.image) + '. Turn the PS5 off during the countdown to keep it.',
+        [row('Cancel', null, closing(), { icon: 'back' }), row('Start', null, closing(now), { icon: 'play' })]);
     };
   }
-  screens['start/usb'] = startScreen('usb');
-  screens['start/data_dir'] = startScreen('data_dir');
+  screens.start = function () {
+    function ways(from, title) {
+      var rows = [row('Previous version', 'What was installed before the last update', start(from, { rollback: true }), { icon: 'refresh' }),
+        row('Boot menu', 'psboot\u2019s menu on the TV, with everything it finds', start(from, { menu: true }), { icon: 'settings' })];
+      // Both drives have these rows.
+      rows.forEach(function (r, i) { r.setAttribute('data-key', from + i); });
+      return [h('h2', null, title)].concat(rows);
+    }
+    if (!s.fat && !s.data_dir_boot) return null;
+    return centred('Other ways to start', null, [].concat(s.fat ? ways('usb', 'USB drive') : [], s.data_dir_boot ? ways('data_dir', 'M.2 SSD').concat(
+      row('Boot menu of the psboot in ' + s.data_dir, 'For when the psboot on the M.2 SSD does not come up', start('data_dir', { data_dir_menu: true }), { icon: 'warning' })) : []));
+  };
 
   function centred(title, about, rows, buttons) {
     return h('div.center', null, h('div.in', null, h('h1', null, title), about && h('p.about.dim', null, about), rows && sheet(rows),
@@ -591,6 +597,8 @@
   };
   screens.log.still = true;
 
+  var PS5 = /PlayStation/.test(navigator.userAgent);
+
   // Going between them. Circle on the PS5 goes back in the browser's history.
   var shown = null, trail = [];
   function here() { return decodeURIComponent(location.hash.slice(1)); }
@@ -607,8 +615,8 @@
     draw(true);
   });
   function focusFirst(box) {
-    var b = box.querySelector('button.on') || box.querySelector('button:not(:disabled), input');
-    if (b && byKeys()) b.focus();
+    var b = box.querySelector('button.on') || box.querySelector('button:not(:disabled)');
+    if (b && PS5) b.focus();
   }
   /* The screen as things are now; `anew` also for one that is `still`. Unchanged, it stays as it is. */
   function draw(anew) {
@@ -634,66 +642,27 @@
   }
   $('strip').onclick = function () { go('job'); };
 
-  // A keyboard, or a pad that sends its keys: arrows to what is next that way, Escape back. The pointer hides at the
-  // first arrow, and on the PS5 from the start, until it moves.
-  var PS5 = /PlayStation/.test(navigator.userAgent), pointer = null, pressed = false;
-  function byKeys() { return document.body.className == 'keys'; }
-  document.body.className = PS5 ? 'keys' : '';
-  document.addEventListener('mousemove', function (e) {
-    // A new screen under a pointer at rest is a mousemove too.
-    var moved = pointer && (pointer.x != e.clientX || pointer.y != e.clientY);
-    pointer = { x: e.clientX, y: e.clientY };
-    if (moved) document.body.className = '';
+  // The PS5's browser moves the pointer with the arrows, to what can be pressed, unless the page takes them. What the
+  // pointer is on is picked, and stays so when it leaves; not while someone types on a PC.
+  document.addEventListener('mouseover', function (e) {
+    var b = e.target.closest('button:not(:disabled), input, textarea'), f = document.activeElement;
+    if (!b || b == f || !PS5 && /INPUT|TEXTAREA/.test(f.tagName)) return;
+    if (b.tagName == 'BUTTON') b.focus({ preventScroll: true }); else f.blur();
   });
-  document.addEventListener('touchstart', function () { document.body.className = ''; });
-  // The PS5's X is a click where the pointer is: with the pointer hidden it presses what the arrows picked.
-  ['mousedown', 'mouseup', 'click'].forEach(function (type) {
-    window.addEventListener(type, function (e) {
-      if (type == 'mousedown') pressed = byKeys() && !e.button;
-      if (!pressed || !e.isTrusted) return;
+  // X beside everything, as when the page has just opened, presses what is picked.
+  ['mousedown', 'click'].forEach(function (type) {
+    document.addEventListener(type, function (e) {
+      if (!PS5 || !e.isTrusted || e.button || e.target.closest('button, input, textarea, label')) return;
       e.preventDefault();
-      e.stopPropagation();
-      if (type != 'mouseup') return;
-      setTimeout(function () { pressed = false; }, 0);
-      var f = document.activeElement;
-      if (f == document.body) return focusFirst(asking ? $('ask') : $('app'));
-      // An input opens the PS5's keyboard as it gets the focus.
-      if (/INPUT|TEXTAREA/.test(f.tagName)) { f.blur(); f.focus(); }
-      f.click();
-    }, true);
+      if (type == 'click' && document.activeElement.tagName == 'BUTTON') document.activeElement.click();
+    });
   });
   document.addEventListener('keydown', function (e) {
-    var typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
-    if (e.key == 'Escape') {
-      var leave = function () { if (asking) history.back(); else if (here()) back(); }, now = Date.now();
-      // Circle is an Escape and the PS5's browser going back by itself: only without the latter is it the page's to do.
-      return PS5 ? setTimeout(function () { if (went < now - 300) leave(); }, 300) : leave();
-    }
-    var way = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
-    if (e.key == 'Tab') document.body.className = 'keys';
-    if (!way || typing && (way[0] || document.activeElement.tagName == 'TEXTAREA')) return;
-    e.preventDefault();
-    // On from what the pointer is on, if it was in use.
-    var box = asking ? $('ask') : $('app'), at = document.activeElement, on = !byKeys() && pointer && document.elementFromPoint(pointer.x, pointer.y);
-    while (on && on != box && !/BUTTON|INPUT|TEXTAREA/.test(on.tagName)) on = on.parentNode;
-    if (on && on != box && box.contains(on)) at = on;
-    document.body.className = 'keys';
-    var from = at == document.body ? null : at.getBoundingClientRect(), best = null, least = 1e9;
-    [].forEach.call(box.querySelectorAll('button:not(:disabled), input, textarea'), function (b) {
-      var r = b.getBoundingClientRect(), d;
-      if (!r.width || b == at) return;
-      if (!from) d = r.top + r.left / 1e4; else {
-        var x = r.left + r.width / 2 - from.left - from.width / 2, y = r.top + r.height / 2 - from.top - from.height / 2;
-        var along = way[0] ? way[0] * x : way[1] * y;
-        // Beside it: rows and what stands in one overlap across the way.
-        var across = way[0] ? Math.max(r.top - from.bottom, from.top - r.bottom, 0) : Math.max(r.left - from.right, from.left - r.right, 0);
-        if (along < 4 || way[0] && across > 0) return;
-        d = along + 3 * across + Math.abs(way[0] ? y : x) / 100;
-      }
-      if (d < least) { least = d; best = b; }
-    });
-    best = best || (at == document.body ? null : at);
-    if (best) { best.focus(); if (best.scrollIntoView) best.scrollIntoView({ block: 'nearest' }); }
+    if (e.key != 'Escape') return;
+    function leave() { if (asking) history.back(); else if (here()) back(); }
+    var now = Date.now();
+    // Circle is an Escape and the PS5's browser going back by itself: only without the latter is it the page's to do.
+    if (PS5) setTimeout(function () { if (went < now - 300) leave(); }, 300); else leave();
   });
 
   function status() {

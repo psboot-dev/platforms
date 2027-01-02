@@ -35,9 +35,9 @@ USB drive without Linux goes the same way, from memory. PS5 OS's Wi-Fi networks 
 `/psboot/connection.json`, with the Bluetooth pairings.
 
 The page is `src/page/`, for the PS5's browser too: a WebKit without `gap` in a flex box, `:focus-visible` or `?.`.
-Circle goes back in its history and is an Escape too, so the page goes back itself only when the browser did not. X is
-a click where the pointer is, so the page gives it to what the arrows picked while they are used. It asks for no
-pointer then, but the browser ignores `cursor: none`. `dryrun=1` in the settings file reaches the installer, which then writes
+Circle goes back in its history and is an Escape too, so the page goes back itself only when the browser did not. The
+arrows are left to the browser, which moves its pointer with them; what the pointer is on is what is picked, and X
+presses it. `dryrun=1` in the settings file reaches the installer, which then writes
 nothing.
 
 The page names psboot's own list of images (`crates/lib/psboot-images/src/known` there). A name alone (`bazzite`,

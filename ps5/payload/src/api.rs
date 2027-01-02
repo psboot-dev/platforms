@@ -138,11 +138,7 @@ pub fn handle(req: Request) {
     if let Some(why) = refused(&req) {
         return respond(req, api, json_reply(403, json!({ "error": why })));
     }
-    let auth = if matches!(path, "/" | "/logo.bmp" | "/inter.otf" | "/inter-semibold.otf") {
-        Auth::Ok
-    } else {
-        auth(&req, path)
-    };
+    let auth = if matches!(path, "/" | "/inter.otf" | "/inter-semibold.otf") { Auth::Ok } else { auth(&req, path) };
     let refusal = match auth {
         Auth::Ok => None,
         Auth::NoToken | Auth::WrongToken => Some((401, "the code on the PS5 screen is needed")),
@@ -153,7 +149,6 @@ pub fn handle(req: Request) {
     }
     let res = match (req.method.as_str(), path) {
         ("GET", "/") => page(),
-        ("GET", "/logo.bmp") => Response::new(200, "image/bmp", psboot_logo::LOGO.to_vec()),
         ("GET", "/inter.otf") => Response::new(200, "font/otf", FONT.to_vec()),
         ("GET", "/inter-semibold.otf") => Response::new(200, "font/otf", FONT_SEMIBOLD.to_vec()),
         ("GET", "/api/status") => json_reply(200, status(from_ps5(&req))),
