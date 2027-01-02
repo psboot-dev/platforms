@@ -132,6 +132,9 @@ can log in and the image has no setup of its own (`systemd.firstboot=no` turns t
 group, or root's password where neither sudo nor polkit makes such a group administrators; with
 `PSBOOT_BUNDLE_PSBOOTCTL=`, psbootctl in `/run/psboot-kernel/bin` and its units, so that boot counting
 (`psboot.counted=`) works; and with `PSBOOT_BUNDLE_EFI=`, psboot itself, for installs and updates of the ESP.
+An image whose own kernel prefers AppArmor to SELinux (its configuration's `CONFIG_LSM`: Debian, Ubuntu) gets
+`security=apparmor`, where its entry has no `security=`: a kernel with both starts the one. `lsm=` in the entry goes
+before it.
 `PSBOOT_BUNDLE_RUN=` puts a platform's own units, udev rules and, in `psboot-kernel/bin`, programs beside them.
 
 What the machine wants and is not the kernel's (a Mac's speakers need a daemon) is the platform's own affair: a program

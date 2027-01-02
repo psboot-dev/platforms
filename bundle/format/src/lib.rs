@@ -3,7 +3,7 @@
 //! makes one; psboot-install puts it in /var.
 mod tree;
 
-pub use tree::{configs, kernel_configs, native, other_init};
+pub use tree::{apparmor, configs, kernel_configs, native, other_init};
 
 /// The bundle, in a root's /var.
 pub const DIR: &str = "lib/psboot/kernel";

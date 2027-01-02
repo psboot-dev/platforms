@@ -39,8 +39,21 @@ pub fn kernel_configs(tree: &Path, release: &str, kernel: &Path) -> Vec<PathBuf>
 /// Whether one of `configs` sets one of `symbols` (`CONFIG_<name>`), built in or as a module: the kernel is one the
 /// machine runs. None when none can be read.
 pub fn native(configs: &[PathBuf], symbols: &[String]) -> Option<bool> {
-    let read: Vec<String> = configs.iter().filter_map(|c| psboot_rt::read_text(c, CONFIG_MAX).ok()).collect();
-    native_in(&read, symbols)
+    native_in(&read(configs), symbols)
+}
+
+/// Whether the image with the kernels of `configs` is made for AppArmor: the first of them that says takes it before
+/// SELinux. A kernel starts only one of the two.
+pub fn apparmor(configs: &[PathBuf]) -> bool {
+    let major = |c: &String| {
+        let list = c.lines().find_map(|l| l.strip_prefix("CONFIG_LSM="))?;
+        list.trim_matches('"').split(',').find(|m| ["apparmor", "selinux"].contains(m)).map(|m| m == "apparmor")
+    };
+    read(configs).iter().find_map(major) == Some(true)
+}
+
+fn read(configs: &[PathBuf]) -> Vec<String> {
+    configs.iter().filter_map(|c| psboot_rt::read_text(c, CONFIG_MAX).ok()).collect()
 }
 
 /// More than a script that ends in systemd has.
@@ -114,6 +127,21 @@ mod tests {
         fs::remove_dir_all(&m).unwrap();
         assert_eq!(native(&configs(&t, None), &asahi), Some(true));
         fs::remove_dir_all(&t).unwrap();
+    }
+
+    #[test]
+    fn made_for_apparmor() {
+        let t = std::env::temp_dir().join(format!("psboot-kernel-bundle-lsm-{}", std::process::id()));
+        let of = |config: &str| {
+            fs::write(&t, config).unwrap();
+            apparmor(&["/none".into(), t.clone()])
+        };
+        // Debian's, Ubuntu's, Fedora's and Arch's.
+        assert!(of("CONFIG_LSM=\"landlock,lockdown,yama,loadpin,safesetid,integrity,apparmor,selinux,smack,bpf\"\n"));
+        assert!(of("CONFIG_A=y\nCONFIG_LSM=\"landlock,lockdown,yama,integrity,apparmor\"\n"));
+        assert!(!of("CONFIG_SECURITY_APPARMOR=y\nCONFIG_LSM=\"lockdown,yama,integrity,selinux,bpf,landlock\"\n"));
+        assert!(!of("CONFIG_LSM=\"landlock,lockdown,yama,integrity,bpf\"\n") && !of(""));
+        fs::remove_file(&t).unwrap();
     }
 
     /// A config that is a link out of the tree, a device, or too long, is none.

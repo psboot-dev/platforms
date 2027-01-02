@@ -176,8 +176,8 @@ uncompressed, `platform/run` and moal's options, and `ps5-install` as the update
 psboot-ps5 as the artifact `ghcr.io/<owner>/psboot-ps5-platform` (`latest` from main, `pr-N`). Main's are signed
 (cosign, without a key), and an install or an update takes them only as `ps5.yml` on main signed them. `ps5-install
 kernel [ROOT]` puts it in the /var of ROOT (a root, mounted) or of the running system; the installer does that for an image
-without a PS5 kernel. Its security module is SELinux: an image made for AppArmor (Debian, Ubuntu, openSUSE) runs
-without either unless its kernel arguments have `lsm=landlock,yama,integrity,apparmor`.
+without a PS5 kernel. It has SELinux and AppArmor, and starts the one the image is made for
+([What else it brings](../docs/bundle.md#what-else-it-brings)).
 
 The tags with `-ogc` (`latest-ogc`, `pr-N-ogc`) are the same bundle on the kernel of the
 [Open Gaming Collective](https://github.com/OpenGamingCollective/linux), Bazzite's: `kernel/ogc/merge.sh` merges the
