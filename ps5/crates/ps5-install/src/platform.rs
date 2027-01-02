@@ -33,6 +33,18 @@ fn ogc_bundle() -> String {
     kernel_bundle() + "-ogc"
 }
 
+/// The bundles of the distributions' own builds (ps5.yml's `distribution`): os-release's ID and VERSION_ID, as
+/// psboot-install's variants have them, and the end of the tag.
+const DISTRIBUTIONS: [(&str, &str); 5] = [
+    ("fedora:45", "fedora-45"),
+    ("rhel:10", "el10"),
+    ("ubuntu:26.04", "ubuntu-26.04"),
+    ("debian:13", "debian-13"),
+    ("arch", "arch"),
+];
+/// Those on OGC's kernel.
+const DISTRIBUTIONS_OGC: [(&str, &str); 1] = [("fedora:45", "fedora-45-ogc")];
+
 /// The kernel config symbol of an image with OGC's kernel, which has it and Linux does not.
 const OGC: &str = "CONFIG_DRM_AMD_COLOR_STEAMDECK";
 
@@ -125,7 +137,10 @@ impl Platform for Ps5 {
     }
 
     fn kernel_variants(&self) -> Vec<(String, String)> {
-        vec![(OGC.into(), ogc_bundle())]
+        let of = |tag: &str| format!("{}-{tag}", kernel_bundle());
+        let ogc = DISTRIBUTIONS_OGC.iter().map(|(d, tag)| (format!("{OGC},{d}"), of(tag)));
+        let ogc = ogc.chain([(OGC.into(), ogc_bundle())]);
+        ogc.chain(DISTRIBUTIONS.iter().map(|(d, tag)| (d.to_string(), of(tag)))).collect()
     }
 }
 
@@ -144,6 +159,11 @@ mod tests {
             kernel_signer(),
             "https://github.com/psboot-dev/platforms/.github/workflows/ps5.yml@refs/heads/main"
         );
+        // Each is one that ps5.yml makes.
+        let made = include_str!("../../../../.github/workflows/ps5.yml");
+        for (_, tag) in DISTRIBUTIONS.iter().chain(&DISTRIBUTIONS_OGC) {
+            assert!(made.contains(&format!("\"{tag}\": \"")), "{tag}");
+        }
         assert_eq!(bundle_of("https://github.com/Someone/platforms/"), "ghcr.io/someone/psboot-ps5-platform:latest");
     }
 
