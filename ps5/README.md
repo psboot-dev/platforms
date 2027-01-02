@@ -166,8 +166,9 @@ user on the console, which takes a USB keyboard.
 
 A system with a PS5 kernel of its own goes onto an image without one by `sudo ps5-install kernel`, then
 `sudo bootc switch IMAGE`: /etc, /var and the users stay, and the system from before is the rollback. An install takes
-the bundle on OGC's kernel for an image with that kernel, by its configuration; `PSBOOT_KERNEL_BUNDLE=REF` names
-another, for `ps5-install kernel` too. The channels' tags (`latest`, `beta`, `pre`, with a variant too) have their
+the bundle of the image's distribution and version ([Packages](#packages)), for an image with OGC's kernel the one on
+that, by os-release and the kernel's configuration, and `latest` or `latest-ogc` where there is none;
+`PSBOOT_KERNEL_BUNDLE=REF` names another, for `ps5-install kernel` too. The channels' tags (`latest`, `beta`, `pre`, with a variant too) have their
 signature checked: another, such as `pr-N`, is taken as it is.
 
 CI compiles the platform kernel (the PS5 kernel source with `kernel/os.config`) as `psboot-ps5-os-kernel`, with
@@ -183,7 +184,8 @@ The tags with `-ogc` (`latest-ogc`, `pr-N-ogc`) are the same bundle on the kerne
 [Open Gaming Collective](https://github.com/OpenGamingCollective/linux), Bazzite's: `kernel/ogc/merge.sh` merges the
 PS5 patches into the release `kernel/ogc/ogc.rev` names, which a daily run moves to the one Bazzite's image has. It has
 what Bazzite's kernel adds, such as the HDMI VRR changes; both have the AMD color properties Bazzite's Game Mode does
-HDR with. A bundle is updated from the reference it came from, so a system stays on the kernel it chose.
+HDR with. A bundle is updated from the reference it came from, so a system stays on the kernel it chose; one of a
+distribution's version gives way to the next version's after the system's upgrade.
 
 The bundles come in psboot's channels too
 ([Another kernel](../docs/bundle.md)): `pre` has each commit of main,
@@ -202,8 +204,9 @@ Service, made by `kernel/packages/obs/setup.sh`, builds them; with the secret `O
 --operation runservice`) CI tells it of new ones. `ps5.yml` makes
 a bundle of each distribution's (`kernel/obs.sh`): `latest-debian-13`, `latest-ubuntu-26.04`,
 `latest-arch`, `latest-fedora-45`, `latest-fedora-45-ogc` and `latest-el10` have the kernel that the headers package in that
-distribution's repository is for. No system gets one by itself yet: `sudo PSBOOT_KERNEL_BUNDLE=<reference>
-/run/psboot-kernel/update kernel` takes it, and its updates after that, whose signature is checked.
+distribution's repository is for. An install of such an image takes it (`crates/ps5-install/src/platform.rs` has the
+list). A system on `latest` or `latest-ogc` stays there: `sudo PSBOOT_KERNEL_BUNDLE=<reference>
+/run/psboot-kernel/update kernel` moves it, updates included.
 
 ## The installer
 
