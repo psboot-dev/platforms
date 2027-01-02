@@ -35,6 +35,17 @@ for f in "$(dirname "$MODULES")"/modprobe.d/*; do
     [ ! -f "$f" ] || install -m 0644 "$f" "$W/run/modprobe.d/$(basename "$f" .conf).conf"
 done
 
+# What rpm-sysext reads, where the kernel is an RPM (kernel/obs.sh): for the system that runs, and for its next start.
+tag="${PSBOOT_BUNDLE_IMAGE:-}" tag="${tag##*:latest-}" sysext=()
+for f in "$(dirname "$MODULES")"/*.rpm; do
+    [ -f "$f" ] || continue
+    mkdir "$W/run/sysext-packages.d"
+    sed "s/@RPM@/${f##*/}/; s/@TAG@/$tag/; s/@FAMILY@/${tag%%[-0-9]*}/" "$ROOT/platform/sysext-packages.toml" > "$W/sysext-packages.toml"
+    cp "$W/sysext-packages.toml" "$W/run/sysext-packages.d/50-psboot-ps5.toml"
+    cp "$f" "$W/run/sysext-packages.d/"
+    sysext=("$W/sysext-packages.toml" "$f")
+done
+
 install -D -m 0755 "$BOOT/psboot-ps5" "$W/run/psboot-kernel/bin/psboot-ps5"
 ln -s ../update "$W/run/psboot-kernel/bin/ps5-install"
 
@@ -56,5 +67,5 @@ case "$(ls "$MODULES")" in *-ogc*) export OGC=1 ;; esac
 PSBOOT_BUNDLE_NATIVE=CONFIG_X86_PS5 PSBOOT_BUNDLE_CMDLINE="$ROOT/platform/cmdline" \
     PSBOOT_BUNDLE_FIRMWARE="$W/firmware" PSBOOT_BUNDLE_RUN="$W/run" PSBOOT_BUNDLE_UPDATER="$BOOT/ps5-install" \
     PSBOOT_BUNDLE_PSBOOTCTL="$BOOT/psbootctl" PSBOOT_BUNDLE_EFI="$BOOT/psboot.efi" \
-    PSBOOT_BUNDLE_FILES="$W/LICENSES" \
+    PSBOOT_BUNDLE_FILES="$W/LICENSES ${sysext[*]}" \
     "${BUNDLE_MAKE:-$BOOT/bundle-make}" "$MODULES" "$OUT"

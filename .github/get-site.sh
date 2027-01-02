@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: [SITE=<image>] .github/get-site.sh <directory> <ps5|asahi|pc|web> <workflow>
+# Usage: [SITE=<image>] .github/get-site.sh <directory> <ps5|ps5-rpm|asahi|pc|web> <workflow>
 # What push-site.sh pushed for a platform, into <directory>, when <workflow> signed it
 # (https://github.com/<owner>/<repository>/.github/workflows/<file>@refs/heads/main). For root's podman, logged in.
 set -euo pipefail

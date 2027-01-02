@@ -6,7 +6,9 @@
 
 Name:           kernel-ps5@FLAVOUR@
 Version:        @V@
-Release:        @RELEASE@%{?dist}
+# The Open Build Service writes a number of its own over a line that begins with the tag: rpm is to name the kernel as
+# uname -r does.
+%{nil}Release:  @RELEASE@%{?dist}
 Summary:        Linux for the PS5
 License:        GPL-2.0-only AND LicenseRef-AMD-firmware
 URL:            https://github.com/psboot-dev/platforms
@@ -17,7 +19,7 @@ BuildRequires:  bash bc bison cpio diffutils dwarves elfutils-devel elfutils-lib
 BuildRequires:  hostname kmod make openssl openssl-devel patch perl-interpreter python3 rsync tar xz zstd
 Provides:       kernel-uname-r = %{kver}
 Provides:       installonlypkg(kernel)
-Requires(post): systemd-udev kmod
+Requires(posttrans): systemd-udev kmod
 AutoReqProv:    no
 
 %description
@@ -26,7 +28,9 @@ The kernel and its modules, with ps5-linux-patches.
 %package devel
 Summary:        Headers of Linux for the PS5
 Provides:       kernel-devel-uname-r = %{kver}
+Provides:       kernel-ps5-devel = %{version}-%{release}
 Provides:       installonlypkg(kernel)
+Requires:       kernel-uname-r = %{kver}
 Requires:       elfutils-libelf-devel gcc make openssl-libs
 AutoReqProv:    no
 
@@ -44,8 +48,13 @@ bash ps5/build.sh compile %{kver}
 bash ps5/build.sh image %{buildroot}
 bash ps5/build.sh headers %{buildroot} /usr/src/kernels/%{kver}
 
-%post
+# After -devel is there too, which DKMS's hook needs.
+%posttrans
 kernel-install add %{kver} /usr/lib/modules/%{kver}/vmlinuz || exit $?
+
+# The kernel may be there already, a psboot bundle's (platform/sysext-packages.toml).
+%posttrans devel
+[ ! -x /usr/sbin/dkms ] || dkms autoinstall -k %{kver} || :
 
 %preun
 kernel-install remove %{kver} || exit $?

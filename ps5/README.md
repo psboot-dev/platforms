@@ -208,6 +208,16 @@ distribution's repository is for. An install of such an image takes it (`crates/
 list). A system on `latest` or `latest-ogc` stays there: `sudo PSBOOT_KERNEL_BUNDLE=<reference>
 /run/psboot-kernel/update kernel` moves it, updates included.
 
+A module by DKMS on a bootc image, with a bundle of Fedora or EL 10 and
+[rpm-sysext](https://github.com/psboot-dev/rpm-sysext) 0.7.5 or later: `sudo rpm-sysext install dkms kernel-ps5-devel
+<module's package>`. The bundle's `sysext-packages.toml` and the header of its kernel's RPM have such a layer's package
+database name that kernel in place of the image's, and the layer for the next bundle is built before the restart into it.
+Bazzite lets no `dkms` in before `sudo rpm-sysext override remove logitech-trueforce kmod-logitech-trueforce`, a module for
+its own kernel.
+The headers of a bundle's kernel and the four before it are at `https://platforms.psboot.dev/ps5-rpm/`
+(`ps5-headers.yml`), as the Open Build Service keeps only its newest. Without a layer, `rpm -q` still names the image's
+own kernel.
+
 ## The installer
 
 Every root (ext4, btrfs or xfs, on bootc's ostree or composefs backend) comes from psboot's installer runtime, an OCI
