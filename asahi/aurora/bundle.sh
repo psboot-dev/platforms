@@ -59,9 +59,16 @@ cp -r "$here/image/usr/lib/." "$w/run/"
 mkdir -p "$w/run/psboot-kernel/bin"
 cp -r "$touchid" "$w/run/psboot-kernel/touchid"
 cp "$here/aurora-touchid" "$w/run/psboot-kernel/bin/"
+# Theirs, of that kernel's source: it runs a program with 4K pages.
+git init -q "$w/linux"
+git -C "$w/linux" fetch -q --depth 1 --filter=blob:none https://github.com/aurora-silicon/linux \
+    "$(sed -n 's/^commit=//p' "$here/kernel.sh")"
+git -C "$w/linux" checkout -q FETCH_HEAD -- tools/aurora-userpages include/uapi/linux/prctl.h
+make -s -C "$w/linux/tools/aurora-userpages"
+cp "$w/linux/tools/aurora-userpages/userpages" "$w/run/psboot-kernel/bin/"
 read -r tag sha < "$here/../rpm-sysext.rev"
 curl -sSfL --retry 3 -o "$w/run/psboot-kernel/bin/rpm-sysext" \
-    "https://github.com/eseiker/rpm-sysext/releases/download/$tag/rpm-sysext-aarch64"
+    "https://github.com/psboot-dev/rpm-sysext/releases/download/$tag/rpm-sysext-aarch64"
 echo "$sha  $w/run/psboot-kernel/bin/rpm-sysext" | sha256sum --quiet -c
 chmod 0755 "$w/run/psboot-kernel/bin/rpm-sysext"
 PSBOOT_BUNDLE_NATIVE=CONFIG_DRM_AURORA PSBOOT_BUNDLE_ESP=vendorfw/firmware.cpio PSBOOT_BUNDLE_UPDATER=$installer \
@@ -70,8 +77,9 @@ PSBOOT_BUNDLE_NATIVE=CONFIG_DRM_AURORA PSBOOT_BUNDLE_ESP=vendorfw/firmware.cpio 
 {
     echo "Linux $v: GPL-2.0-only; https://github.com/aurora-silicon/linux/tree/$(sed -n 's/^tag=//p' "$here/kernel.sh"),"
     echo "changed and built by asahi/aurora/kernel.sh in https://github.com/psboot-dev/platforms"
+    echo "userpages: GPL-2.0-only; tools/aurora-userpages of that Linux"
     echo "touchid/: GPL-2.0, LGPL-2.1 and MIT, each package names its own; built by asahi/aurora/packages there"
-    echo "rpm-sysext $tag: Apache-2.0 OR MIT; https://github.com/eseiker/rpm-sysext/tree/$tag"
+    echo "rpm-sysext $tag: Apache-2.0 OR MIT; https://github.com/psboot-dev/rpm-sysext/tree/$tag"
     echo
     cat "$w/rpms/usr/share/licenses/uboot-aurora/gpl-2.0.txt"
 } > "$out/LICENSES"

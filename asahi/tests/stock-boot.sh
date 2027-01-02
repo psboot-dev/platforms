@@ -154,6 +154,7 @@ else
     check "psboot-update inactive " "psboot-update.service ran"
 fi
 if [ ! -e "$BUNDLE/hook" ]; then
+    check "userpages 16384 4096$" "no program runs with 4K pages"
     check "package libfprint-.*aurora" "not Aurora's libfprint"
     check "Touch ID waits: active no 0$" "Touch ID does not wait for /etc/aurora-touchid"
     check "Touch ID's PAM: 2$" "a password does not reach Touch ID, which waits for one after each start"
