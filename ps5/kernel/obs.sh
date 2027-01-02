@@ -3,7 +3,8 @@
 # In the container of a distribution, as root: the kernel of the Open Build Service's home:psboot:ps5, as that
 # distribution's package manager takes it from <repository> (Debian_13, ...), its signature by kernel/obs.asc checked.
 # <package>: linux-ps5 or linux-ps5-ogc. <out>/lib/modules/<release>/ and <out>/lib/modprobe.d are as kernel/build.sh's;
-# <out>/lib/LICENSES is the kernel's lines of the bundle's.
+# <out>/lib/LICENSES is the kernel's lines of the bundle's. Of an RPM also its header, which says what the package is
+# and has, <out>/lib/<package>.rpm, and the one with the headers to build modules with, <out>/devel/.
 set -euo pipefail
 
 KEY="$(cd "$(dirname "$0")" && pwd)/obs.asc"
@@ -47,6 +48,8 @@ arch)
         > /etc/yum.repos.d/psboot-ps5.repo
     dnf -y -q download --destdir "$W/packages" --arch x86_64 "kernel-ps5$FLAVOUR"
     (cd "$W/root" && rpm2cpio "$W"/packages/*.rpm | cpio -idm --quiet)
+    rm -rf "${OUT:?}/devel"
+    dnf -y -q download --destdir "$OUT/devel" --arch x86_64 "kernel-ps5$FLAVOUR-devel"
     ;;
 esac
 
@@ -60,4 +63,13 @@ Linux $release, with ps5-linux-patches, mwifiex and AMD's VCN firmware (the text
 E2
 grep -qx CONFIG_X86_PS5=y "$OUT/lib/modules/$release/config"
 [ -s "$OUT/lib/modules/$release/vmlinuz" ]
+for p in "$W"/packages/*.rpm; do
+    [ -f "$p" ] || continue
+    # An RPM: 96 bytes, the signatures, zeros up to a multiple of 8, the header, the files. The two in the middle say how
+    # many entries of 16 bytes and how much data they have.
+    u32() { od -An -tu4 --endian=big -j"$1" -N4 "$p"; }
+    end() { echo $(($1 + 16 + 16 * $(u32 $(($1 + 8))) + $(u32 $(($1 + 12))))); }
+    head -c "$(end $((($(end 96) + 7) / 8 * 8)))" "$p" > "$OUT/lib/${p##*/}"
+    [ "$(rpm -qp --nosignature --nodigest --provides "$OUT/lib/${p##*/}" | grep -cFx "kernel-uname-r = $release")" = 1 ]
+done
 echo "$release"

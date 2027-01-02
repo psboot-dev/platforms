@@ -1,0 +1,18 @@
+# For rpm-sysext, where a person has it: in a layer's package database the kernel is the one that runs, not the image's.
+# So `rpm-sysext install dkms kernel-ps5-devel <module>` builds for this one. Headers only come when asked for.
+
+next = "/var/lib/psboot/kernel/sysext-packages.toml"
+
+[[set]]
+when = { family = "@FAMILY@" }
+repos = ["psboot-ps5"]
+record = ["@RPM@"]
+unrecord = ["kernel", "kernel-core", "kernel-modules", "kernel-modules-*"]
+
+# The headers of this kernel and those before it: ps5-headers.yml, kernel/headers.sh.
+[repo.psboot-ps5]
+baseurl = "https://platforms.psboot.dev/ps5-rpm/@TAG@/"
+gpgkey = "https://platforms.psboot.dev/ps5-rpm/obs.asc"
+gpgcheck = true
+includepkgs = "kernel-ps5*-devel"
+skip_if_unavailable = true
