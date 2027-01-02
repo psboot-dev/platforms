@@ -27,6 +27,8 @@ if [ -x /run/psboot-kernel/bin/aurora-touchid ] && ! rpm -q aurora-sep >/dev/nul
     /run/psboot-kernel/bin/aurora-touchid 2>&1 | sed "s/^/STOCK touchid /"
     say "SELinux's modules: $(semodule -l | grep -c '^aurora')"
 fi
+[ ! -x /run/psboot-kernel/bin/userpages ] ||
+    say "userpages $(getconf PAGE_SIZE) $(setpriv --reuid 65534 /run/psboot-kernel/bin/userpages 4k getconf PAGE_SIZE 2>&1)"
 # aurora/image.sh's: Touch ID waits to be asked for, and its driver loads on this kernel, which has no Secure Enclave here.
 if rpm -q aurora-sep >/dev/null; then
     for p in aurora-sep libfprint fprintd; do say "package $(rpm -q "$p")"; done
